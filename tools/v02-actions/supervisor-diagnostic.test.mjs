@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {supervise} from './supervise.mjs';
-import {ArtifactTransport, artifactName, binding} from './transport.mjs';
+import {ArtifactTransport, artifactName, binding, putImmutable} from './transport.mjs';
 
 const context = {schema: 1, repository: 'Epiphytic/marmish', run_id: '12', run_attempt: '2',
   source_commit: 'a'.repeat(40), cohort: 'matrix', created_at: 1000, expires_at: 3220};
@@ -298,7 +298,7 @@ test('download error racing the final local PASS retains the remote download sta
       rejectDownload = reject;
       (async () => {
         for (const kind of ['client-result', 'server-result']) {
-          await fs.writeFile(path.join(directory, `linux-amd64-${kind}.json`), '{}');
+          await putImmutable(directory, `linux-amd64-${kind}.json`, Buffer.from('{}'));
         }
         child.emit('exit', 0, null);
       })().catch(reject);
