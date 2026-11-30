@@ -1,0 +1,1268 @@
+{
+  "artifacts": {
+    "candidate": {
+      "path": "../target/qualification/marmish-assembly",
+      "role": "candidate",
+      "sha256": "3dedb89372c36f041d51cd5147ab62cd9b90546bd8ee5c911caf94ee95f1de92"
+    },
+    "cargo": {
+      "path": "../target/qualification/cargo",
+      "role": "fixture",
+      "sha256": "7672ead309d505577c018fff2cafb3433601f073e38cbe87359ac1f7b944bbf5"
+    },
+    "compiler": {
+      "path": "../target/qualification/oddlang",
+      "role": "candidate",
+      "sha256": "9d96219cce78faaade33633df711508e004b5f68a1aa2ab8268ec9f1cbafdba1"
+    },
+    "flow": {
+      "path": "../flow.json",
+      "role": "fixture",
+      "sha256": "2b8d8fd796f7eb6b3e626129af9e131bbd40f622c15d4899d39c870bceade21f"
+    },
+    "lock": {
+      "path": "../Cargo.lock",
+      "role": "fixture",
+      "sha256": "5e320004a414fc7d2a365847de1a06a494efeb8aa3f123b5a32c3b0bca9e7b0a"
+    },
+    "manifest": {
+      "path": "../Cargo.toml",
+      "role": "fixture",
+      "sha256": "b8e96293d114317d4768fb56209a8d2f9e283cc7751a8e11ff7ad6670fb2b952"
+    },
+    "marmish": {
+      "path": "../target/qualification/marmish",
+      "role": "reference",
+      "sha256": "15b3fac7f135b1fe46d498b04eba3c1cadd8126895999467a77ae670711bb208"
+    },
+    "marmishd": {
+      "path": "../target/qualification/marmishd",
+      "role": "reference",
+      "sha256": "d9b2e4ba537d81a042b9523c522b81b56c0af3bacdf2fd44fc72d7a5f47ef6da"
+    },
+    "overlay": {
+      "path": "../rust.json",
+      "role": "fixture",
+      "sha256": "38d2af4d5d45aeeb0bb952f3f769c6cbce452ed86a5e15c5ef9203dd5639b39d"
+    },
+    "release-library": {
+      "path": "../libraries/release.json",
+      "role": "fixture",
+      "sha256": "c9008a5461cc468195e95878d5536674ba0639b90438e7cbe48bcabb51c92f2b"
+    },
+    "stdlib": {
+      "path": "../libraries/std-text.json",
+      "role": "fixture",
+      "sha256": "d3b557e4de486db6d1e01f72ad72de71ab131fc753fa404f1817747f0f2e01c3"
+    },
+    "worker": {
+      "path": "../target/qualification/marmish-worker",
+      "role": "fixture",
+      "sha256": "b8f05e04a886e62140084d5e5b123f0387aabba70eedf94802bb0a5b2281b1c0"
+    }
+  },
+  "bindingsSha256": "adf4a013d830afed561c6cfc5a5a8e34a2c1c5ac1a89ecf96a19c3a0279fecbd",
+  "cases": [
+    {
+      "covers": [
+        "urn:marmish:obligation:select-commit"
+      ],
+      "id": "urn:marmish:test:compiler:select-commit",
+      "outcome": "passed",
+      "role": "urn:marmish:role:compiler",
+      "steps": [
+        {
+          "id": "install-flow.json",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-libraries-release.json",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-libraries-std-text.json",
+          "outcome": "passed"
+        },
+        {
+          "derivedSha256": "773d35cff04f37517fe017467389e6761d8702e90491c297c924190f56dd3526",
+          "id": "edit",
+          "outcome": "passed"
+        },
+        {
+          "binarySha256": "d73c7ecbef839d44a4f8e1761ed5b321763b0c4ee78c535603c2a4a9f5273a43",
+          "id": "compile",
+          "outcome": "passed"
+        },
+        {
+          "id": "alias0",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgYWY1NDMzOWQyNTAyOTA0OTBkNjJkNDQ3NWE3NzUzOWI3ZTczOTA3MQo=",
+              "bytes": 56,
+              "sha256": "492c92943e8ebd9ca696bb6a55013fdfba102506da72caa8ba766e05ab066b54"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "verify0",
+          "outcome": "passed"
+        },
+        {
+          "id": "alias1",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgYWY1NDMzOWQyNTAyOTA0OTBkNjJkNDQ3NWE3NzUzOWI3ZTczOTA3MQo=",
+              "bytes": 56,
+              "sha256": "492c92943e8ebd9ca696bb6a55013fdfba102506da72caa8ba766e05ab066b54"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "verify1",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:select-schema"
+      ],
+      "id": "urn:marmish:test:compiler:select-schema",
+      "outcome": "passed",
+      "role": "urn:marmish:role:compiler",
+      "steps": [
+        {
+          "id": "install-flow.json",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-libraries-release.json",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-libraries-std-text.json",
+          "outcome": "passed"
+        },
+        {
+          "derivedSha256": "5fbf85be152978055bb167cb56cc2320733bb3069835ad50136fc501549813c7",
+          "id": "edit",
+          "outcome": "passed"
+        },
+        {
+          "binarySha256": "83a5e26ea9faa9478ff67fc1b8983f98442a5145b9a07eb48fbd05eb4f033ec9",
+          "id": "compile",
+          "outcome": "passed"
+        },
+        {
+          "id": "alias0",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "bWFybWlzaCBhc3NlbWJseTogdmVyc2lvbiBmaWVsZAo=",
+              "bytes": 32,
+              "sha256": "93985ac25332e6d7d3923597d61555bc0388043986b06da3d901ce0dfdb171f7"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "verify0",
+          "outcome": "passed"
+        },
+        {
+          "id": "alias1",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "bWFybWlzaCBhc3NlbWJseTogdmVyc2lvbiBmaWVsZAo=",
+              "bytes": 32,
+              "sha256": "93985ac25332e6d7d3923597d61555bc0388043986b06da3d901ce0dfdb171f7"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "verify1",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:tamper"
+      ],
+      "id": "urn:marmish:test:compiler:tamper",
+      "outcome": "passed",
+      "role": "urn:marmish:role:compiler",
+      "steps": [
+        {
+          "id": "install-flow.json",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-libraries-release.json",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-libraries-std-text.json",
+          "outcome": "passed"
+        },
+        {
+          "derivedSha256": "14abe32971a3007076af4ab914b8e75819ae61c88b5c37fff547caedef8f992c",
+          "id": "tamper",
+          "outcome": "passed"
+        },
+        {
+          "id": "check",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "YXBwbGljYXRpb24gbGlicmFyeSBkaWdlc3QgbWlzbWF0Y2ggZm9yIGxpYnJhcmllcy9yZWxlYXNlLmpzb24K",
+              "bytes": 63,
+              "sha256": "e33ad43784c3b720495a6c806e0166f6e2ae07657799d47348705157e0cfc02e"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:missing-worker-release-info"
+      ],
+      "id": "urn:marmish:test:marmish:missing-worker-release-info",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "bWFybWlzaDogaW52YWxpZCBpbnB1dDogd29ya2VyX2luc3RhbGxhdGlvbgo=",
+              "bytes": 44,
+              "sha256": "48740408306c9cfbff25c789bef6f479ca0179d214a027e580bd91e8c5d8e1ca"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "bWFybWlzaDogaW52YWxpZCBpbnB1dDogd29ya2VyX2luc3RhbGxhdGlvbgo=",
+              "bytes": 44,
+              "sha256": "48740408306c9cfbff25c789bef6f479ca0179d214a027e580bd91e8c5d8e1ca"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:missing-worker-version"
+      ],
+      "id": "urn:marmish:test:marmish:missing-worker-version@{\"alias\":\"--version\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:missing-worker-version"
+      ],
+      "id": "urn:marmish:test:marmish:missing-worker-version@{\"alias\":\"-V\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:unmatched"
+      ],
+      "id": "urn:marmish:test:marmish:unmatched",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 2
+            },
+            "stderr": {
+              "base64": "bWFybWlzaCBhc3NlbWJseTogdW5zdXBwb3J0ZWQgYXJndW1lbnRzCg==",
+              "bytes": 40,
+              "sha256": "40abfbb6a17eaff80f52e89cac7726fa22f68e1dc1a5cbff3b2e8843d7606d6b"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:valid-release-info"
+      ],
+      "id": "urn:marmish:test:marmish:valid-release-info",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "eyJzY2hlbWEiOjEsInZlcnNpb24iOiIwLjMuMSIsInRhcmdldCI6ImFhcmNoNjQtYXBwbGUtZGFyd2luIiwiY29tbWl0IjoiYWY1NDMzOWQyNTAyOTA0OTBkNjJkNDQ3NWE3NzUzOWI3ZTczOTA3MSIsImZvcm1hdHMiOlsyLDcsMSwxLDFdfQo=",
+              "bytes": 137,
+              "sha256": "47a7879d1c1dc4a2c7f3da4d453035106ff2f612376ea82f420ab9912583042c"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "eyJzY2hlbWEiOjEsInZlcnNpb24iOiIwLjMuMSIsInRhcmdldCI6ImFhcmNoNjQtYXBwbGUtZGFyd2luIiwiY29tbWl0IjoiYWY1NDMzOWQyNTAyOTA0OTBkNjJkNDQ3NWE3NzUzOWI3ZTczOTA3MSIsImZvcm1hdHMiOlsyLDcsMSwxLDFdfQo=",
+              "bytes": 137,
+              "sha256": "47a7879d1c1dc4a2c7f3da4d453035106ff2f612376ea82f420ab9912583042c"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:valid-version"
+      ],
+      "id": "urn:marmish:test:marmish:valid-version@{\"alias\":\"--version\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:valid-version"
+      ],
+      "id": "urn:marmish:test:marmish:valid-version@{\"alias\":\"-V\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmish",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:missing-worker-release-info"
+      ],
+      "id": "urn:marmish:test:marmishd:missing-worker-release-info",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "bWFybWlzaDogaW52YWxpZCBpbnB1dDogd29ya2VyX2luc3RhbGxhdGlvbgo=",
+              "bytes": 44,
+              "sha256": "48740408306c9cfbff25c789bef6f479ca0179d214a027e580bd91e8c5d8e1ca"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 1
+            },
+            "stderr": {
+              "base64": "bWFybWlzaDogaW52YWxpZCBpbnB1dDogd29ya2VyX2luc3RhbGxhdGlvbgo=",
+              "bytes": 44,
+              "sha256": "48740408306c9cfbff25c789bef6f479ca0179d214a027e580bd91e8c5d8e1ca"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:missing-worker-version"
+      ],
+      "id": "urn:marmish:test:marmishd:missing-worker-version@{\"alias\":\"--version\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:missing-worker-version"
+      ],
+      "id": "urn:marmish:test:marmishd:missing-worker-version@{\"alias\":\"-V\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:unmatched"
+      ],
+      "id": "urn:marmish:test:marmishd:unmatched",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 2
+            },
+            "stderr": {
+              "base64": "bWFybWlzaCBhc3NlbWJseTogdW5zdXBwb3J0ZWQgYXJndW1lbnRzCg==",
+              "bytes": 40,
+              "sha256": "40abfbb6a17eaff80f52e89cac7726fa22f68e1dc1a5cbff3b2e8843d7606d6b"
+            },
+            "stdout": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:valid-release-info"
+      ],
+      "id": "urn:marmish:test:marmishd:valid-release-info",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "eyJzY2hlbWEiOjEsInZlcnNpb24iOiIwLjMuMSIsInRhcmdldCI6ImFhcmNoNjQtYXBwbGUtZGFyd2luIiwiY29tbWl0IjoiYWY1NDMzOWQyNTAyOTA0OTBkNjJkNDQ3NWE3NzUzOWI3ZTczOTA3MSIsImZvcm1hdHMiOlsyLDcsMSwxLDFdfQo=",
+              "bytes": 137,
+              "sha256": "47a7879d1c1dc4a2c7f3da4d453035106ff2f612376ea82f420ab9912583042c"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "eyJzY2hlbWEiOjEsInZlcnNpb24iOiIwLjMuMSIsInRhcmdldCI6ImFhcmNoNjQtYXBwbGUtZGFyd2luIiwiY29tbWl0IjoiYWY1NDMzOWQyNTAyOTA0OTBkNjJkNDQ3NWE3NzUzOWI3ZTczOTA3MSIsImZvcm1hdHMiOlsyLDcsMSwxLDFdfQo=",
+              "bytes": 137,
+              "sha256": "47a7879d1c1dc4a2c7f3da4d453035106ff2f612376ea82f420ab9912583042c"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:valid-version"
+      ],
+      "id": "urn:marmish:test:marmishd:valid-version@{\"alias\":\"--version\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "covers": [
+        "urn:marmish:obligation:valid-version"
+      ],
+      "id": "urn:marmish:test:marmishd:valid-version@{\"alias\":\"-V\"}",
+      "outcome": "passed",
+      "role": "urn:marmish:role:marmishd",
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "outcome": "passed"
+        },
+        {
+          "id": "candidate",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "reference",
+          "observation": {
+            "status": {
+              "exit": 0
+            },
+            "stderr": {
+              "base64": "",
+              "bytes": 0,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stdout": {
+              "base64": "bWFybWlzaC1uYXRpdmUgMC4zLjEK",
+              "bytes": 21,
+              "sha256": "a2419a331774c827a67fcd3581b1a4ad566d33a6a9fb7894941ead3c09500ebf"
+            }
+          },
+          "outcome": "passed"
+        },
+        {
+          "id": "interop",
+          "outcome": "passed"
+        },
+        {
+          "id": "frozen",
+          "outcome": "passed"
+        }
+      ]
+    }
+  ],
+  "contractSha256": "4b321ed291c2f107793c1c936b3aa87ace2670100aaaab304ffeda63486f1d9b",
+  "format": "oddlang-test-report-v1",
+  "platform": {
+    "arch": "aarch64",
+    "os": "macos"
+  },
+  "suite": "urn:marmish:test:release-metadata",
+  "suiteSha256": "9090fc44269647ef5717da9b32493f3c2f50d0623854e314002fdde14dde23c7",
+  "uncovered": []
+}

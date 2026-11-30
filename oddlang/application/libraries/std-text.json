@@ -1,0 +1,7 @@
+{
+  "format": "oddlang-application-library-v1",
+  "transforms": [
+    {"id": "urn:oddlang:std:json:pointer-string", "parameters": ["pointer"], "errors": ["invalid JSON document", "expected a string at the selected pointer"]},
+    {"id": "urn:oddlang:std:text:prepend", "parameters": ["prefix"], "errors": []}
+  ]
+}

@@ -23,10 +23,17 @@
       ]
     },
     {
-      "operation": "urn:marmish:assembly:format-version",
+      "operation": "urn:oddlang:std:json:pointer-string",
       "path": [
-        "assembly_text",
-        "prefixed_json_text"
+        "oddlang_std_text",
+        "pointer_string"
+      ]
+    },
+    {
+      "operation": "urn:oddlang:std:text:prepend",
+      "path": [
+        "oddlang_std_text",
+        "prepend"
       ]
     }
   ]

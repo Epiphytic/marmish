@@ -1,0 +1,80 @@
+{
+  "format": "oddlang-test-bindings-v1",
+  "artifacts": {
+    "candidate": {
+      "path": "../target/qualification/marmish-assembly",
+      "role": "candidate",
+      "sha256": "3dedb89372c36f041d51cd5147ab62cd9b90546bd8ee5c911caf94ee95f1de92"
+    },
+    "marmish": {
+      "path": "../target/qualification/marmish",
+      "role": "reference",
+      "sha256": "15b3fac7f135b1fe46d498b04eba3c1cadd8126895999467a77ae670711bb208"
+    },
+    "marmishd": {
+      "path": "../target/qualification/marmishd",
+      "role": "reference",
+      "sha256": "d9b2e4ba537d81a042b9523c522b81b56c0af3bacdf2fd44fc72d7a5f47ef6da"
+    },
+    "compiler": {
+      "path": "../target/qualification/oddlang",
+      "role": "candidate",
+      "sha256": "9d96219cce78faaade33633df711508e004b5f68a1aa2ab8268ec9f1cbafdba1"
+    },
+    "cargo": {
+      "path": "../target/qualification/cargo",
+      "role": "fixture",
+      "sha256": "7672ead309d505577c018fff2cafb3433601f073e38cbe87359ac1f7b944bbf5"
+    },
+    "worker": {
+      "path": "../target/qualification/marmish-worker",
+      "role": "fixture",
+      "sha256": "b8f05e04a886e62140084d5e5b123f0387aabba70eedf94802bb0a5b2281b1c0"
+    },
+    "flow": {
+      "path": "../flow.json",
+      "role": "fixture",
+      "sha256": "2b8d8fd796f7eb6b3e626129af9e131bbd40f622c15d4899d39c870bceade21f"
+    },
+    "overlay": {
+      "path": "../rust.json",
+      "role": "fixture",
+      "sha256": "38d2af4d5d45aeeb0bb952f3f769c6cbce452ed86a5e15c5ef9203dd5639b39d"
+    },
+    "manifest": {
+      "path": "../Cargo.toml",
+      "role": "fixture",
+      "sha256": "b8e96293d114317d4768fb56209a8d2f9e283cc7751a8e11ff7ad6670fb2b952"
+    },
+    "lock": {
+      "path": "../Cargo.lock",
+      "role": "fixture",
+      "sha256": "5e320004a414fc7d2a365847de1a06a494efeb8aa3f123b5a32c3b0bca9e7b0a"
+    },
+    "release-library": {
+      "path": "../libraries/release.json",
+      "role": "fixture",
+      "sha256": "c9008a5461cc468195e95878d5536674ba0639b90438e7cbe48bcabb51c92f2b"
+    },
+    "stdlib": {
+      "path": "../libraries/std-text.json",
+      "role": "fixture",
+      "sha256": "d3b557e4de486db6d1e01f72ad72de71ab131fc753fa404f1817747f0f2e01c3"
+    }
+  },
+  "builds": {
+    "release": {
+      "manifest": "manifest",
+      "overlay": "overlay",
+      "lock": "lock",
+      "cargo": "cargo",
+      "sourceDir": "generated",
+      "binary": "marmish-assembly",
+      "target": "aarch64-apple-darwin",
+      "env": {
+        "MARMISH_BUILD_COMMIT": "af54339d250290490d62d4475a77539b7e739071"
+      },
+      "timeoutMs": 600000
+    }
+  }
+}

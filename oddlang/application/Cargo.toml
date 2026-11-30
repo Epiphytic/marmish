@@ -13,18 +13,9 @@ name = "marmish-assembly"
 path = "generated/main.rs"
 
 [dependencies]
-assembly-text = { path = "../libraries/assembly-text" }
+oddlang-std-text = { git = "https://github.com/Epiphytic/oddlang.git", rev = "e147611db3627668c61094937dc981f2b11d30c5" }
 marmish-engine = { path = "../../crates/marmish-engine" }
 marmish-native = { path = "../../crates/marmish-native" }
 
 [patch.crates-io]
 libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "5ae7fdf83085c595fd54f977b3a56ccacabaf16b" }
-
-[dev-dependencies]
-sha2 = "0.10"
-tempfile = "3"
-serde_json = "1"
-
-[[example]]
-name = "verify-assembly"
-path = "verify.rs"

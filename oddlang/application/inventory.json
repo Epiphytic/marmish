@@ -425,7 +425,7 @@
       "--version",
       "-V"
     ],
-    "interpretation": "Exact one-token selectors only. Startup calls urn:marmish:assembly:initialize-process-limits on all three routes. Only release-info requires urn:marmish:assembly:validate-executable-layout. All routes read text from urn:marmish:assembly:read-release-info. Both version selectors route that text through urn:marmish:assembly:format-version with the configured JSON pointer and prefix. Other parser, startup, worker and lifecycle paths remain uncovered. Consult the verification receipt for observations by role and case.",
+    "interpretation": "Exact one-token selectors only. Startup calls urn:marmish:assembly:initialize-process-limits on all three routes. Only release-info requires urn:marmish:assembly:validate-executable-layout. All routes read text from urn:marmish:assembly:read-release-info. Both version selectors route that text through urn:oddlang:std:json:pointer-string and urn:oddlang:std:text:prepend with the configured pointer and prefix. Other parser, startup, worker and lifecycle paths remain uncovered. Consult the verification receipt for observations by role and case.",
     "open": "No complete option matrix, platform matrix, inter-component dataflow inventory, lifecycle transition graph or all-role compatibility measurement.",
     "roles": [
       "client",

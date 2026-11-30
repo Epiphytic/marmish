@@ -283,13 +283,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "assembly-text"
-version = "0.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "assert_matches"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3595,12 +3588,9 @@ checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 name = "marmish-assembly"
 version = "0.1.0"
 dependencies = [
- "assembly-text",
  "marmish-engine",
  "marmish-native",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
+ "oddlang-std-text",
 ]
 
 [[package]]
@@ -4172,6 +4162,14 @@ checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
 dependencies = [
  "libc",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "oddlang-std-text"
+version = "0.1.0"
+source = "git+https://github.com/Epiphytic/oddlang.git?rev=e147611db3627668c61094937dc981f2b11d30c5#e147611db3627668c61094937dc981f2b11d30c5"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

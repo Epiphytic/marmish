@@ -32,9 +32,18 @@
       "operation": "urn:marmish:assembly:read-release-info",
       "transforms": [
         {
-          "operation": "urn:marmish:assembly:format-version",
+          "operation": "urn:oddlang:std:json:pointer-string",
           "arguments": [
-            "/version",
+            "/version"
+          ],
+          "onError": {
+            "stderr": "marmish assembly: version field",
+            "exit": 1
+          }
+        },
+        {
+          "operation": "urn:oddlang:std:text:prepend",
+          "arguments": [
             "marmish-native "
           ],
           "onError": {
@@ -51,9 +60,18 @@
       "operation": "urn:marmish:assembly:read-release-info",
       "transforms": [
         {
-          "operation": "urn:marmish:assembly:format-version",
+          "operation": "urn:oddlang:std:json:pointer-string",
           "arguments": [
-            "/version",
+            "/version"
+          ],
+          "onError": {
+            "stderr": "marmish assembly: version field",
+            "exit": 1
+          }
+        },
+        {
+          "operation": "urn:oddlang:std:text:prepend",
+          "arguments": [
             "marmish-native "
           ],
           "onError": {
@@ -72,6 +90,10 @@
     {
       "path": "libraries/release.json",
       "sha256": "c9008a5461cc468195e95878d5536674ba0639b90438e7cbe48bcabb51c92f2b"
+    },
+    {
+      "path": "libraries/std-text.json",
+      "sha256": "d3b557e4de486db6d1e01f72ad72de71ab131fc753fa404f1817747f0f2e01c3"
     }
   ]
 }

@@ -1,0 +1,24 @@
+{
+  "format": "oddlang-test-contract-v1",
+  "roles": {
+    "urn:marmish:role:marmish": [
+      "urn:marmish:obligation:valid-version",
+      "urn:marmish:obligation:valid-release-info",
+      "urn:marmish:obligation:missing-worker-version",
+      "urn:marmish:obligation:missing-worker-release-info",
+      "urn:marmish:obligation:unmatched"
+    ],
+    "urn:marmish:role:marmishd": [
+      "urn:marmish:obligation:valid-version",
+      "urn:marmish:obligation:valid-release-info",
+      "urn:marmish:obligation:missing-worker-version",
+      "urn:marmish:obligation:missing-worker-release-info",
+      "urn:marmish:obligation:unmatched"
+    ],
+    "urn:marmish:role:compiler": [
+      "urn:marmish:obligation:tamper",
+      "urn:marmish:obligation:select-commit",
+      "urn:marmish:obligation:select-schema"
+    ]
+  }
+}
