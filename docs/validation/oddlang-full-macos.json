@@ -1,24 +1,24 @@
 {
-  "source": "7b5865b37f1fbec9d4a3a90d91cbcfbeb829b22a",
+  "source": "19a190d39c50dd386eb0f1ec6db3f8ad51f62afc",
   "compiler": "6ba8b8e2704ca0b9715ea44b33826279c50f2ad8",
   "referenceSource": "af54339d250290490d62d4475a77539b7e739071",
-  "edition": "0.3.1-odd.2",
+  "edition": "0.3.1-odd.3",
   "target": "aarch64-apple-darwin",
   "flowSha256": "c78754606203d35f2bbadb6162539430ef2f74b4e0459987b4357621189ad601",
   "cargoLockSha256": "194579b08977f62337dd5ee326d22859ba9ca53db0e5d640d667079114a18118",
-  "archiveSha256": "c5be98bcc41d73bc8793b21d1e5454e1ca2ed8d5fc4b49dee618b61d5b2e55d6",
+  "archiveSha256": "722f74f7b403306b820e3c4d164caa36d29ecca3d06777d908b1445dc5554399",
   "scope": "Local CLI, parser, installation and worker scenarios on Apple Silicon. Live transport and platform credential use require separate evidence.",
-  "reportSha256": "cde72c460aaf9b36e6d40053710308fc0647749fc4e8883fe4652a909cbac999",
-  "contractSha256": "425f5b52b03e5b4ee5794581538d4e214acacf58dbb78f8f098ca8942b2e208e",
+  "reportSha256": "3c4fc0412b6eb8c268ed18aaa6e92b1fa7583cc7bdb7f5aca6d21aee24b614d5",
+  "contractSha256": "6f90273818c1280e4038168cfd08b7f3535059d67d8bb697266c82e873a2efe4",
   "artifacts": {
-    "candidate-marmish": "a7855c0cf5a71ffbc60dd6f0090b42a0764c2f6b54900360a36597349c0c1b96",
-    "candidate-marmish-worker": "ab62bdfd60738f2c521dcefcbc3e05f036679dfd786825fa9e12b9566cbcc3f0",
-    "candidate-marmishd": "8af9aca388eba437e28e5e53cbaa768ca157b711fe89e595ab11676f7122f2b7",
-    "reference-marmish": "d59126fa866f150852914b67bb60548967e43510625db8b87dca53fd26349b88",
-    "reference-marmish-worker": "2892c16957b6e4bfe40de77793a9521fe0e38abb7c192505ab7b7d949a0db3d9",
-    "reference-marmishd": "1779168932f567f009dd1d1b6059e7d0c50228583b2fc8c26c21c44f473c91d7"
+    "candidate-marmish": "1be0f2ce633e662886c98247bf17464af80e4110dc316353f021e2e02bb53592",
+    "candidate-marmish-worker": "656e77818c3c020f4d50c437a394a0b2fce7b519e4c8f04c2931a9488a0a83d1",
+    "candidate-marmishd": "686dc101d2834eff07839df08026f523057ce27ed787850339251b825afafc3a",
+    "reference-marmish": "364030ea22f677854572e90dec254dcb1e1d91e2070c71717c09c5839bdf30e6",
+    "reference-marmish-worker": "c3dd060a92d292912367fb8685c45e20ae7ced53433985e3124aa9552f6a476a",
+    "reference-marmishd": "f50823308299fd3fc53cd2ae03687c1c0dd5951363576093599e63109c0a0e50"
   },
-  "passed": 320,
+  "passed": 341,
   "failed": 0,
   "uncovered": []
 }
