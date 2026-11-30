@@ -1,0 +1,871 @@
+{
+  "format": "oddlang-test-v1",
+  "id": "urn:marmish:test:release-metadata",
+  "contract": {
+    "path": "contract.json",
+    "sha256": "4b321ed291c2f107793c1c936b3aa87ace2670100aaaab304ffeda63486f1d9b"
+  },
+  "roles": [
+    "urn:marmish:role:marmish",
+    "urn:marmish:role:marmishd",
+    "urn:marmish:role:compiler"
+  ],
+  "complete": true,
+  "cases": [
+    {
+      "id": "urn:marmish:test:marmish:valid-version",
+      "role": "urn:marmish:role:marmish",
+      "covers": [
+        "urn:marmish:obligation:valid-version"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "candidate/marmish-worker"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "reference/marmish-worker"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmish",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmish",
+          "at": "reference/marmish",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 0,
+          "stdout": "marmish-native 0.3.1\n",
+          "stderr": ""
+        }
+      ],
+      "axes": {
+        "alias": [
+          "--version",
+          "-V"
+        ]
+      }
+    },
+    {
+      "id": "urn:marmish:test:marmish:valid-release-info",
+      "role": "urn:marmish:role:marmish",
+      "covers": [
+        "urn:marmish:obligation:valid-release-info"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "candidate/marmish-worker"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "reference/marmish-worker"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmish",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmish",
+          "at": "reference/marmish",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 0,
+          "stdout": "{\"schema\":1,\"version\":\"0.3.1\",\"target\":\"aarch64-apple-darwin\",\"commit\":\"af54339d250290490d62d4475a77539b7e739071\",\"formats\":[2,7,1,1,1]}\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:marmish:missing-worker-version",
+      "role": "urn:marmish:role:marmish",
+      "covers": [
+        "urn:marmish:obligation:missing-worker-version"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmish",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmish",
+          "at": "reference/marmish",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 0,
+          "stdout": "marmish-native 0.3.1\n",
+          "stderr": ""
+        }
+      ],
+      "axes": {
+        "alias": [
+          "--version",
+          "-V"
+        ]
+      }
+    },
+    {
+      "id": "urn:marmish:test:marmish:missing-worker-release-info",
+      "role": "urn:marmish:role:marmish",
+      "covers": [
+        "urn:marmish:obligation:missing-worker-release-info"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmish",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmish",
+          "at": "reference/marmish",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 1,
+          "stdout": "",
+          "stderr": "marmish: invalid input: worker_installation\n"
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:marmish:unmatched",
+      "role": "urn:marmish:role:marmish",
+      "covers": [
+        "urn:marmish:obligation:unmatched"
+      ],
+      "steps": [
+        {
+          "id": "install-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "marmish"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "marmish",
+          "argv": [
+            "undeclared-route"
+          ]
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 2,
+          "stdout": "",
+          "stderr": "marmish assembly: unsupported arguments\n"
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:marmishd:valid-version",
+      "role": "urn:marmish:role:marmishd",
+      "covers": [
+        "urn:marmish:obligation:valid-version"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "candidate/marmish-worker"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "reference/marmish-worker"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmishd",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmishd",
+          "at": "reference/marmishd",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 0,
+          "stdout": "marmish-native 0.3.1\n",
+          "stderr": ""
+        }
+      ],
+      "axes": {
+        "alias": [
+          "--version",
+          "-V"
+        ]
+      }
+    },
+    {
+      "id": "urn:marmish:test:marmishd:valid-release-info",
+      "role": "urn:marmish:role:marmishd",
+      "covers": [
+        "urn:marmish:obligation:valid-release-info"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "install-candidate-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "candidate/marmish-worker"
+        },
+        {
+          "id": "install-reference-marmish-worker",
+          "kind": "copy",
+          "artifact": "worker",
+          "to": "reference/marmish-worker"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmishd",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmishd",
+          "at": "reference/marmishd",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 0,
+          "stdout": "{\"schema\":1,\"version\":\"0.3.1\",\"target\":\"aarch64-apple-darwin\",\"commit\":\"af54339d250290490d62d4475a77539b7e739071\",\"formats\":[2,7,1,1,1]}\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:marmishd:missing-worker-version",
+      "role": "urn:marmish:role:marmishd",
+      "covers": [
+        "urn:marmish:obligation:missing-worker-version"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmishd",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmishd",
+          "at": "reference/marmishd",
+          "argv": [
+            "${alias}"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 0,
+          "stdout": "marmish-native 0.3.1\n",
+          "stderr": ""
+        }
+      ],
+      "axes": {
+        "alias": [
+          "--version",
+          "-V"
+        ]
+      }
+    },
+    {
+      "id": "urn:marmish:test:marmishd:missing-worker-release-info",
+      "role": "urn:marmish:role:marmishd",
+      "covers": [
+        "urn:marmish:obligation:missing-worker-release-info"
+      ],
+      "steps": [
+        {
+          "id": "install-candidate-marmish",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmish"
+        },
+        {
+          "id": "install-reference-marmish",
+          "kind": "copy",
+          "artifact": "marmish",
+          "to": "reference/marmish"
+        },
+        {
+          "id": "install-candidate-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "candidate/marmishd"
+        },
+        {
+          "id": "install-reference-marmishd",
+          "kind": "copy",
+          "artifact": "marmishd",
+          "to": "reference/marmishd"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "candidate/marmishd",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "reference",
+          "kind": "invoke",
+          "artifact": "marmishd",
+          "at": "reference/marmishd",
+          "argv": [
+            "release-info"
+          ]
+        },
+        {
+          "id": "interop",
+          "kind": "compare",
+          "actual": "candidate",
+          "reference": "reference"
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 1,
+          "stdout": "",
+          "stderr": "marmish: invalid input: worker_installation\n"
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:marmishd:unmatched",
+      "role": "urn:marmish:role:marmishd",
+      "covers": [
+        "urn:marmish:obligation:unmatched"
+      ],
+      "steps": [
+        {
+          "id": "install-marmishd",
+          "kind": "copy",
+          "artifact": "candidate",
+          "to": "marmishd"
+        },
+        {
+          "id": "candidate",
+          "kind": "invoke",
+          "artifact": "candidate",
+          "at": "marmishd",
+          "argv": [
+            "undeclared-route"
+          ]
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "candidate",
+          "status": 2,
+          "stdout": "",
+          "stderr": "marmish assembly: unsupported arguments\n"
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:compiler:tamper",
+      "role": "urn:marmish:role:compiler",
+      "covers": [
+        "urn:marmish:obligation:tamper"
+      ],
+      "steps": [
+        {
+          "id": "install-flow.json",
+          "kind": "copy",
+          "artifact": "flow",
+          "to": "flow.json"
+        },
+        {
+          "id": "install-libraries-release.json",
+          "kind": "copy",
+          "artifact": "release-library",
+          "to": "libraries/release.json"
+        },
+        {
+          "id": "install-libraries-std-text.json",
+          "kind": "copy",
+          "artifact": "stdlib",
+          "to": "libraries/std-text.json"
+        },
+        {
+          "id": "tamper",
+          "kind": "append",
+          "path": "libraries/release.json",
+          "bytes": "\n"
+        },
+        {
+          "id": "check",
+          "kind": "invoke",
+          "artifact": "compiler",
+          "argv": [
+            "application",
+            "check",
+            "flow.json"
+          ]
+        },
+        {
+          "id": "frozen",
+          "kind": "expect",
+          "actual": "check",
+          "status": 1,
+          "stdout": "",
+          "stderr": "application library digest mismatch for libraries/release.json\n"
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:compiler:select-commit",
+      "role": "urn:marmish:role:compiler",
+      "covers": [
+        "urn:marmish:obligation:select-commit"
+      ],
+      "steps": [
+        {
+          "id": "install-flow.json",
+          "kind": "copy",
+          "artifact": "flow",
+          "to": "flow.json"
+        },
+        {
+          "id": "install-libraries-release.json",
+          "kind": "copy",
+          "artifact": "release-library",
+          "to": "libraries/release.json"
+        },
+        {
+          "id": "install-libraries-std-text.json",
+          "kind": "copy",
+          "artifact": "stdlib",
+          "to": "libraries/std-text.json"
+        },
+        {
+          "id": "edit",
+          "kind": "replace-argument",
+          "path": "flow.json",
+          "operation": "urn:oddlang:std:json:pointer-string",
+          "index": 0,
+          "value": "/commit",
+          "matches": 2
+        },
+        {
+          "id": "compile",
+          "kind": "build",
+          "provider": "release",
+          "graph": "flow.json"
+        },
+        {
+          "id": "alias0",
+          "kind": "invoke-built",
+          "build": "compile",
+          "argv": [
+            "--version"
+          ]
+        },
+        {
+          "id": "verify0",
+          "kind": "expect",
+          "actual": "alias0",
+          "status": 0,
+          "stdout": "marmish-native af54339d250290490d62d4475a77539b7e739071\n",
+          "stderr": ""
+        },
+        {
+          "id": "alias1",
+          "kind": "invoke-built",
+          "build": "compile",
+          "argv": [
+            "-V"
+          ]
+        },
+        {
+          "id": "verify1",
+          "kind": "expect",
+          "actual": "alias1",
+          "status": 0,
+          "stdout": "marmish-native af54339d250290490d62d4475a77539b7e739071\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "id": "urn:marmish:test:compiler:select-schema",
+      "role": "urn:marmish:role:compiler",
+      "covers": [
+        "urn:marmish:obligation:select-schema"
+      ],
+      "steps": [
+        {
+          "id": "install-flow.json",
+          "kind": "copy",
+          "artifact": "flow",
+          "to": "flow.json"
+        },
+        {
+          "id": "install-libraries-release.json",
+          "kind": "copy",
+          "artifact": "release-library",
+          "to": "libraries/release.json"
+        },
+        {
+          "id": "install-libraries-std-text.json",
+          "kind": "copy",
+          "artifact": "stdlib",
+          "to": "libraries/std-text.json"
+        },
+        {
+          "id": "edit",
+          "kind": "replace-argument",
+          "path": "flow.json",
+          "operation": "urn:oddlang:std:json:pointer-string",
+          "index": 0,
+          "value": "/schema",
+          "matches": 2
+        },
+        {
+          "id": "compile",
+          "kind": "build",
+          "provider": "release",
+          "graph": "flow.json"
+        },
+        {
+          "id": "alias0",
+          "kind": "invoke-built",
+          "build": "compile",
+          "argv": [
+            "--version"
+          ]
+        },
+        {
+          "id": "verify0",
+          "kind": "expect",
+          "actual": "alias0",
+          "status": 1,
+          "stdout": "",
+          "stderr": "marmish assembly: version field\n"
+        },
+        {
+          "id": "alias1",
+          "kind": "invoke-built",
+          "build": "compile",
+          "argv": [
+            "-V"
+          ]
+        },
+        {
+          "id": "verify1",
+          "kind": "expect",
+          "actual": "alias1",
+          "status": 1,
+          "stdout": "",
+          "stderr": "marmish assembly: version field\n"
+        }
+      ]
+    }
+  ]
+}

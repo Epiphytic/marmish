@@ -1,0 +1,398 @@
+# Qualification binds archives to this run attempt. Select Re-run all jobs for a new attempt.
+name: Build and qualify Marmish with Oddlang
+on:
+  workflow_dispatch:
+    inputs:
+      relay:
+        description: Explicit direct wss relay for the installed cohorts
+        required: true
+        type: string
+concurrency:
+  group: marmish-oddlang-qualification
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+env:
+  MARMISH_BUILD_COMMIT: ${{ github.sha }}
+  CARGO_INCREMENTAL: '0'
+  CARGO_BUILD_JOBS: '3'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  RUST_TEST_THREADS: '1'
+  MACOSX_DEPLOYMENT_TARGET: '15.0'
+  MARMISH_NATIVE_TOOLCHAIN: '1'
+
+jobs:
+  prepare:
+    if: github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'
+    runs-on: &coordinator
+      group: epiphytic-ci
+      labels: [self-hosted, Linux, X64, bel-ci]
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify the code ontology against the requested source
+        uses: ./.github/actions/code-ontology
+        with:
+          source-commit: ${{ github.sha }}
+      - id: version
+        env:
+          TEST_RELAY: ${{ inputs.relay }}
+        run: |
+          set -euo pipefail
+          node -e 'const u=new URL(process.env.TEST_RELAY); if(u.protocol!=="wss:" || !u.hostname || u.hostname.endsWith(".onion") || u.username || u.password || u.hash) throw Error("Expected a direct wss relay")'
+          test -n "$EPIPHYTIC_EXECUTION_ID" && test "$(id -u)" -ne 0
+          version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' crates/marmish-native/Cargo.toml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version-odd.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+  package:
+    needs: prepare
+    strategy: &platforms
+      fail-fast: false
+      matrix:
+        include:
+          - {labels: [self-hosted, Linux, X64, bel-ci], target: x86_64-unknown-linux-gnu, minimum: glibc=2.39, signing: none}
+          - {labels: [self-hosted, Linux, ARM64, laptop-ci], target: aarch64-unknown-linux-gnu, minimum: glibc=2.39, signing: none}
+          - {labels: [self-hosted, macOS, ARM64, laptop-ci], target: aarch64-apple-darwin, minimum: macos=15.0, signing: adhoc}
+    runs-on:
+      group: epiphytic-ci
+      labels: ${{ matrix.labels }}
+    timeout-minutes: 150
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+      MINIMUM: ${{ matrix.minimum }}
+      SIGNING: ${{ matrix.signing }}
+      EDITION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Epiphytic/oddlang
+          ref: 6ba8b8e2704ca0b9715ea44b33826279c50f2ad8
+          path: .oddlang-compiler
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Epiphytic/marmish
+          ref: af54339d250290490d62d4475a77539b7e739071
+          path: .oddlang-reference
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
+        with:
+          toolchain: 1.97.1
+      - name: Generate and package final executable bytes
+        run: bash scripts/oddlang-build-env.sh package
+      - name: Upload versioned distribution for downstream verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: marmish-${{ needs.prepare.outputs.version }}-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/distribution/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload reference kit for declarative comparison
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oddlang-reference-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-kit/reference.tar
+          if-no-files-found: error
+      - name: Upload bootstrap render tool
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oddlang-render-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/render-tool/marmish-release-tool
+          if-no-files-found: error
+  unpack:
+    needs: [prepare, package]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    strategy: *platforms
+    runs-on:
+      group: epiphytic-ci
+      labels: ${{ matrix.labels }}
+    timeout-minutes: 5
+    env:
+      EDITION: ${{ needs.prepare.outputs.version }}
+      EXPECTED_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: marmish-${{ needs.prepare.outputs.version }}-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/distribution
+      - name: Check exact distribution bytes and receipt before unpacking
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/distribution"
+          shasum -a 256 -c SHA256SUMS
+          jq -e --arg edition "$EDITION" --arg target "$EXPECTED_TARGET" --arg source "$GITHUB_SHA" \
+            '.edition==$edition and .target==$target and .source==$source' build.json
+          mkdir "$RUNNER_TEMP/assets"
+          tar xf "marmish-$EDITION-$EXPECTED_TARGET.tar" -C "$RUNNER_TEMP/assets"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v02-candidate-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+          retention-days: 14
+  source-tests:
+    needs: prepare
+    strategy: *platforms
+    runs-on:
+      group: epiphytic-ci
+      labels: ${{ matrix.labels }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
+        with:
+          toolchain: 1.97.1
+          components: clippy
+      - name: Allocate a private canonical path for native socket and vault fixtures
+        if: runner.os == 'macOS'
+        run: |
+          fixture_temp=$(mktemp -d /private/tmp/marmish-odd.XXXXXXXX)
+          echo "TMPDIR=$fixture_temp" >> "$GITHUB_ENV"
+          echo "MARMISH_FIXTURE_TEMP=$fixture_temp" >> "$GITHUB_ENV"
+      - run: cargo test --workspace --locked --no-fail-fast
+      - name: Qualify explicit 65 MiB slow-consumer duplex test
+        if: ${{ !cancelled() }}
+        run: cargo test --release --locked -p marmish-native --lib stream_runner::tests::large_duplex_integrity_with_slow_consumers_and_bounded_windows -- --ignored --exact
+      - name: Qualify explicit four-way actual-helper transfer test
+        if: ${{ !cancelled() }}
+        run: cargo test --release --locked -p marmish-native --lib copy_integration_tests::large::large_raw_zlib_actual_helper_four_way -- --ignored --exact
+      - name: Qualify the disposable native vault
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p marmish-vault --test native_vault -- --ignored --test-threads=1
+      - name: Exercise installed orchestration and tooling tests
+        if: ${{ !cancelled() }}
+        working-directory: tools/v02-actions
+        run: npm ci --ignore-scripts && npm test
+      - name: Provide the upstream Python distribution
+        if: ${{ !cancelled() }}
+        run: sh tools/bootstrap_ci_python.sh
+      - name: Run upstream tooling tests
+        if: ${{ !cancelled() }}
+        run: bash scripts/oddlang-python-tests.sh
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast -p marmish-native --features installed-checks
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --locked -p marmish-native --features installed-checks --all-targets -- -D warnings
+      - name: Check native fixture cleanup
+        if: ${{ always() && runner.os == 'macOS' }}
+        run: |
+          if [[ -n ${MARMISH_FIXTURE_TEMP:-} ]]; then rmdir "$MARMISH_FIXTURE_TEMP"; fi
+  test-tools:
+    needs: prepare
+    strategy: *platforms
+    runs-on:
+      group: epiphytic-ci
+      labels: ${{ matrix.labels }}
+    timeout-minutes: 120
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
+        with:
+          toolchain: 1.97.1
+      - run: bash scripts/oddlang-build-env.sh tools
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v02-installed-tools-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-tools/
+          if-no-files-found: error
+          retention-days: 14
+  render:
+    needs: unpack
+    runs-on: *coordinator
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: v02-candidate-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: oddlang-render-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tool
+      - run: |
+          chmod 0555 tool/marmish-release-tool
+          tool/marmish-release-tool render --assets-dir "$PWD/assets" --output "$PWD/install.sh"
+          sh -n install.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v02-pinned-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
+          path: install.sh
+          if-no-files-found: error
+          retention-days: 14
+  artifact-tests:
+    needs: [prepare, unpack]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    strategy: *platforms
+    runs-on:
+      group: epiphytic-ci
+      labels: ${{ matrix.labels }}
+    timeout-minutes: 125
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: v02-candidate-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: marmish-${{ needs.prepare.outputs.version }}-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/distribution
+      - name: Check independent target, source, public outputs and full CLI help
+        run: bash scripts/oddlang-ci.sh cli
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ !cancelled() }}
+        with:
+          name: oddlang-reference-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-kit
+      - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
+        if: ${{ !cancelled() }}
+        with:
+          toolchain: 1.97.1
+      - name: Run all-role declarative comparisons on the verified distribution
+        if: ${{ !cancelled() }}
+        run: bash scripts/oddlang-ci.sh full-conformance
+      - name: Replay the historical metadata profile and its mutation controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/oddlang-ci.sh declarative
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oddlang-declarative-evidence-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/declarative.json
+            ${{ runner.temp }}/full-product.json
+          if-no-files-found: warn
+  installed-tests:
+    needs: render
+    strategy: *platforms
+    runs-on:
+      group: epiphytic-ci
+      labels: ${{ matrix.labels }}
+    timeout-minutes: 35
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: v02-candidate-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: v02-pinned-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-bootstrap
+      - name: Run quickstart with entered relays
+        if: ${{ !cancelled() }}
+        run: python3 tools/marmish_native_quickstart_check.py --bootstrap "$PWD/candidate-bootstrap/install.sh" --assets-dir "$PWD/candidate-assets" --report "$RUNNER_TEMP/quickstart.json"
+      - name: Run quickstart with default relays
+        if: ${{ !cancelled() }}
+        run: python3 tools/marmish_native_quickstart_check.py --bootstrap "$PWD/candidate-bootstrap/install.sh" --assets-dir "$PWD/candidate-assets" --default-relays --report "$RUNNER_TEMP/quickstart-default.json"
+      - name: Prepare real disposable Linux credential provider
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          for required in dbus-daemon dbus-send gnome-keyring-daemon setpriv; do
+            command -v "$required" >/dev/null || { echo "::error::Runner provisioning required: $required"; exit 1; }
+          done
+          dpkg-query -W -f='${Package}=${Version}\n' dbus-daemon dbus-bin gnome-keyring util-linux > "$RUNNER_TEMP/provider-packages.txt"
+      - name: Run installed macOS default custody suite
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          if [[ "${ALLOW_TEST_ACCOUNT:-}" != true ]]; then
+            echo '::error::Dedicated macOS custody runner required. Enable MARMISH_CI_DISPOSABLE_MACOS_ACCOUNTS only on a pool provisioned for the upstream account lifecycle.'
+            exit 1
+          fi
+          python3 tools/marmish_native_keychain_check.py --bootstrap "$PWD/candidate-bootstrap/install.sh" --assets-dir "$PWD/candidate-assets" --target "$EXPECTED_TARGET" --source-commit "$GITHUB_SHA" --report "$RUNNER_TEMP/provider.json"
+        env:
+          ALLOW_TEST_ACCOUNT: ${{ vars.MARMISH_CI_DISPOSABLE_MACOS_ACCOUNTS }}
+      - name: Run installed default custody provider suite
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: python3 tools/marmish_native_keychain_check.py --bootstrap "$PWD/candidate-bootstrap/install.sh" --assets-dir "$PWD/candidate-assets" --target "$EXPECTED_TARGET" --source-commit "$GITHUB_SHA" --package-versions "$RUNNER_TEMP/provider-packages.txt" --report "$RUNNER_TEMP/provider.json"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oddlang-installed-evidence-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/quickstart*.json
+            ${{ runner.temp }}/provider.json
+          if-no-files-found: warn
+  transfer-cohorts:
+    needs: [render, test-tools]
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        cohort: [stream-matrix, rsync-matrix, copy-matrix, edge-stream, edge-rsync, edge-copy, copy-interrupt-put, copy-interrupt-get]
+    uses: ./.github/workflows/streaming-installed.yml
+    with:
+      oddlang_in_run: true
+      cohort: ${{ matrix.cohort }}
+      source_commit: ${{ github.sha }}
+      candidate_run_id: ${{ format('{0}', github.run_id) }}
+      candidate_run_attempt: ${{ format('{0}', github.run_attempt) }}
+      relay: ${{ inputs.relay }}
+      release_gate: true
+  command-cohorts:
+    needs: [render, test-tools, transfer-cohorts]
+    if: ${{ !cancelled() && needs.render.result == 'success' && needs.test-tools.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        cohort: [matrix, autoexit, uptime, benchmark, recovery, policy]
+    uses: ./.github/workflows/v02-installed.yml
+    with:
+      oddlang_in_run: true
+      cohort: ${{ matrix.cohort }}
+      source_commit: ${{ github.sha }}
+      candidate_run_id: ${{ format('{0}', github.run_id) }}
+      candidate_run_attempt: ${{ format('{0}', github.run_attempt) }}
+      relay: ${{ inputs.relay }}
+      release_gate: true
+
+  version-lifecycle:
+    needs: [render, test-tools, command-cohorts]
+    if: ${{ !cancelled() && needs.render.result == 'success' && needs.test-tools.result == 'success' }}
+    uses: ./.github/workflows/v02-version-lifecycle.yml
+    with:
+      oddlang_in_run: true
+      source_commit: ${{ github.sha }}
+      candidate_run_id: ${{ format('{0}', github.run_id) }}
+      candidate_run_attempt: ${{ format('{0}', github.run_attempt) }}
+      relay: ${{ inputs.relay }}
+
+  foundation:
+    needs: [unpack, version-lifecycle]
+    if: ${{ !cancelled() && needs.unpack.result == 'success' }}
+    uses: ./.github/workflows/v02-native.yml
+    with:
+      oddlang_in_run: true
+      direct_relay: ${{ inputs.relay }}

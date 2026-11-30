@@ -8,8 +8,10 @@ change or publisher enablement belongs to this work.
 ## Capacity and boundaries
 
 The Epiphytic runner documentation provides Linux X64 `bel-ci`, and Linux ARM64
-and macOS ARM64 `laptop-ci`. Both laptop guests share one FIFO execution slot;
-Bel has one independent slot. Twenty ready listeners are not twenty execution
+and macOS ARM64 `laptop-ci`. The original pilot used one shared FIFO execution slot. The deployed laptop
+supervisor now has separate limits of four jobs on macOS and four on Linux ARM64.
+The [runner concurrency deployment](https://github.com/Epiphytic/.github/pull/4)
+records the change and four overlapping macOS jobs. Bel has its own admission. Twenty ready listeners are not twenty execution
 slots. Admission-hook waits have a 900-second bound. Workers have no host sudo.
 Disks persist, while job descendants must be proven stopped before admission is
 released. Do not bypass admission by leaving a daemon behind.
@@ -101,17 +103,13 @@ unit test is narrower evidence and cannot silently replace that acceptance gate.
 
 ## Phase C: live installed interoperability and measurements
 
-The current streaming harness has three all-participant barriers: identities,
-server readiness and client completion. It cannot run on two execution slots.
-Even a pairwise redesign leaves macOS↔Linux ARM64 blocked because those two
-native endpoints need overlapping execution. Detached processes and sequential
-store-and-forward are not substitutes for duplex stream/rsync proof.
-
-Keep the full nine-pair gate visibly pending until independent native capacity
-or a separately reviewed runner-supported service architecture is available.
-An optional pairwise harness could validate seven unique cells on existing
-capacity, but must not claim all nine. A clarification about independent ARM64
-capacity is pending. Do not consume GitHub-hosted VMs while awaiting it.
+The streaming harness synchronizes participant identities, server readiness and client
+completion. When scheduling its nine directed platform pairs, account for the
+deployed supervisor's four macOS and four Linux ARM64 slots, Bel capacity and
+the number of simultaneous jobs at each barrier. The macOS recovery pilot
+verified four concurrent jobs. Verify Linux concurrent execution and actual
+duplex traffic during qualification. Preserve the admission pressure safeguard
+and trusted-master workflow policy.
 
 After actual self-hosted qualification, publish queue/build/test/package/install
 times, peak execution slots, cache bytes and observed memory/CPU limits; compare

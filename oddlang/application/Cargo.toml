@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+
+[package]
+name = "marmish-assembly"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[[bin]]
+name = "marmish-assembly"
+path = "generated/main.rs"
+
+[dependencies]
+oddlang-std-text = { git = "https://github.com/Epiphytic/oddlang.git", rev = "e147611db3627668c61094937dc981f2b11d30c5" }
+marmish-engine = { path = "../../crates/marmish-engine" }
+marmish-native = { path = "../../crates/marmish-native" }
+
+[patch.crates-io]
+libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "5ae7fdf83085c595fd54f977b3a56ccacabaf16b" }

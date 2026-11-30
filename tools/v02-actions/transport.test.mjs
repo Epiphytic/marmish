@@ -240,7 +240,9 @@ test('a long API backoff cannot delay local terminal publication or joined exit'
     artifact: {uploadArtifact: async name => { published.push(name); return {id: published.length}; }},
     transport: {list: async () => {
       listed++;
-      for (const kind of ['server-ready', 'client-result', 'server-result']) await fs.writeFile(path.join(dir, `linux-amd64-${kind}.json`), '{}');
+      for (const kind of ['server-ready', 'client-result', 'server-result']) {
+        await putImmutable(dir, `linux-amd64-${kind}.json`, Buffer.from('{}'));
+      }
       child.emit('exit', 0, null);
       const error = new Error('artifact_retry'); error.retryAfter = 300_000; throw error;
     }}, delay: () => new Promise(resolve => setImmediate(resolve))});
@@ -288,7 +290,9 @@ test('a malformed in-flight artifact racing the final scan cannot become success
     }}, transport: {list: async () => new Promise((resolve, reject) => {
       rejectPoll = reject;
       (async () => {
-        for (const kind of ['client-result', 'server-result']) await fs.writeFile(path.join(dir, `linux-amd64-${kind}.json`), '{}');
+        for (const kind of ['client-result', 'server-result']) {
+          await putImmutable(dir, `linux-amd64-${kind}.json`, Buffer.from('{}'));
+        }
         child.emit('exit', 0, null);
       })().catch(reject);
     })}, delay: () => new Promise(resolve => setImmediate(resolve))}), /artifact_duplicate/);

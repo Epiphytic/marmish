@@ -1,0 +1,27 @@
+{
+  "format": "oddlang-control-rust-v1",
+  "entries": [
+    {
+      "id": "urn:marmish:entry:client",
+      "binary": "marmish"
+    },
+    {
+      "id": "urn:marmish:entry:daemon",
+      "binary": "marmishd"
+    },
+    {
+      "id": "urn:marmish:entry:worker",
+      "binary": "marmish-worker"
+    }
+  ],
+  "imports": [
+    {
+      "path": "frontend-rust.json",
+      "sha256": "65f418616b0687169ae3d32a812b3808a024e04319687c702a2c5e0a4f5748cf"
+    },
+    {
+      "path": "worker-rust.json",
+      "sha256": "735377040a7bbb42c91921ef645df364768981b228a26eaf257a624e32c59755"
+    }
+  ]
+}

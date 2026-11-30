@@ -183,19 +183,25 @@ class NativeHarnessTests(unittest.TestCase):
                 bridge.assert_not_called()
 
     def test_migration_preflight_deadline_restores_outer_alarm(self):
-        with tempfile.TemporaryDirectory() as directory:
+        now = 256.0
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('marmish_e2e.continuous_time', side_effect=lambda: now), \
+                patch('marmish_e2e.time.monotonic', side_effect=lambda: now):
             harness = self._migration_preflight(Path(directory))
             handler = signal.getsignal(signal.SIGALRM)
+
             def timeout(*_args):
+                nonlocal now
+                now += 3
                 signal.getsignal(signal.SIGALRM)(signal.SIGALRM, None)
             with patch('marmish_e2e.EngineBridge', side_effect=timeout), \
                     patch('marmish_e2e.signal.getitimer', return_value=(100, 0)), \
                     patch('marmish_e2e.signal.setitimer') as timer:
                 with self.assertRaisesRegex(SmokeError, '^migration_quiescence_timeout$'):
                     harness.quiesce_migration()
-                self.assertLessEqual(timer.call_args_list[0].args[1], 20)
+                self.assertEqual(timer.call_args_list[0].args, (signal.ITIMER_REAL, 20))
                 self.assertEqual(timer.call_args_list[-2].args[1], 0)
-                self.assertGreater(timer.call_args_list[-1].args[1], 0)
+                self.assertEqual(timer.call_args_list[-1].args, (signal.ITIMER_REAL, 97, 0))
             self.assertEqual(signal.getsignal(signal.SIGALRM), handler)
 
     def test_migration_quiesces_before_snapshot(self):

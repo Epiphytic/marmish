@@ -1,0 +1,17 @@
+{
+  "format": "oddlang-application-library-v1",
+  "operations": [
+    {
+      "id": "urn:marmish:assembly:read-release-info",
+      "result": "text",
+      "onSuccess": {
+        "stdout": "result-line",
+        "exit": 0
+      },
+      "onError": {
+        "stderr": "marmish: invalid input: report_encoding",
+        "exit": 1
+      }
+    }
+  ]
+}

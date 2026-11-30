@@ -1,0 +1,449 @@
+{
+  "format": "marmish-application-boundary-inventory-v1",
+  "referenceRevision": "af54339d250290490d62d4475a77539b7e739071",
+  "profile": "native client, daemon, and installed native worker, default features",
+  "dispatchSource": "crates/marmish-native/src/cli.rs",
+  "fieldSemantics": {
+    "dispatch": "This role can reach the route. Admission still depends on options, environment and startup checks.",
+    "reject": "An explicit role guard rejects the requested operation or its option combination. Earlier parsing, setup or environment checks can also reject it."
+  },
+  "frontendRoutes": [
+    {
+      "id": "urn:marmish:dispatch:copy-receipts",
+      "selector": "copy-receipts",
+      "variant": "CopyReceipts",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:put",
+      "selector": "put",
+      "variant": "Put",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:get",
+      "selector": "get",
+      "variant": "Get",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:rsh",
+      "selector": "rsh",
+      "variant": "Rsh",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:stream",
+      "selector": "stream",
+      "variant": "Stream",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:streams",
+      "selector": "streams",
+      "variant": "Streams",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:stream-reconcile",
+      "selector": "stream-reconcile",
+      "variant": "StreamReconcile",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "copy-and-stream"
+    },
+    {
+      "id": "urn:marmish:dispatch:keychain-authorize",
+      "selector": "keychain-authorize",
+      "variant": "KeychainAuthorize",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "credential"
+    },
+    {
+      "id": "urn:marmish:dispatch:release-info",
+      "selector": "release-info",
+      "variant": "ReleaseInfo",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "report"
+    },
+    {
+      "id": "urn:marmish:dispatch:install",
+      "selector": "install",
+      "variant": "Install",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "install"
+    },
+    {
+      "id": "urn:marmish:dispatch:install-status",
+      "selector": "install-status",
+      "variant": "InstallStatus",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "install"
+    },
+    {
+      "id": "urn:marmish:dispatch:uninstall",
+      "selector": "uninstall",
+      "variant": "Uninstall",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "install"
+    },
+    {
+      "id": "urn:marmish:dispatch:setup",
+      "selector": "setup",
+      "variant": "Setup",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "profile"
+    },
+    {
+      "id": "urn:marmish:dispatch:init",
+      "selector": "init",
+      "variant": "Init",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "profile"
+    },
+    {
+      "id": "urn:marmish:dispatch:commands",
+      "selector": "commands",
+      "variant": "Commands",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "command"
+    },
+    {
+      "id": "urn:marmish:dispatch:command-status",
+      "selector": "command-status",
+      "variant": "CommandStatus",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "command"
+    },
+    {
+      "id": "urn:marmish:dispatch:cancel",
+      "selector": "cancel",
+      "variant": "Cancel",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "command",
+      "alternateGroup": "copy-and-stream when stream selector is present"
+    },
+    {
+      "id": "urn:marmish:dispatch:wait",
+      "selector": "wait",
+      "variant": "Wait",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "command"
+    },
+    {
+      "id": "urn:marmish:dispatch:output",
+      "selector": "output",
+      "variant": "Output",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "command"
+    },
+    {
+      "id": "urn:marmish:dispatch:external-subcommand",
+      "selector": "<external-subcommand>",
+      "variant": "Remote",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "command"
+    },
+    {
+      "id": "urn:marmish:dispatch:daemon",
+      "selector": "daemon",
+      "variant": "Daemon",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "owner"
+    },
+    {
+      "id": "urn:marmish:dispatch:status",
+      "selector": "status",
+      "variant": "Status",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc"
+    },
+    {
+      "id": "urn:marmish:dispatch:command-evidence",
+      "selector": "command-evidence",
+      "variant": "CommandEvidence",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc",
+      "hidden": true
+    },
+    {
+      "id": "urn:marmish:dispatch:command-cleanup-status",
+      "selector": "command-cleanup-status",
+      "variant": "CommandCleanupStatus",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc",
+      "hidden": true
+    },
+    {
+      "id": "urn:marmish:dispatch:command-local-cancel",
+      "selector": "command-local-cancel",
+      "variant": "CommandLocalCancel",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc",
+      "hidden": true
+    },
+    {
+      "id": "urn:marmish:dispatch:command-prepare-cleanup",
+      "selector": "command-prepare-cleanup",
+      "variant": "CommandPrepareCleanup",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc",
+      "hidden": true
+    },
+    {
+      "id": "urn:marmish:dispatch:open-conversation",
+      "selector": "open-conversation",
+      "variant": "OpenConversation",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc"
+    },
+    {
+      "id": "urn:marmish:dispatch:send",
+      "selector": "send",
+      "variant": "Send",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc"
+    },
+    {
+      "id": "urn:marmish:dispatch:received",
+      "selector": "received",
+      "variant": "Received",
+      "client": "dispatch",
+      "daemon": "reject",
+      "handlerGroup": "ipc"
+    },
+    {
+      "id": "urn:marmish:dispatch:foundation-check",
+      "selector": "foundation-check",
+      "variant": "FoundationCheck",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "diagnostic"
+    },
+    {
+      "id": "urn:marmish:dispatch:command-check",
+      "selector": "command-check",
+      "variant": "ValidateExecution",
+      "client": "dispatch",
+      "daemon": "dispatch",
+      "handlerGroup": "diagnostic"
+    }
+  ],
+  "handlerGroups": {
+    "copy-and-stream": "run_stream_command",
+    "command": "run_command",
+    "install": "run",
+    "profile": "run",
+    "owner": "run",
+    "credential": "keychain_authorize",
+    "diagnostic": "run",
+    "ipc": "run",
+    "report": "run"
+  },
+  "otherDispatch": [
+    {
+      "roles": [
+        "client",
+        "daemon"
+      ],
+      "selectors": [
+        "--help",
+        "-h",
+        "--version",
+        "-V",
+        "help"
+      ],
+      "owner": "clap generated terminal actions"
+    },
+    {
+      "roles": [
+        "client",
+        "daemon"
+      ],
+      "selectors": [
+        "invalid public arguments"
+      ],
+      "owner": "parse_public and usage_exit_code"
+    },
+    {
+      "roles": [
+        "client",
+        "daemon"
+      ],
+      "selectors": [
+        "__copy-helper-v1",
+        "_vault-helper",
+        "_vault-authorize",
+        "_vault-verify-authorization"
+      ],
+      "owner": "cli::main before public parsing"
+    },
+    {
+      "roles": [
+        "client"
+      ],
+      "selectors": [
+        "no command and user selected",
+        "no command and no user selected"
+      ],
+      "owner": "command_action or missing client operation in run"
+    },
+    {
+      "roles": [
+        "daemon"
+      ],
+      "selectors": [
+        "no command"
+      ],
+      "owner": "implicit Daemon in run"
+    },
+    {
+      "roles": [
+        "worker"
+      ],
+      "selectors": [
+        "exact release-info",
+        "other arguments"
+      ],
+      "owner": "crates/marmish-native/src/bin/marmish-worker.rs main"
+    }
+  ],
+  "lifecycleGroups": [
+    {
+      "roles": [
+        "client",
+        "daemon"
+      ],
+      "source": "crates/marmish-native/src/bin/{marmish,marmishd}.rs",
+      "states": [
+        "process limits",
+        "enter public CLI with binary role"
+      ]
+    },
+    {
+      "roles": [
+        "client",
+        "daemon"
+      ],
+      "source": "crates/marmish-native/src/cli.rs main",
+      "states": [
+        "private helper selection",
+        "public parsing and terminal output",
+        "validate option combinations",
+        "acquire startup reporter",
+        "resolve executable layout",
+        "dispatch foreground or launch",
+        "initialize runtime",
+        "map outcomes and shut down"
+      ]
+    },
+    {
+      "roles": [
+        "client",
+        "daemon"
+      ],
+      "source": "crates/marmish-native/src/daemon.rs",
+      "states": [
+        "open identity and storage",
+        "activate owner",
+        "report readiness or failure",
+        "observe status",
+        "service requests",
+        "stop on limits or interruption",
+        "release resources"
+      ]
+    },
+    {
+      "roles": [
+        "client"
+      ],
+      "source": "crates/marmish-native/src/cli.rs command_action and stream_action",
+      "states": [
+        "select target and local owner",
+        "prepare request",
+        "receive response or interruption",
+        "resume or cancel",
+        "map output, diagnostics and exit"
+      ]
+    },
+    {
+      "roles": [
+        "worker"
+      ],
+      "source": "crates/marmish-native/src/bin/marmish-worker.rs",
+      "states": [
+        "install panic diagnostic",
+        "initialize process limits",
+        "apply core dump limit",
+        "validate executable layout",
+        "dispatch metadata or native worker handoff",
+        "propagate terminal status"
+      ]
+    }
+  ],
+  "publicBoundary": {
+    "metadata": "marmish_native::release_info is public. Frontend dispatch uses private compiled_release_metadata and serializes it. The worker calls the public release_info directly.",
+    "startup": "marmish_engine::initialize_process_limits and marmish_native::validate_executable_layout are public. cli::main also performs application-level dispatch.",
+    "remaining": "Args, FrontendCommand, run, command routing and option normalization are private in cli.rs. Inventory rows identify behavior even where a suitably narrow public binding still needs review."
+  },
+  "candidateScope": {
+    "modeledSelector": [
+      "release-info",
+      "--version",
+      "-V"
+    ],
+    "interpretation": "Exact one-token selectors only. Startup calls urn:marmish:assembly:initialize-process-limits on all three routes. Only release-info requires urn:marmish:assembly:validate-executable-layout. All routes read text from urn:marmish:assembly:read-release-info. Both version selectors route that text through urn:oddlang:std:json:pointer-string and urn:oddlang:std:text:prepend with the configured pointer and prefix. Other parser, startup, worker and lifecycle paths remain uncovered. Consult the verification receipt for observations by role and case.",
+    "open": "No complete option matrix, platform matrix, inter-component dataflow inventory, lifecycle transition graph or all-role compatibility measurement.",
+    "roles": [
+      "client",
+      "daemon"
+    ]
+  },
+  "originalObservation": {
+    "target": "aarch64-apple-darwin",
+    "argv": [
+      "release-info"
+    ],
+    "binariesSha256": {
+      "marmish": "8097469a154ba7cf3a5a4d4848537f7ce72ba9f767f90ab7362aba8074842ac7",
+      "marmishd": "f35024f7a3a342392d36b83e4348f7bf0ea65d9e39b9358425c8249592038f41",
+      "marmish-worker": "b95f465c76232d8b93498cb4db5c33017273042ad2263353366bb018e9650501"
+    },
+    "exit": 0,
+    "stdoutUtf8": "{\"schema\":1,\"version\":\"0.3.1\",\"target\":\"aarch64-apple-darwin\",\"commit\":\"af54339d250290490d62d4475a77539b7e739071\",\"formats\":[2,7,1,1,1]}\n",
+    "stderrUtf8": ""
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "format": "oddlang-application-rust-v1",
+  "functions": [
+    {
+      "operation": "urn:marmish:assembly:initialize-process-limits",
+      "path": [
+        "marmish_engine",
+        "initialize_process_limits"
+      ]
+    },
+    {
+      "operation": "urn:marmish:assembly:validate-executable-layout",
+      "path": [
+        "marmish_native",
+        "validate_executable_layout"
+      ]
+    },
+    {
+      "operation": "urn:marmish:assembly:read-release-info",
+      "path": [
+        "marmish_native",
+        "release_info"
+      ]
+    },
+    {
+      "operation": "urn:oddlang:std:json:pointer-string",
+      "path": [
+        "oddlang_std_text",
+        "pointer_string"
+      ]
+    },
+    {
+      "operation": "urn:oddlang:std:text:prepend",
+      "path": [
+        "oddlang_std_text",
+        "prepend"
+      ]
+    }
+  ]
+}

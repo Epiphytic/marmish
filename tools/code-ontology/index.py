@@ -30,7 +30,7 @@ LANGUAGES = {
 INVENTORY_TYPES = {
     ".toml", ".json", ".yml", ".yaml", ".lock", ".patch", ".md", ".jq",
 }
-SOURCE_ROOTS = {"crates", "tools", "scripts", "tests", "patches", ".github"}
+SOURCE_ROOTS = {"crates", "oddlang", "tools", "scripts", "tests", "patches", ".github"}
 ROOT_INPUTS = {
     "AGENTS.md", "README.md", "CHANGELOG.md", "LICENSE", ".gitattributes",
     ".gitignore", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
@@ -98,6 +98,8 @@ def classify(path):
     if path.suffix in LANGUAGES:
         return LANGUAGES[path.suffix]
     if path.name in ROOT_INPUTS and len(parts) == 1:
+        return "inventory"
+    if parts[0] == "oddlang" and path.name == ".gitignore":
         return "inventory"
     if parts[0] in SOURCE_ROOTS and path.suffix in INVENTORY_TYPES:
         return "inventory"

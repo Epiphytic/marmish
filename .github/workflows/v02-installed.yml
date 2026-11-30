@@ -26,6 +26,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      oddlang_in_run:
+        type: boolean
+        default: false
       cohort:
         type: string
         required: true
@@ -59,8 +62,8 @@ env:
   TEST_COHORT: ${{ inputs.cohort }}
 jobs:
   resolve:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'))
+    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -125,7 +128,7 @@ jobs:
           - runner: macos-15
             role: macos-arm64
             target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.oddlang_in_run && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 55
     env:
       ROLE: ${{ matrix.role }}
@@ -219,7 +222,7 @@ jobs:
   rollup:
     if: always() && needs.resolve.result == 'success' && inputs.cohort == 'matrix'
     needs: [resolve, matrix]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ROLE: linux-amd64
@@ -292,7 +295,7 @@ jobs:
           - runner: macos-15
             role: macos-arm64
             target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.oddlang_in_run && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 65
     env:
       ROLE: ${{ matrix.role }}
@@ -367,7 +370,7 @@ jobs:
   local-rollup:
     if: always() && needs.resolve.result == 'success' && inputs.cohort != 'matrix'
     needs: [resolve, local]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ROLE: linux-amd64

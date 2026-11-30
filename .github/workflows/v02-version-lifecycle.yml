@@ -18,11 +18,32 @@ on:
         description: Explicit direct wss relay
         required: true
         type: string
+  workflow_call:
+    inputs:
+      oddlang_in_run:
+        type: boolean
+        default: false
+      candidate_run_id:
+        description: Successful immutable native candidate run
+        required: true
+        type: string
+      candidate_run_attempt:
+        description: Exact successful candidate attempt
+        required: true
+        type: string
+      source_commit:
+        description: Candidate SOURCE, equal to this master workflow commit
+        required: true
+        type: string
+      relay:
+        description: Explicit direct wss relay
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: marmish-v02-version-lifecycle
+  group: ${{ inputs.oddlang_in_run && format('marmish-oddlang-v02-version-lifecycle-{0}', github.run_id) || 'marmish-v02-version-lifecycle' }}
   cancel-in-progress: false
 env:
   CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
@@ -32,8 +53,8 @@ env:
   TEST_COHORT: version-lifecycle
 jobs:
   resolve:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'))
+    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -100,7 +121,7 @@ jobs:
           - runner: macos-15
             role: macos-arm64
             target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.oddlang_in_run && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 90
     env:
       ROLE: ${{ matrix.role }}
@@ -164,7 +185,13 @@ jobs:
       - name: Build genuine variants then qualify installed lifecycle under original deadlines
         env:
           LIFECYCLE_MODE: run
-        run: node tools/v02-actions/lifecycle.mjs
+          ALLOW_TEST_ACCOUNT: ${{ vars.MARMISH_CI_DISPOSABLE_MACOS_ACCOUNTS }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS && -n "${EPIPHYTIC_EXECUTION_ID:-}" && "${ALLOW_TEST_ACCOUNT:-}" != true ]]; then
+            echo '::error::The lifecycle custody probe requires the same dedicated OS account provisioning as the installed macOS default-custody gate.'
+            exit 1
+          fi
+          node tools/v02-actions/lifecycle.mjs
       - name: Preserve only finite runtime evidence, including genuine partial failure
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -188,7 +215,7 @@ jobs:
   rollup:
     if: always() && needs.resolve.result == 'success'
     needs: [resolve, lifecycle]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ROLE: linux-amd64

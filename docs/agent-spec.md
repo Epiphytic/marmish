@@ -13,8 +13,9 @@ do not launch GitHub-hosted qualification as an implicit fallback. The
 hosted measurements as historical evidence. Its first increment is a manual,
 trusted-master native prerequisite inventory, not a migrated candidate or
 release qualification. Native builds must retain the Linux glibc2.39 baseline,
-macOS keychain isolation and all acceptance checks. Full nine-pair live transfer
-qualification currently needs capacity beyond the shared laptop ARM64 slot.
+macOS keychain isolation and all acceptance checks. The deployed laptop supervisor admits four macOS and four Linux ARM64 jobs. Schedule
+the nine directed client/server pairs in waves within the available slots. Four-way
+macOS execution was verified in [the concurrency pilot](https://github.com/Epiphytic/.github/actions/runs/43499790396).
 
 **[v0.3.1 is the current release](https://github.com/Epiphytic/marmish/releases/tag/v0.3.1).**
 The public installer selects v0.3.1. The exact installed archives passed the

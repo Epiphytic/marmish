@@ -1,0 +1,171 @@
+{
+  "format": "marmish-oddlang-release-info-comparison-v1",
+  "upstreamRevision": "af54339d250290490d62d4475a77539b7e739071",
+  "buildCommitEnvironment": "af54339d250290490d62d4475a77539b7e739071",
+  "target": "aarch64-apple-darwin",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "profile": "release",
+  "inputSha256": {
+    "Cargo.toml": "2b9bf7fd3a541f452ef3e3e9fb3b7687f38a78bf0da2bebd60623e7ba6e2a5fe",
+    "Cargo.lock": "1c639b785f1d6e38e2cbb97e98d182298d359ee0e222075e57f50fc6e9c01a2c",
+    "flow.json": "980c844105c0eeb79ef90fea363e8c2f766a660df8ff40a9acde313c31b3c379",
+    "rust.json": "c69157ace66628e290d85c22e740c5a1c467e1b5d3f26299792f300ae51ae010",
+    "generated/main.rs": "6c74cdf05200ddf7e0009a83a53aa3c39ec28f31597a1bc65da04eb53abef184",
+    "verify.rs": "2712f541508414370c399de85683f155c23d33977b02d5ee0d2cdaa0e7a754e4",
+    "libraries/release.json": "c9008a5461cc468195e95878d5536674ba0639b90438e7cbe48bcabb51c92f2b",
+    "../libraries/assembly-text/Cargo.toml": "101b18afacb8c3bf202f5d21463e318c953b64f3fb839a0dfcdd47656ecd24b1",
+    "../libraries/assembly-text/src/lib.rs": "15f51f5093787192fd197d9c67d4c95f82f74ca1a2fb4df659af7f9c2aa81a69",
+    "verify_controls.rs": "8906fd3b79420c9cf1b4a7a43fb76a2045a84c5c2990a5e016e277fad3539f7d"
+  },
+  "upstreamCargoLockSha256": "9c5f7dde5c0f7d340e22dbefaa8a1c6ddb94c119011ba3e49ac8044c9b4cb0b3",
+  "assemblyPackagesInherited": 751,
+  "compilerSha256": "4a211be041458c401f1106b50624d2c54b4ecce7dcacd5d05514eedf31bd006b",
+  "originalBinarySha256": {
+    "marmish": "8097469a154ba7cf3a5a4d4848537f7ce72ba9f767f90ab7362aba8074842ac7",
+    "marmishd": "f35024f7a3a342392d36b83e4348f7bf0ea65d9e39b9358425c8249592038f41",
+    "marmish-worker": "b95f465c76232d8b93498cb4db5c33017273042ad2263353366bb018e9650501"
+  },
+  "generatedBinarySha256": "98ccb99e72b68adf06026f4d822111d580dbb11faf1762aa6b43103c512a2d84",
+  "cases": {
+    "valid release-info": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "reference",
+        "candidate"
+      ],
+      "argv": [
+        "release-info"
+      ],
+      "exit": 0,
+      "stdoutUtf8": "{\"schema\":1,\"version\":\"0.3.1\",\"target\":\"aarch64-apple-darwin\",\"commit\":\"af54339d250290490d62d4475a77539b7e739071\",\"formats\":[2,7,1,1,1]}\n",
+      "stderrUtf8": ""
+    },
+    "valid --version": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "reference",
+        "candidate"
+      ],
+      "argv": [
+        "--version"
+      ],
+      "exit": 0,
+      "stdoutUtf8": "marmish-native 0.3.1\n",
+      "stderrUtf8": ""
+    },
+    "valid -V": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "reference",
+        "candidate"
+      ],
+      "argv": [
+        "-V"
+      ],
+      "exit": 0,
+      "stdoutUtf8": "marmish-native 0.3.1\n",
+      "stderrUtf8": ""
+    },
+    "missing-worker release-info": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "reference",
+        "candidate"
+      ],
+      "argv": [
+        "release-info"
+      ],
+      "exit": 1,
+      "stdoutUtf8": "",
+      "stderrUtf8": "marmish: invalid input: worker_installation\n"
+    },
+    "missing-worker --version": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "reference",
+        "candidate"
+      ],
+      "argv": [
+        "--version"
+      ],
+      "exit": 0,
+      "stdoutUtf8": "marmish-native 0.3.1\n",
+      "stderrUtf8": ""
+    },
+    "missing-worker -V": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "reference",
+        "candidate"
+      ],
+      "argv": [
+        "-V"
+      ],
+      "exit": 0,
+      "stdoutUtf8": "marmish-native 0.3.1\n",
+      "stderrUtf8": ""
+    },
+    "unmatched": {
+      "roles": [
+        "marmish",
+        "marmishd"
+      ],
+      "observedIn": [
+        "candidate"
+      ],
+      "argv": [
+        "undeclared-route"
+      ],
+      "exit": 2,
+      "stdoutUtf8": "",
+      "stderrUtf8": "marmish assembly: unsupported arguments\n"
+    }
+  },
+  "coverage": "Exact release-info, --version and -V on two frontend names and two sibling layouts on macOS ARM64. Unmatched is candidate-only. Other CLI inputs, startup reporter, runtime creation, serialization errors, other platforms, worker behavior and installed receipt layouts are unqualified.",
+  "libraryTamperControl": {
+    "mutation": "appended newline to pinned library",
+    "exit": 1,
+    "stderrUtf8": "application library digest mismatch for libraries/release.json\n"
+  },
+  "assemblyPackagesAdded": [
+    "assembly-text",
+    "marmish-assembly"
+  ],
+  "transformControls": [
+    {
+      "pointer": "/commit",
+      "exit": 0,
+      "stdoutUtf8": "marmish-native af54339d250290490d62d4475a77539b7e739071\n",
+      "stderrUtf8": ""
+    },
+    {
+      "pointer": "/schema",
+      "exit": 1,
+      "stdoutUtf8": "",
+      "stderrUtf8": "marmish assembly: version field\n"
+    }
+  ],
+  "compilerSource": {
+    "repository": "https://github.com/Epiphytic/oddlang",
+    "revision": "9da0de7c46d5122fef72ccf5ca2519421c4a176c",
+    "toolchain": "1.96.1"
+  }
+}

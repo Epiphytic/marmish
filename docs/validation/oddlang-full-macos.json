@@ -1,0 +1,24 @@
+{
+  "source": "19a190d39c50dd386eb0f1ec6db3f8ad51f62afc",
+  "compiler": "6ba8b8e2704ca0b9715ea44b33826279c50f2ad8",
+  "referenceSource": "af54339d250290490d62d4475a77539b7e739071",
+  "edition": "0.3.1-odd.3",
+  "target": "aarch64-apple-darwin",
+  "flowSha256": "c78754606203d35f2bbadb6162539430ef2f74b4e0459987b4357621189ad601",
+  "cargoLockSha256": "194579b08977f62337dd5ee326d22859ba9ca53db0e5d640d667079114a18118",
+  "archiveSha256": "722f74f7b403306b820e3c4d164caa36d29ecca3d06777d908b1445dc5554399",
+  "scope": "Local CLI, parser, installation and worker scenarios on Apple Silicon. Live transport and platform credential use require separate evidence.",
+  "reportSha256": "3c4fc0412b6eb8c268ed18aaa6e92b1fa7583cc7bdb7f5aca6d21aee24b614d5",
+  "contractSha256": "6f90273818c1280e4038168cfd08b7f3535059d67d8bb697266c82e873a2efe4",
+  "artifacts": {
+    "candidate-marmish": "1be0f2ce633e662886c98247bf17464af80e4110dc316353f021e2e02bb53592",
+    "candidate-marmish-worker": "656e77818c3c020f4d50c437a394a0b2fce7b519e4c8f04c2931a9488a0a83d1",
+    "candidate-marmishd": "686dc101d2834eff07839df08026f523057ce27ed787850339251b825afafc3a",
+    "reference-marmish": "364030ea22f677854572e90dec254dcb1e1d91e2070c71717c09c5839bdf30e6",
+    "reference-marmish-worker": "c3dd060a92d292912367fb8685c45e20ae7ced53433985e3124aa9552f6a476a",
+    "reference-marmishd": "f50823308299fd3fc53cd2ae03687c1c0dd5951363576093599e63109c0a0e50"
+  },
+  "passed": 341,
+  "failed": 0,
+  "uncovered": []
+}

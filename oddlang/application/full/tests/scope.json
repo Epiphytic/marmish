@@ -1,0 +1,251 @@
+{
+  "format": "marmish-local-artifact-scope-v1",
+  "claim": "Exact process status and output bytes for the listed local behaviors. The completeness claim applies to the pinned local artifact contract. Graph links identify the specified boundary that each named invocation exercises; internal transitions are not instrumented.",
+  "referenceSource": "af54339d250290490d62d4475a77539b7e739071",
+  "commandInventory": {
+    "path": "../../inventory.json",
+    "sha256": "4c32919047f71648963c3363346703bfbd20a218f9b9074ff4bd45e30e2237d8",
+    "coverage": "Both frontend names exercise long help, short help, help-topic and invalid-option forms on every named selector, including hidden commands. The external-subcommand selector has its own incomplete command case."
+  },
+  "excludedOutcomes": [
+    "Successful authenticated worker handoff and private credential operations",
+    "Live peer, relay, command, streaming and remote cancellation outcomes",
+    "Detached daemon startup, shutdown and recovery",
+    "Successful initialized-profile command, transfer and credential handling",
+    "Production installation upgrade, rollback and uninstall of an active deployment",
+    "Individual internal transition coverage and all alternate outcomes of named graph nodes"
+  ],
+  "graphs": {
+    "frontend": {
+      "file": "../frontend.json",
+      "sha256": "ea31910ab78e41578b3724703df767037c7645910e51da036f64b5debea31739",
+      "otherNodes": [
+        "urn:marmish:front:command-socket",
+        "urn:marmish:front:configure-init",
+        "urn:marmish:front:copy-helper-mode",
+        "urn:marmish:front:daemon-options",
+        "urn:marmish:front:daemon-role",
+        "urn:marmish:front:debug-mode",
+        "urn:marmish:front:detach",
+        "urn:marmish:front:detach-mode",
+        "urn:marmish:front:enable-debug",
+        "urn:marmish:front:entry",
+        "urn:marmish:front:execute-command-check",
+        "urn:marmish:front:execute-command-cleanup-status",
+        "urn:marmish:front:execute-command-evidence",
+        "urn:marmish:front:execute-command-local-cancel",
+        "urn:marmish:front:execute-command-prepare-cleanup",
+        "urn:marmish:front:execute-copy-receipts",
+        "urn:marmish:front:execute-daemon",
+        "urn:marmish:front:execute-foundation-check",
+        "urn:marmish:front:execute-get",
+        "urn:marmish:front:execute-init",
+        "urn:marmish:front:execute-install",
+        "urn:marmish:front:execute-open-conversation",
+        "urn:marmish:front:execute-put",
+        "urn:marmish:front:execute-received",
+        "urn:marmish:front:execute-rsh",
+        "urn:marmish:front:execute-send",
+        "urn:marmish:front:execute-setup",
+        "urn:marmish:front:execute-stream",
+        "urn:marmish:front:execute-stream-cancel",
+        "urn:marmish:front:execute-stream-reconcile",
+        "urn:marmish:front:execute-streams",
+        "urn:marmish:front:failures",
+        "urn:marmish:front:finish",
+        "urn:marmish:front:finite-family",
+        "urn:marmish:front:finite-identity",
+        "urn:marmish:front:normalize-daemon",
+        "urn:marmish:front:prepare-cancel",
+        "urn:marmish:front:prepare-command-status",
+        "urn:marmish:front:prepare-commands",
+        "urn:marmish:front:prepare-output",
+        "urn:marmish:front:prepare-remote",
+        "urn:marmish:front:prepare-wait",
+        "urn:marmish:front:reject-client",
+        "urn:marmish:front:reporter",
+        "urn:marmish:front:route-mode",
+        "urn:marmish:front:run-vault-authorize",
+        "urn:marmish:front:run-vault-helper",
+        "urn:marmish:front:run-vault-verify",
+        "urn:marmish:front:runtime-start",
+        "urn:marmish:front:runtime-stop",
+        "urn:marmish:front:select-cancel",
+        "urn:marmish:front:select-command-check",
+        "urn:marmish:front:select-command-cleanup-status",
+        "urn:marmish:front:select-command-evidence",
+        "urn:marmish:front:select-command-local-cancel",
+        "urn:marmish:front:select-command-prepare-cleanup",
+        "urn:marmish:front:select-command-status",
+        "urn:marmish:front:select-commands",
+        "urn:marmish:front:select-copy-receipts",
+        "urn:marmish:front:select-daemon",
+        "urn:marmish:front:select-foundation-check",
+        "urn:marmish:front:select-get",
+        "urn:marmish:front:select-init",
+        "urn:marmish:front:select-install",
+        "urn:marmish:front:select-install-status",
+        "urn:marmish:front:select-keychain-authorize",
+        "urn:marmish:front:select-open-conversation",
+        "urn:marmish:front:select-output",
+        "urn:marmish:front:select-put",
+        "urn:marmish:front:select-received",
+        "urn:marmish:front:select-release-info",
+        "urn:marmish:front:select-remote",
+        "urn:marmish:front:select-rsh",
+        "urn:marmish:front:select-send",
+        "urn:marmish:front:select-setup",
+        "urn:marmish:front:select-status",
+        "urn:marmish:front:select-stream",
+        "urn:marmish:front:select-stream-cancel",
+        "urn:marmish:front:select-stream-reconcile",
+        "urn:marmish:front:select-streams",
+        "urn:marmish:front:select-uninstall",
+        "urn:marmish:front:select-wait",
+        "urn:marmish:front:socket",
+        "urn:marmish:front:state",
+        "urn:marmish:front:stream-family",
+        "urn:marmish:front:stream-identity",
+        "urn:marmish:front:stream-signals",
+        "urn:marmish:front:stream-socket",
+        "urn:marmish:front:submit-command",
+        "urn:marmish:front:vault-authorize-mode",
+        "urn:marmish:front:vault-mode",
+        "urn:marmish:front:vault-verify-mode"
+      ]
+    },
+    "worker": {
+      "file": "../worker.json",
+      "sha256": "b89c346ec93dc5fa1a1baf8439a8f45376c3882c2d1e2a68e25dfa5e051d9001",
+      "otherNodes": [
+        "urn:marmish:worker:disable-core-dumps",
+        "urn:marmish:worker:initialize-limits",
+        "urn:marmish:worker:install-panic-diagnostic",
+        "urn:marmish:worker:read-arguments",
+        "urn:marmish:worker:requests-metadata",
+        "urn:marmish:worker:validate-layout"
+      ]
+    }
+  },
+  "witnesses": {
+    "urn:marmish:full:case:marmish:new-session-operation": [
+      "urn:marmish:front:new-session"
+    ],
+    "urn:marmish:full:case:marmish:missing-local-socket": [
+      "urn:marmish:front:execute-status"
+    ],
+    "urn:marmish:full:case:marmish:incomplete-external-command": [
+      "urn:marmish:front:finite-policy"
+    ],
+    "urn:marmish:full:case:marmish:invalid-copy-helper-context": [
+      "urn:marmish:front:copy-helper"
+    ],
+    "urn:marmish:full:case:marmish:standalone-layout-vault-helper": [
+      "urn:marmish:front:layout-vault-helper"
+    ],
+    "urn:marmish:full:case:marmish:standalone-layout-vault-authorize": [
+      "urn:marmish:front:layout-vault-authorize"
+    ],
+    "urn:marmish:full:case:marmish:standalone-layout-vault-verify": [
+      "urn:marmish:front:layout-vault-verify"
+    ],
+    "urn:marmish:full:case:marmish:server-limit-operation": [
+      "urn:marmish:front:server-limits"
+    ],
+    "urn:marmish:full:case:marmish:put-empty-profile": [
+      "urn:marmish:front:stream-policy"
+    ],
+    "urn:marmish:full:case:marmish:stream-cancel-empty-profile": [
+      "urn:marmish:front:stream-policy"
+    ],
+    "urn:marmish:full:case:marmish:wait-empty-profile": [
+      "urn:marmish:front:finite-policy"
+    ],
+    "urn:marmish:full:case:marmish:foreground-daemon-missing-config": [
+      "urn:marmish:front:configure-daemon"
+    ],
+    "urn:marmish:full:case:marmish:invalid-setup-role": [
+      "urn:marmish:front:parse"
+    ],
+    "urn:marmish:full:case:marmish:root-long-help": [
+      "urn:marmish:front:parse"
+    ],
+    "urn:marmish:full:case:marmish:release-info": [
+      "urn:marmish:front:execute-release-info"
+    ],
+    "urn:marmish:full:case:marmish:empty-local-install-status": [
+      "urn:marmish:front:execute-install-status",
+      "urn:marmish:front:execute-uninstall"
+    ],
+    "urn:marmish:full:case:marmish:missing-worker-release": [
+      "urn:marmish:front:layout"
+    ],
+    "urn:marmish:full:case:marmishd:new-session-operation": [
+      "urn:marmish:front:new-session"
+    ],
+    "urn:marmish:full:case:marmishd:missing-local-socket": [
+      "urn:marmish:front:deny-daemon"
+    ],
+    "urn:marmish:full:case:marmishd:incomplete-external-command": [
+      "urn:marmish:front:deny-daemon"
+    ],
+    "urn:marmish:full:case:marmishd:invalid-copy-helper-context": [
+      "urn:marmish:front:copy-helper"
+    ],
+    "urn:marmish:full:case:marmishd:standalone-layout-vault-helper": [
+      "urn:marmish:front:layout-vault-helper"
+    ],
+    "urn:marmish:full:case:marmishd:standalone-layout-vault-authorize": [
+      "urn:marmish:front:layout-vault-authorize"
+    ],
+    "urn:marmish:full:case:marmishd:standalone-layout-vault-verify": [
+      "urn:marmish:front:layout-vault-verify"
+    ],
+    "urn:marmish:full:case:marmishd:server-limit-operation": [
+      "urn:marmish:front:server-limits"
+    ],
+    "urn:marmish:full:case:marmishd:put-empty-profile": [
+      "urn:marmish:front:deny-daemon"
+    ],
+    "urn:marmish:full:case:marmishd:stream-cancel-empty-profile": [
+      "urn:marmish:front:deny-daemon"
+    ],
+    "urn:marmish:full:case:marmishd:wait-empty-profile": [
+      "urn:marmish:front:deny-daemon"
+    ],
+    "urn:marmish:full:case:marmishd:foreground-daemon-missing-config": [
+      "urn:marmish:front:configure-daemon"
+    ],
+    "urn:marmish:full:case:marmishd:invalid-setup-role": [
+      "urn:marmish:front:parse"
+    ],
+    "urn:marmish:full:case:marmishd:daemon-keychain-arguments": [
+      "urn:marmish:front:execute-keychain-authorize"
+    ],
+    "urn:marmish:full:case:marmishd:root-long-help": [
+      "urn:marmish:front:parse"
+    ],
+    "urn:marmish:full:case:marmishd:release-info": [
+      "urn:marmish:front:execute-release-info"
+    ],
+    "urn:marmish:full:case:marmishd:empty-local-install-status": [
+      "urn:marmish:front:execute-install-status",
+      "urn:marmish:front:execute-uninstall"
+    ],
+    "urn:marmish:full:case:marmishd:missing-worker-release": [
+      "urn:marmish:front:layout"
+    ],
+    "urn:marmish:full:case:marmish-worker:release-info": [
+      "urn:marmish:worker:print-release-info"
+    ],
+    "urn:marmish:full:case:marmish-worker:absent-handoff": [
+      "urn:marmish:worker:handoff"
+    ],
+    "urn:marmish:full:case:marmish-worker:malformed-handoff": [
+      "urn:marmish:worker:handoff"
+    ],
+    "urn:marmish:full:case:marmish-worker:nonexact-metadata-selector": [
+      "urn:marmish:worker:handoff"
+    ]
+  }
+}

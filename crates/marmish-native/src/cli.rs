@@ -1,3 +1,5 @@
+pub mod assembly;
+mod handlers;
 use crate::command_cli::{self, Action, Context, Selection, Selector, StdinMode};
 use crate::command_config::CommandConfig;
 use crate::{
@@ -339,155 +341,31 @@ async fn run(
     if args.command.is_none() && daemon_binary {
         args.command = Some(FrontendCommand::Daemon);
     }
-    if (args.max_commands.is_some() || args.max_uptime.is_some())
-        && !matches!(args.command, Some(FrontendCommand::Daemon))
-    {
-        return Err(Error::Invalid("server_limit_operation"));
-    }
-    if args.new_session
-        && !matches!(
-            args.command,
-            Some(
-                FrontendCommand::Remote(_)
-                    | FrontendCommand::Stream { .. }
-                    | FrontendCommand::Put(_)
-                    | FrontendCommand::Get(_)
-            )
-        )
-    {
-        return Err(Error::Invalid("new_session_operation"));
-    }
+    handlers::validate_server_limits(&args)?;
+    handlers::validate_new_session(&args)?;
     if matches!(args.command, Some(FrontendCommand::ReleaseInfo)) {
-        println!(
-            "{}",
-            serde_json::to_string(&crate::native_manifest::compiled_release_metadata())
-                .map_err(|_| Error::Invalid("report_encoding"))?
-        );
-        return Ok(0);
+        return handlers::release_info();
     }
-    if let Some(action) = match &args.command {
-        Some(FrontendCommand::Install {
-            source_dir,
-            manifest,
-            manifest_sha256,
-            select,
-            prefix,
-            bin_dir,
-        }) => {
-            let action = if let Some(version) = select {
-                crate::native_install::InstallAction::Select {
-                    version: version.clone(),
-                }
-            } else {
-                crate::native_install::InstallAction::Install {
-                    source_dir: source_dir
-                        .clone()
-                        .ok_or(Error::Invalid("install_arguments"))?,
-                    manifest: manifest
-                        .clone()
-                        .ok_or(Error::Invalid("install_arguments"))?,
-                    manifest_sha256: crate::native_manifest::hex32(
-                        manifest_sha256
-                            .as_deref()
-                            .ok_or(Error::Invalid("install_arguments"))?,
-                    )?,
-                }
-            };
-            Some((action, prefix.clone(), bin_dir.clone()))
-        }
-        Some(FrontendCommand::InstallStatus { prefix, bin_dir }) => Some((
-            crate::native_install::InstallAction::Status,
-            prefix.clone(),
-            bin_dir.clone(),
-        )),
-        Some(FrontendCommand::Uninstall { prefix, bin_dir }) => Some((
-            crate::native_install::InstallAction::Uninstall,
-            prefix.clone(),
-            bin_dir.clone(),
-        )),
-        _ => None,
-    } {
-        let report = crate::native_install::run(crate::native_install::InstallOptions {
-            action: action.0,
-            prefix: action.1,
-            bin_dir: action.2,
-            state_dir: args.state_dir.clone(),
-            debug: args.debug,
-        })?;
-        println!(
-            "{}",
-            serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
-        );
-        return Ok(0);
+    if matches!(
+        args.command,
+        Some(
+            FrontendCommand::Install { .. }
+                | FrontendCommand::InstallStatus { .. }
+                | FrontendCommand::Uninstall { .. }
+        )
+    ) {
+        return handlers::install(&args);
     }
     let mode: RouteMode = args.tor.as_deref().unwrap_or("auto").parse()?;
     if matches!(args.command, Some(FrontendCommand::ValidateExecution)) {
-        let report = crate::mdk_adapter::command_check::run(args.relay, mode).await?;
-        println!(
-            "{}",
-            serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
-        );
-        return Ok(if report["ok"].as_bool() == Some(true) {
-            0
-        } else {
-            1
-        });
+        return handlers::command_check(args, mode).await;
     }
     if matches!(args.command, Some(FrontendCommand::FoundationCheck)) {
-        let report = foundation_check::run(args.relay, mode).await?;
-        println!(
-            "{}",
-            serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
-        );
-        return Ok(if report["ok"].as_bool() == Some(true) {
-            0
-        } else {
-            1
-        });
+        return handlers::foundation_check(args, mode).await;
     }
     let state = state_dir(args.state_dir.clone())?;
-    if let Some(FrontendCommand::Setup {
-        interactive,
-        role,
-        grant,
-        revoke,
-        trust,
-        untrust,
-        update,
-        no_grants,
-    }) = &args.command
-    {
-        use crate::native_setup::{SetupOptions, SetupRole};
-        let role = match role.as_deref() {
-            Some("client" | "c") => Some(SetupRole::Client),
-            Some("server" | "s") => Some(SetupRole::Server),
-            Some("both" | "b") => Some(SetupRole::Both),
-            None => None,
-            _ => return Err(Error::Invalid("setup_role")),
-        };
-        let report = crate::native_setup::run(SetupOptions {
-            state_dir: state,
-            identity: args.identity,
-            backend: args.key_storage.into(),
-            helper: layout.helper.clone(),
-            interactive: *interactive,
-            role,
-            relays: (!args.relay.is_empty()).then_some(args.relay),
-            tor: args.tor,
-            grants: grant.clone(),
-            revoke: revoke.clone(),
-            trust: trust.clone(),
-            untrust: untrust.clone(),
-            update: *update,
-            no_grants: *no_grants,
-            debug: args.debug,
-        })
-        .await?;
-        println!(
-            "{}",
-            serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
-        );
-        return Ok(0);
+    if matches!(args.command, Some(FrontendCommand::Setup { .. })) {
+        return handlers::setup(args, state, layout).await;
     }
     if daemon_binary && (command_action(&args) || stream_action(&args)) {
         return Err(Error::Invalid("daemon_operation"));
@@ -502,45 +380,11 @@ async fn run(
         args.command,
         Some(FrontendCommand::Init | FrontendCommand::Daemon)
     ) {
-        let relay_policy = if args.relay.is_empty() {
-            CommandConfig::load(&state.join(&args.identity))?
-                .relay_policy()
-                .clone()
-        } else {
-            RelayPolicy::parse(&args.relay, mode, TransportLimits::default())?
-        };
-        let config = Config {
-            max_commands: args
-                .max_commands
-                .as_deref()
-                .map(crate::command_limits::parse_max_commands)
-                .transpose()?,
-            max_uptime: args
-                .max_uptime
-                .as_deref()
-                .map(crate::command_limits::parse_max_uptime)
-                .transpose()?,
-            state_dir: state,
-            identity: args.identity,
-            backend: args.key_storage.into(),
-            helper: layout.helper.clone(),
-            relay_policy,
-            allowed_peers: args.allow_peer,
-            retention: std::time::Duration::from_secs(args.retention_seconds),
-        };
+        let config = handlers::daemon_config(&mut args, state, layout, mode)?;
         if matches!(args.command, Some(FrontendCommand::Init)) {
-            let (profile, owner) = daemon::open(config).await?;
-            let snapshot = owner.status();
-            let stopped = daemon::stop_silent(profile, owner).await;
-            let snapshot = snapshot?;
-            stopped?;
-            println!(
-                "{}",
-                serde_json::to_string(&snapshot).map_err(|_| Error::Invalid("status_encoding"))?
-            );
-        } else {
-            daemon::run_with_startup(config, args.startup).await?;
+            return handlers::initialize(config).await;
         }
+        daemon::run_with_startup(config, args.startup).await?;
         return Ok(0);
     }
     if daemon_binary {
@@ -563,12 +407,7 @@ async fn run(
         FrontendCommand::Received { after, limit } => Request::Received { after, limit },
         _ => return Err(Error::Invalid("client_operation")),
     };
-    let response = ipc::request(&socket, &request).await?;
-    println!(
-        "{}",
-        serde_json::to_string(&response).map_err(|_| Error::Invalid("response_encoding"))?
-    );
-    Ok(if response.ok { 0 } else { 1 })
+    handlers::ipc_request(&socket, request).await
 }
 
 fn command_action(args: &Args) -> bool {
@@ -623,8 +462,19 @@ async fn stream_preparation<T>(
 
 async fn run_stream_command(args: &Args, state: &std::path::Path) -> Result<u8> {
     crate::identity::validate_name(&args.identity)?;
+    let mut signals = stream_signals(args)?;
+    let config = CommandConfig::load(&state.join(&args.identity))?;
+    let socket = stream_preparation(&mut signals, command_socket(args, state, &config)).await?;
+    let context = Context {
+        socket,
+        profile: args.identity.clone(),
+    };
+    dispatch_stream(args, &config, context, signals).await
+}
+
+fn stream_signals(args: &Args) -> Result<Option<crate::stream_cli::ExecutionSignals>> {
     use crate::stream_cli::{ExecutionSignals, SignalPolicy};
-    let mut signals = match &args.command {
+    Ok(match &args.command {
         Some(FrontendCommand::Stream { argv, .. }) => {
             if args.detach || args.stdin_none || args.trailing.as_ref() != Some(argv) {
                 return Err(Error::Invalid("stream_arguments"));
@@ -644,13 +494,14 @@ async fn run_stream_command(args: &Args, state: &std::path::Path) -> Result<u8> 
             Some(ExecutionSignals::register(SignalPolicy::Rsync)?)
         }
         _ => None,
-    };
-    let config = CommandConfig::load(&state.join(&args.identity))?;
-    let socket = stream_preparation(&mut signals, command_socket(args, state, &config)).await?;
-    let context = Context {
-        socket,
-        profile: args.identity.clone(),
-    };
+    })
+}
+async fn dispatch_stream(
+    args: &Args,
+    config: &CommandConfig,
+    context: Context,
+    mut signals: Option<crate::stream_cli::ExecutionSignals>,
+) -> Result<u8> {
     match &args.command {
         Some(FrontendCommand::Stream {
             destination,
@@ -661,7 +512,7 @@ async fn run_stream_command(args: &Args, state: &std::path::Path) -> Result<u8> 
         }) => {
             let target = stream_preparation(
                 &mut signals,
-                resolve_target(&config, args, Some(destination)),
+                resolve_target(config, args, Some(destination)),
             )
             .await?;
             crate::stream_cli::execute(
@@ -684,7 +535,7 @@ async fn run_stream_command(args: &Args, state: &std::path::Path) -> Result<u8> 
             let target = stream_preparation(
                 &mut signals,
                 resolve_target_with_user(
-                    &config,
+                    config,
                     args,
                     Some(&rsh.destination),
                     rsh.login.as_deref(),
@@ -709,7 +560,7 @@ async fn run_stream_command(args: &Args, state: &std::path::Path) -> Result<u8> 
         Some(FrontendCommand::Put(copy) | FrontendCommand::Get(copy)) => {
             let target = stream_preparation(
                 &mut signals,
-                resolve_target(&config, args, Some(&copy.remote)),
+                resolve_target(config, args, Some(&copy.remote)),
             )
             .await?;
             crate::copy_cli::execute(
@@ -769,15 +620,15 @@ async fn run_stream_command(args: &Args, state: &std::path::Path) -> Result<u8> 
             Ok(0)
         }
         Some(FrontendCommand::Streams { destination }) => {
-            let remote = target_filter(&config, args, destination.as_deref()).await?;
+            let remote = target_filter(config, args, destination.as_deref()).await?;
             crate::stream_cli::list(&context, remote).await
         }
         Some(FrontendCommand::Cancel(select)) => {
             let (remote, relays) = if select.destination.is_some() || args.user.is_some() {
-                let target = resolve_target(&config, args, select.destination.as_deref()).await?;
+                let target = resolve_target(config, args, select.destination.as_deref()).await?;
                 (Some(target.remote), target.relays)
             } else {
-                target_filter(&config, args, None).await?;
+                target_filter(config, args, None).await?;
                 (
                     None,
                     config
@@ -1006,8 +857,21 @@ async fn target_filter(
 async fn run_command(args: &Args, state: &std::path::Path) -> Result<u8> {
     crate::identity::validate_name(&args.identity)?;
     let config = CommandConfig::load(&state.join(&args.identity))?;
+    let action = command_request(args, &config).await?;
+    let socket = command_socket(args, state, &config).await?;
+    command_cli::run(
+        Context {
+            socket,
+            profile: args.identity.clone(),
+        },
+        action,
+    )
+    .await
+}
+
+async fn command_request(args: &Args, config: &CommandConfig) -> Result<Action> {
     let wait = Duration::from_secs(args.wait_seconds);
-    let action = match &args.command {
+    Ok(match &args.command {
         Some(FrontendCommand::Remote(values)) => {
             let argv = args
                 .trailing
@@ -1028,7 +892,7 @@ async fn run_command(args: &Args, state: &std::path::Path) -> Result<u8> {
                 )
             };
             validate_separator(values, &argv, destination.is_some())?;
-            let target = resolve_target(&config, args, destination).await?;
+            let target = resolve_target(config, args, destination).await?;
             Action::Submit {
                 remote: target.remote,
                 relays: target.relays,
@@ -1046,45 +910,36 @@ async fn run_command(args: &Args, state: &std::path::Path) -> Result<u8> {
             }
         }
         Some(FrontendCommand::Commands { destination }) => Action::Commands {
-            remote: target_filter(&config, args, destination.as_deref()).await?,
+            remote: target_filter(config, args, destination.as_deref()).await?,
         },
         Some(FrontendCommand::CommandStatus(value)) => Action::Status {
             selection: selector(
                 value,
-                target_filter(&config, args, value.destination.as_deref()).await?,
+                target_filter(config, args, value.destination.as_deref()).await?,
             )?,
         },
         Some(FrontendCommand::Cancel(value)) => Action::Cancel {
             selection: selector(
                 value,
-                target_filter(&config, args, value.destination.as_deref()).await?,
+                target_filter(config, args, value.destination.as_deref()).await?,
             )?,
         },
         Some(FrontendCommand::Wait(value)) => Action::Wait {
             selection: selector(
                 value,
-                target_filter(&config, args, value.destination.as_deref()).await?,
+                target_filter(config, args, value.destination.as_deref()).await?,
             )?,
             wait,
         },
         Some(FrontendCommand::Output(value)) => Action::Output {
             selection: selector(
                 value,
-                target_filter(&config, args, value.destination.as_deref()).await?,
+                target_filter(config, args, value.destination.as_deref()).await?,
             )?,
             wait,
         },
         _ => return Err(Error::Invalid("command_argv")),
-    };
-    let socket = command_socket(args, state, &config).await?;
-    command_cli::run(
-        Context {
-            socket,
-            profile: args.identity.clone(),
-        },
-        action,
-    )
-    .await
+    })
 }
 
 async fn keychain_authorize(
@@ -1184,33 +1039,7 @@ pub fn main(daemon_binary: bool) -> ExitCode {
         .get(1)
         .is_some_and(|arg| arg == OsStr::new(marmish_stream::copy_protocol::HELPER_ENTRYPOINT))
     {
-        use std::os::fd::FromRawFd;
-        let descriptor = raw.get(3).and_then(|arg| arg.to_str()).and_then(|text| {
-            text.parse::<i32>()
-                .ok()
-                .filter(|fd| *fd > 3 && fd.to_string() == text)
-        });
-        if raw.len() != 4
-            || raw
-                .get(2)
-                .is_none_or(|arg| arg != OsStr::new("--context-fd"))
-            || descriptor.is_none()
-        {
-            eprintln!("marmish copy: helper_context_invalid");
-            return ExitCode::from(1);
-        }
-        let fd = descriptor.unwrap();
-        if [fd, 0, 1]
-            .into_iter()
-            .any(|descriptor| unsafe { libc::fcntl(descriptor, libc::F_GETFD) } < 0)
-        {
-            return ExitCode::from(1);
-        }
-        // SAFETY: the dedicated child owns this open descriptor and all stdio.
-        let context = unsafe { std::fs::File::from_raw_fd(fd) };
-        let input = unsafe { std::fs::File::from_raw_fd(0) };
-        let output = unsafe { std::fs::File::from_raw_fd(1) };
-        std::process::exit(crate::copy_helper::run(context, input, output) as i32);
+        return copy_helper(&raw);
     }
     // The provider helper has its own private protocol; validate its canonical
     // executable before entering it, without parsing public CLI arguments.
@@ -2073,4 +1902,37 @@ mod tests {
         }
         assert!(root.path().read_dir().unwrap().next().is_none());
     }
+}
+
+#[cfg(test)]
+mod assembly_tests;
+
+fn copy_helper(raw: &[OsString]) -> ExitCode {
+    use std::os::fd::FromRawFd;
+    let descriptor = raw.get(3).and_then(|arg| arg.to_str()).and_then(|text| {
+        text.parse::<i32>()
+            .ok()
+            .filter(|fd| *fd > 3 && fd.to_string() == text)
+    });
+    if raw.len() != 4
+        || raw
+            .get(2)
+            .is_none_or(|arg| arg != OsStr::new("--context-fd"))
+        || descriptor.is_none()
+    {
+        eprintln!("marmish copy: helper_context_invalid");
+        return ExitCode::from(1);
+    }
+    let fd = descriptor.unwrap();
+    if [fd, 0, 1]
+        .into_iter()
+        .any(|descriptor| unsafe { libc::fcntl(descriptor, libc::F_GETFD) } < 0)
+    {
+        return ExitCode::from(1);
+    }
+    // SAFETY: the dedicated child owns this open descriptor and all stdio.
+    let context = unsafe { std::fs::File::from_raw_fd(fd) };
+    let input = unsafe { std::fs::File::from_raw_fd(0) };
+    let output = unsafe { std::fs::File::from_raw_fd(1) };
+    std::process::exit(crate::copy_helper::run(context, input, output) as i32)
 }

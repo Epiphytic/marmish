@@ -1,0 +1,64 @@
+{
+  "format": "marmish-oddlang-metadata-build-v1",
+  "target": "aarch64-apple-darwin",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
+  "compiler": {
+    "repository": "https://github.com/Epiphytic/oddlang",
+    "revision": "29ed069ab32ba0635dcd372d3045e7fbcfad7f2c",
+    "profile": "dev",
+    "binarySha256": "df49c29abf7d40090f4fc7e01708fb644d1417723841e1a6495e2dd9f4d23d96"
+  },
+  "reference": {
+    "repository": "https://github.com/Epiphytic/marmish",
+    "revision": "af54339d250290490d62d4475a77539b7e739071",
+    "legacyAssemblyRevision": "1e8b30928b7faa389b2c9063ae49b4b6748f2c4e",
+    "cratesTree": "2906b64abdfde58b9d533d232d0a33758a73f32d",
+    "workspaceLockSha256": "9c5f7dde5c0f7d340e22dbefaa8a1c6ddb94c119011ba3e49ac8044c9b4cb0b3",
+    "profile": "release",
+    "historicalVerificationMode": "rebuild"
+  },
+  "candidate": {
+    "assemblyRevision": "a01439a86a3f3af3b4d0ddc6ec5a3a7b1ec13ac0",
+    "cratesTree": "2906b64abdfde58b9d533d232d0a33758a73f32d",
+    "buildCommitEnvironment": "af54339d250290490d62d4475a77539b7e739071",
+    "generatedSourceSha256": "2fd7bc90b9f8d1fbbcb552a4caa8aed28e879793e911d4e691bb5adf39781e9f",
+    "profile": "release"
+  },
+  "evidence": {
+    "report": "oddlang-declarative-metadata.json",
+    "reportSha256": "a0dfc179117fbd582a618c1c79ad122db2f1deb99720ccaa73f1d2498a24e66c",
+    "negativeControl": "Changing the archived unmatched stderr expectation by one byte failed with stderr byte mismatch."
+  },
+  "procedure": "../../oddlang/application/README.md",
+  "cleanCheckoutReplays": [
+    {
+      "mode": "exact-binaries",
+      "target": {
+        "arch": "aarch64",
+        "os": "macos"
+      },
+      "casesPassed": 17,
+      "contractSha256": "4b321ed291c2f107793c1c936b3aa87ace2670100aaaab304ffeda63486f1d9b",
+      "suiteSha256": "9090fc44269647ef5717da9b32493f3c2f50d0623854e314002fdde14dde23c7",
+      "bindingsSha256": "696402c499bbc6e05c45dcf22a9e8709e4536fb1612856bdd7f5644407a7dc97",
+      "candidateSha256": "3dedb89372c36f041d51cd5147ab62cd9b90546bd8ee5c911caf94ee95f1de92",
+      "reportSha256": "9d4f4d6ff93325c1dbcb4efdcd770afa19cb2336b79aa46bf5742170a53990a4"
+    },
+    {
+      "mode": "rebuild",
+      "target": {
+        "arch": "aarch64",
+        "os": "macos"
+      },
+      "casesPassed": 17,
+      "contractSha256": "4b321ed291c2f107793c1c936b3aa87ace2670100aaaab304ffeda63486f1d9b",
+      "suiteSha256": "9090fc44269647ef5717da9b32493f3c2f50d0623854e314002fdde14dde23c7",
+      "bindingsSha256": "1073ac8e985e938e817942527ddb2a4bd058e66f894d2155a33905f3e0d9e01c",
+      "candidateSha256": "74caf53f46e8ec2645652df8fda991743c6842364d9a341c4bb31198205d8ee4",
+      "reportSha256": "16b497b442a10194c8ea486930663240cfc09136cf4a09e0d220d3ff40d537a7"
+    }
+  ],
+  "cleanCheckoutBase": "a01439a86a3f3af3b4d0ddc6ec5a3a7b1ec13ac0",
+  "replayBindingRevision": "d81efffb8c30ce9b71d6d0b7fdd0384fa81fe157",
+  "exactReplayComparison": "Comparing all JSON fields in the two exact-binary reports found differences only in the SHA-256 of the two newly compiled mutation-control executables. Both sets of mutated executables produced identical observed channel bytes and statuses. Exact replay pins the inputs and candidate, while the field controls intentionally rebuild."
+}
