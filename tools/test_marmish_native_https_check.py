@@ -200,8 +200,18 @@ class HttpsInstallerContracts(unittest.TestCase):
             self.assertIn(b'done:yes', output)
 
     def test_terminal_rejects_descendant_after_natural_leader_exit(self):
-        with self.assertRaisesRegex(check.Refused, 'owned_descendant_remained'):
-            check.terminal(['-c', 'trap "" HUP; /bin/sleep 3 & exit 0'], {}, 5, ())
+        with tempfile.TemporaryDirectory() as directory:
+            gate = Path(directory) / 'descendant-input'
+            os.mkfifo(gate, 0o600)
+            # Hold the writer until the assertion completes. The shell opens the
+            # read end before exiting, so its child survives even a delayed scan.
+            writer = os.open(gate, os.O_RDWR | os.O_NONBLOCK)
+            try:
+                script = 'trap "" HUP; exec 3<"$1" || exit 1; /bin/cat <&3 >/dev/null & exit 0'
+                with self.assertRaisesRegex(check.Refused, 'owned_descendant_remained'):
+                    check.terminal(['-c', script, 'fixture', str(gate)], {}, 5, ())
+            finally:
+                os.close(writer)
 
     def test_pty_timeout_reaps_exact_child(self):
         with mock.patch.object(check.supervisor, 'stop', wraps=check.supervisor.stop) as stop:
