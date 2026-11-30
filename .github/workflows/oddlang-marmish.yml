@@ -155,6 +155,12 @@ jobs:
         with:
           toolchain: 1.97.1
           components: clippy
+      - name: Allocate a private canonical path for native socket and vault fixtures
+        if: runner.os == 'macOS'
+        run: |
+          fixture_temp=$(mktemp -d /private/tmp/marmish-odd.XXXXXXXX)
+          echo "TMPDIR=$fixture_temp" >> "$GITHUB_ENV"
+          echo "MARMISH_FIXTURE_TEMP=$fixture_temp" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked --no-fail-fast
       - name: Qualify explicit 65 MiB slow-consumer duplex test
         if: ${{ !cancelled() }}
@@ -178,6 +184,10 @@ jobs:
         run: cargo test --locked --no-fail-fast -p marmish-native --features installed-checks
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked -p marmish-native --features installed-checks --all-targets -- -D warnings
+      - name: Check native fixture cleanup
+        if: ${{ always() && runner.os == 'macOS' }}
+        run: |
+          if [[ -n ${MARMISH_FIXTURE_TEMP:-} ]]; then rmdir "$MARMISH_FIXTURE_TEMP"; fi
   test-tools:
     needs: prepare
     strategy: *platforms

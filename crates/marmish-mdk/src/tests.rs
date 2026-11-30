@@ -97,6 +97,17 @@ fn environment_is_exactly_empty_even_when_ambient_is_poisoned() {
     // Preserve the applet basename for multicall implementations that dispatch on argv[0].
     let executable = root.path().join("env");
     std::fs::copy("/usr/bin/env", &executable).unwrap();
+    // A copied Apple platform binary needs its own identity outside the signed system volume.
+    #[cfg(target_os = "macos")]
+    assert!(
+        Command::new("/usr/bin/codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&executable)
+            .env_clear()
+            .status()
+            .unwrap()
+            .success()
+    );
     let (stdout, stderr) = fixture_run(&root, &executable, &[], PROBE_TIMEOUT).unwrap();
     assert_eq!(stdout, b"");
     assert_eq!(stderr, b"");
