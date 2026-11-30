@@ -7,11 +7,26 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from index import INSTALLER_BINDINGS, installer_values
+from index import INSTALLER_BINDINGS, classify, installer_values
 
 TOOL = Path(__file__).with_name("index.py").resolve()
+
+
+class ApplicationInputs(unittest.TestCase):
+    def test_tracked_assembly_inputs(self):
+        for path in (
+            "oddlang/application/.gitignore", "oddlang/application/README.md",
+            "oddlang/application/Cargo.lock", "oddlang/application/Cargo.toml",
+            "oddlang/application/flow.json", "oddlang/application/libraries/release.json",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify(PurePosixPath(path)), "inventory")
+        for path in ("oddlang/application/verify.rs", "oddlang/libraries/example/src/lib.rs"):
+            self.assertEqual(classify(PurePosixPath(path)), "rust")
+        with self.assertRaisesRegex(ValueError, "unclassified tracked file"):
+            classify(PurePosixPath("oddlang/application/unknown.xyz"))
 
 
 class Freshness(unittest.TestCase):

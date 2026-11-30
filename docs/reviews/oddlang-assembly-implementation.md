@@ -1,0 +1,5 @@
+# Oddlang local metadata implementation review
+
+Claude Code approved the scoped implementation on 2026-11-30 after reviewing the staged inputs, source pins, replay verifier and ontology index. The first review requested a pinned compiler revision and executable mutation controls. The final review confirmed the documented pin, all ten input hashes, exact diagnostic comparisons and the rebuilt metadata-field controls. The application uses existing public functions in the upstream crates. [Reproduction instructions](../../oddlang/application/README.md) · [Validation receipt](../validation/oddlang-release-info.json)
+
+The implementation replay separately matched all twelve reference cases in exact-binaries mode. All nine indexer tests passed with global Git configuration disabled. The review observed that an interrupted mutation test can leave its scratch directory and that rebuild mode records the Rust toolchain version without enforcing the executable hashes. Full product qualification remains open.

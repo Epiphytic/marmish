@@ -1,0 +1,77 @@
+{
+  "format": "oddlang-application-v1",
+  "startup": [
+    {
+      "operation": "urn:marmish:assembly:initialize-process-limits",
+      "onError": {
+        "stderr": "marmish: process_limits",
+        "exit": 1
+      }
+    }
+  ],
+  "routes": [
+    {
+      "argv": [
+        "release-info"
+      ],
+      "guards": [
+        {
+          "operation": "urn:marmish:assembly:validate-executable-layout",
+          "onError": {
+            "errorPrefix": "marmish: ",
+            "exit": 1
+          }
+        }
+      ],
+      "operation": "urn:marmish:assembly:read-release-info"
+    },
+    {
+      "argv": [
+        "--version"
+      ],
+      "operation": "urn:marmish:assembly:read-release-info",
+      "transforms": [
+        {
+          "operation": "urn:marmish:assembly:format-version",
+          "arguments": [
+            "/version",
+            "marmish-native "
+          ],
+          "onError": {
+            "stderr": "marmish assembly: version field",
+            "exit": 1
+          }
+        }
+      ]
+    },
+    {
+      "argv": [
+        "-V"
+      ],
+      "operation": "urn:marmish:assembly:read-release-info",
+      "transforms": [
+        {
+          "operation": "urn:marmish:assembly:format-version",
+          "arguments": [
+            "/version",
+            "marmish-native "
+          ],
+          "onError": {
+            "stderr": "marmish assembly: version field",
+            "exit": 1
+          }
+        }
+      ]
+    }
+  ],
+  "unmatched": {
+    "stderr": "marmish assembly: unsupported arguments",
+    "exit": 2
+  },
+  "imports": [
+    {
+      "path": "libraries/release.json",
+      "sha256": "c9008a5461cc468195e95878d5536674ba0639b90438e7cbe48bcabb51c92f2b"
+    }
+  ]
+}
