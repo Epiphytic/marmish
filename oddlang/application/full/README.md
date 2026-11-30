@@ -15,4 +15,4 @@ To compare a build against the original, build the three native binaries from Ma
 bash tests/run.sh "$ODDLANG" "$CANDIDATE_DIR" "$REFERENCE_DIR" "$REPORT"
 ```
 
-The portable suite expands to 320 local CLI and worker cases. Live peer and platform credential tests are separate qualification gates.
+The portable suite expands to 341 local CLI and worker cases. Live peer and platform credential tests are separate qualification gates.
