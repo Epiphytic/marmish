@@ -36,7 +36,7 @@ export function safeBlobUrl(value) {
 }
 export function childEnvironment(env) {
   const clean = {PATH: '/usr/bin:/bin:/usr/sbin:/sbin'};
-  for (const key of ['HOME', 'TMPDIR', 'LANG']) if (env[key]) clean[key] = env[key];
+  for (const key of ['HOME', 'TMPDIR', 'LANG', 'EPIPHYTIC_EXECUTION_ID']) if (env[key]) clean[key] = env[key];
   return clean;
 }
 export async function boundedFile(file, limit = RECORD_LIMIT) {

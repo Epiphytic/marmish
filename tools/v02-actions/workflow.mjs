@@ -176,7 +176,21 @@ export async function validateCandidate(env, retentionUntil = 0, injectedTranspo
   requireThat(reply.bytes, 'candidate_api_redirect');
   const run = JSON.parse(reply.bytes);
   const releaseGate = env.RELEASE_GATE === 'true';
-  checkRun(run, c, policy, releaseGate ? undefined : INSTALLED_CANDIDATE_PATHS);
+  // In-run qualification follows a successful build, unpack and bootstrap DAG.
+  // Release publishers and cross-run callers still require a completed trusted candidate.
+  const oddlangPath = '.github/workflows/oddlang-marmish.yml';
+  if (env.GITHUB_WORKFLOW_REF === `Epiphytic/marmish/${oddlangPath}@refs/heads/master`) {
+    requireThat(!diagnostic && env.GITHUB_REF === 'refs/heads/master'
+      && env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_SHA === c.source
+      && env.GITHUB_RUN_ID === c.run_id && env.GITHUB_RUN_ATTEMPT === c.run_attempt
+      && String(run.id) === c.run_id && String(run.run_attempt) === c.run_attempt
+      && run.path === oddlangPath && run.event === 'workflow_dispatch' && run.status === 'in_progress'
+      && run.conclusion === null && run.head_sha === c.source && run.head_branch === 'master'
+      && run.repository?.full_name === c.repository && run.head_repository?.full_name === c.repository,
+    'invalid_candidate_provenance');
+  } else {
+    checkRun(run, c, policy, releaseGate ? undefined : INSTALLED_CANDIDATE_PATHS);
+  }
   if (releaseGate) requireThat(run.head_sha === c.source, 'invalid_candidate_provenance');
   if (diagnostic) {
     const jobs = [];

@@ -9,12 +9,21 @@ on:
         required: true
         type: string
 
+  workflow_call:
+    inputs:
+      oddlang_in_run:
+        type: boolean
+        default: false
+      direct_relay:
+        type: string
+        required: true
+
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: marmish-v02-native
+  group: ${{ inputs.oddlang_in_run && format('marmish-oddlang-v02-native-{0}', github.run_id) || 'marmish-v02-native' }}
   cancel-in-progress: false
 
 env:
@@ -23,23 +32,42 @@ env:
 
 jobs:
   onion-owner:
-    runs-on: ubuntu-24.04
+    if: ${{ !inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch') }}
+    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - name: Begin bounded owner budget
         run: echo "V02_OWNER_BEGIN=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920 # 1.97.1
         with:
           toolchain: 1.97.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: ${{ !inputs.oddlang_in_run }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: v02-onion-owner
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.oddlang_in_run
+        with:
+          name: v02-candidate-aarch64-unknown-linux-gnu-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-assets
+      - name: Stage verified Oddlang product in the foundation harness layout
+        if: inputs.oddlang_in_run
+        env:
+          EXPECTED_TARGET: aarch64-unknown-linux-gnu
+          MARMISH_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          bash scripts/oddlang-ci.sh stage
+          mkdir -p target/release "$RUNNER_TEMP/v02-public"
+          for binary in marmish marmishd marmish-worker; do
+            cp "$RUNNER_TEMP/test-product/$binary" "target/release/$binary"
+          done
       - name: Build native production binaries
+        if: ${{ !inputs.oddlang_in_run }}
         run: cargo build --locked --release -p marmish-native --bins
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Epiphytic/deaddrop
           ref: b38b2841b081952dc7728da391fe0e26fc7c6181
@@ -80,7 +108,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/v02-owner-public"
           cp "$root/readiness.json" "$RUNNER_TEMP/v02-owner-public/readiness.json"
       - name: Publish immutable readiness while owner remains alive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v02-onion-ready-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v02-owner-public/readiness.json
@@ -123,7 +151,7 @@ jobs:
           rm -rf -- "$root"
       - name: Publish finite owner outcomes only
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v02-owner-outcome-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -133,6 +161,7 @@ jobs:
           retention-days: 1
 
   native:
+    if: ${{ !inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch') }}
     # Deliberately no needs:onion-owner; readiness is available before owner exit.
     strategy:
       fail-fast: false
@@ -140,26 +169,47 @@ jobs:
         include:
           - runner: ubuntu-24.04
             platform: linux-amd64
+            target: x86_64-unknown-linux-gnu
             arch: x86_64
           - runner: ubuntu-24.04-arm
             platform: linux-arm64
+            target: aarch64-unknown-linux-gnu
             arch: aarch64
           - runner: macos-15
             platform: macos
+            target: aarch64-apple-darwin
             arch: native
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.oddlang_in_run && (matrix.platform == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.platform == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920 # 1.97.1
         with:
           toolchain: 1.97.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: ${{ !inputs.oddlang_in_run }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: v02-${{ matrix.platform }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.oddlang_in_run
+        with:
+          name: v02-candidate-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-assets
+      - name: Stage verified Oddlang product in the foundation harness layout
+        if: inputs.oddlang_in_run
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+          MARMISH_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          bash scripts/oddlang-ci.sh stage
+          mkdir -p target/release "$RUNNER_TEMP/v02-public"
+          for binary in marmish marmishd marmish-worker; do
+            cp "$RUNNER_TEMP/test-product/$binary" "target/release/$binary"
+          done
       - name: Native offline tests and release binaries
+        if: ${{ !inputs.oddlang_in_run }}
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
         shell: bash
@@ -218,7 +268,7 @@ jobs:
             '{schema:1,run_id:$run,run_attempt:$attempt,source_sha:$sha,platform:$platform,ok:($result=="success")}' > "$RUNNER_TEMP/v02-terminal/terminal.json"
       - name: Publish immutable terminal outcome
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v02-terminal-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v02-terminal/terminal.json
@@ -226,7 +276,7 @@ jobs:
           retention-days: 1
       - name: Publish sanitized native evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: v02-native-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/v02-public/

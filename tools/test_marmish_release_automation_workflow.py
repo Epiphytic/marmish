@@ -146,7 +146,8 @@ class ReleaseAutomation(unittest.TestCase):
         call = block(block(events, '  workflow_call:'), '    inputs:')
         names = {'cohort', 'candidate_run_id', 'candidate_run_attempt', 'source_commit', 'relay'}
         self.assertEqual(set(fields(manual, 6)), names)
-        self.assertEqual(set(fields(call, 6)), names | {'release_gate'})
+        self.assertEqual(set(fields(call, 6)), names | {'release_gate', 'oddlang_in_run'})
+        self.assertEqual(fields(block(call, '      oddlang_in_run:'), 8), {'type': 'boolean', 'default': 'false'})
         for name in names | {'release_gate'}:
             self.assertEqual(fields(block(call, f'      {name}:'), 8),
                              {'type': 'boolean' if name == 'release_gate' else 'string', 'required': 'true'})
@@ -180,7 +181,7 @@ class ReleaseAutomation(unittest.TestCase):
                         '-${{ inputs.candidate_run_id }}-${{ inputs.candidate_run_attempt }}'))
 
         resolve = block(jobs, '  resolve:')
-        self.assertEqual(fields(resolve, 4)['if'], "github.ref == 'refs/heads/master'")
+        self.assertEqual(fields(resolve, 4)['if'], "github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'))")
         self.assertEqual([line.strip() for line in resolve.splitlines() if 'workflow.mjs' in line], [
             'node tools/v02-actions/workflow.mjs validate-candidate',
             'run: node tools/v02-actions/workflow.mjs resolve',

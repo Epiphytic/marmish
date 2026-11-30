@@ -466,3 +466,24 @@ test('validateCandidate fails closed on a bounded list mismatch without retry or
   assert.equal(calls.filter(url => url.endsWith('/artifacts?per_page=100')).length, 1);
   assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'budget'))).used, 2);
 });
+
+test('Oddlang only admits its own currently running master dispatch and exact artifact attempt', async () => {
+  const path = '.github/workflows/oddlang-marmish.yml';
+  const caller = {...env, GITHUB_WORKFLOW_REF: `Epiphytic/marmish/${path}@refs/heads/master`,
+    GITHUB_RUN_ID: '12', GITHUB_RUN_ATTEMPT: '3', GITHUB_REF: 'refs/heads/master', GITHUB_EVENT_NAME: 'workflow_dispatch'};
+  const candidate = {...run, head_sha:source, path, status:'in_progress', conclusion:null};
+  const assets = [...TARGETS.flatMap(target => [`v02-candidate-${target}-12-3`, `v02-installed-tools-${target}-12-3`]),
+    'v02-pinned-bootstrap-12-3'].map(name => ({name, expired:false}));
+  const validate = (e, record) => validateCandidate(e, 0, {
+    request: async () => ({bytes: Buffer.from(JSON.stringify(record))}),
+    list: async () => assets,
+  });
+  assert.deepEqual(await validate(caller, candidate),assets);
+  for(const change of [{path:run.path},{run_attempt:2},{head_sha:'d'.repeat(40)},{event:'push'},{head_branch:'topic'},{status:'completed'}]){
+    await assert.rejects(validate(caller,{...candidate,...change}),/invalid_candidate_provenance/);
+  }
+  for(const change of [{GITHUB_REF:'refs/heads/topic'},{GITHUB_RUN_ID:'13'},{GITHUB_EVENT_NAME:'push'},
+    {GITHUB_WORKFLOW_REF:'Epiphytic/marmish/.github/workflows/v02-publish.yml@refs/heads/master'}]){
+    await assert.rejects(validate({...caller,...change},candidate),/invalid_candidate_provenance/);
+  }
+});
