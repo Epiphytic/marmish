@@ -52,3 +52,5 @@ done
 The 17 expanded cases comprise 12 live reference comparisons, two unmatched-command checks against frozen literals, and three controls. Both aliases are executed after each successful field mutation. The tamper diagnostic belongs to the pinned Oddlang compiler. Compile-time build provenance is held constant between reference and candidate. All commands run with empty process environments inside fresh per-case layouts, except Cargo builds which use the deployment toolchain and build environment.
 
 The archived handwritten verifier and its exact-binary and rebuild procedures remain available at commit `1e8b30928b7faa389b2c9063ae49b4b6748f2c4e`. [Original receipt](../../docs/validation/oddlang-release-info.json) · [Declarative receipt](../../docs/validation/oddlang-declarative-metadata.json) · [Suite](tests/suite.json)
+
+[Build record and compiler pin](../../docs/validation/oddlang-metadata-build.json) · [Coverage by scenario and role](tests/coverage.md)

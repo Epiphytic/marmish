@@ -19,7 +19,7 @@
     "compiler": {
       "path": "../target/qualification/oddlang",
       "role": "candidate",
-      "sha256": "9d96219cce78faaade33633df711508e004b5f68a1aa2ab8268ec9f1cbafdba1"
+      "sha256": "df49c29abf7d40090f4fc7e01708fb644d1417723841e1a6495e2dd9f4d23d96"
     },
     "cargo": {
       "path": "../target/qualification/cargo",

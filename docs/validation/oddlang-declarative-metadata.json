@@ -13,7 +13,7 @@
     "compiler": {
       "path": "../target/qualification/oddlang",
       "role": "candidate",
-      "sha256": "9d96219cce78faaade33633df711508e004b5f68a1aa2ab8268ec9f1cbafdba1"
+      "sha256": "df49c29abf7d40090f4fc7e01708fb644d1417723841e1a6495e2dd9f4d23d96"
     },
     "flow": {
       "path": "../flow.json",
@@ -61,7 +61,7 @@
       "sha256": "b8f05e04a886e62140084d5e5b123f0387aabba70eedf94802bb0a5b2281b1c0"
     }
   },
-  "bindingsSha256": "adf4a013d830afed561c6cfc5a5a8e34a2c1c5ac1a89ecf96a19c3a0279fecbd",
+  "bindingsSha256": "696402c499bbc6e05c45dcf22a9e8709e4536fb1612856bdd7f5644407a7dc97",
   "cases": [
     {
       "covers": [
