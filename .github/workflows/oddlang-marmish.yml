@@ -179,9 +179,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts && npm test
+      - name: Provide the upstream Python distribution
+        if: ${{ !cancelled() }}
+        run: sh tools/bootstrap_ci_python.sh
       - name: Run upstream tooling tests
         if: ${{ !cancelled() }}
-        run: PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_*.py'
+        run: bash scripts/oddlang-python-tests.sh
       - if: ${{ !cancelled() }}
         run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - if: ${{ !cancelled() }}

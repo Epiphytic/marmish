@@ -11,7 +11,7 @@
 {"path":".github/workflows/macos-native-regression.yml","language":"inventory","mode":"100644","sha256":"0191cfd066fc363227bc41feb6c9863b6729ef741c2b0deb958c7112490fd6c8","parse_status":"inventory"}
 {"path":".github/workflows/macos-probe-diagnostic.yml","language":"inventory","mode":"100644","sha256":"29a1c2befaff283a4a86a93184afd38da61381b73c42f4309410af7047645f20","parse_status":"inventory"}
 {"path":".github/workflows/native-validation.yml","language":"inventory","mode":"100644","sha256":"db7ea1d57b8bbb89b90db23a32dedd1298f3f4f4c3011a5500d3386b085678ce","parse_status":"inventory"}
-{"path":".github/workflows/oddlang-marmish.yml","language":"inventory","mode":"100644","sha256":"994d2fa54217264c3cbc2a9057d897104f5a8c6c4b6aad017a2e9a6c3ceed478","parse_status":"inventory"}
+{"path":".github/workflows/oddlang-marmish.yml","language":"inventory","mode":"100644","sha256":"49c121c1ca95e4ac4d59591d3b7d7d3a3680d855ee9e52a3ffb04488d90c4366","parse_status":"inventory"}
 {"path":".github/workflows/release.yml","language":"inventory","mode":"100644","sha256":"f7f44afbf29e0eba98e873bc7a5d5af59db8cf10b72c930a163d07050a489428","parse_status":"inventory"}
 {"path":".github/workflows/self-hosted-preflight.yml","language":"inventory","mode":"100644","sha256":"ae4b228182cfe6dec5d65f7897d2d528403e1763d18a79fa6ced1a5701fa5194","parse_status":"inventory"}
 {"path":".github/workflows/streaming-candidate.yml","language":"inventory","mode":"100644","sha256":"1d5064a358be0f6b17d793c896d7f9c40b64f3254d52d3beaf7313618944b5ff","parse_status":"inventory"}
@@ -272,6 +272,7 @@
 {"path":"scripts/install-native.sh","language":"bash","mode":"100644","sha256":"97855bc313d38fe5a5840b5539e8a8e9472fe80d7be8ef37239eee2b8c0c1bd5","parse_status":"parsed"}
 {"path":"scripts/oddlang-build-env.sh","language":"bash","mode":"100644","sha256":"f5c131a442ec89de8b7b1692accd1281f4d9964e8dae073e8e563e77b8917bf9","parse_status":"parsed"}
 {"path":"scripts/oddlang-ci.sh","language":"bash","mode":"100644","sha256":"04e0d7d6e542507534d4ee369bdecb67b7e80f51621c6716cb947900791c4301","parse_status":"parsed"}
+{"path":"scripts/oddlang-python-tests.sh","language":"bash","mode":"100755","sha256":"fa19ac81395a220e7473d2d4c476dbe17dc874a6c5d9d99a0ba9aadf2979baae","parse_status":"parsed"}
 {"path":"scripts/self-hosted-preflight.sh","language":"bash","mode":"100644","sha256":"254810d8ae1c419cc020d83272f7773eb47e12349c16efde4b45bd7ed2148905","parse_status":"parsed"}
 {"path":"scripts/test-v02-owner-diagnostics.sh","language":"bash","mode":"100755","sha256":"150a0056cfae30cadfedb5ae3bce80618209f5d181cfcd6420627fe0c1f6e20f","parse_status":"parsed"}
 {"path":"scripts/v02-ci-timed.sh","language":"bash","mode":"100644","sha256":"3c51499095fdb65fcc98a7b90db51c37b9f401fb1618ce1c0df87582f4d0c2e6","parse_status":"parsed"}
