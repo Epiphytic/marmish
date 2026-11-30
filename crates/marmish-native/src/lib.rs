@@ -86,3 +86,5 @@ mod copy_io_abort_tests;
 
 #[cfg(test)]
 mod copy_commit_hook;
+
+pub mod worker_entry;

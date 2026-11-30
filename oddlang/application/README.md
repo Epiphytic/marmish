@@ -4,7 +4,7 @@ The flow owns startup, the exact selectors `release-info`, `--version`, `-V`, la
 
 ## Build and compare on Apple Silicon
 
-Use Rust 1.97.1. Build the Oddlang compiler from commit `29ed069ab32ba0635dcd372d3045e7fbcfad7f2c` with `cargo +1.97.1 build --locked --bin oddlang`. Set `ODDLANG` to the resulting absolute executable path. Start the following commands in this directory with a fresh generated output path and an available locked dependency cache.
+For the historical procedure below, check out Marmish commit `e7b3e448fdcf5cfa5baf6dbc40aaa866e3612e28`. The current three-role application has its own [build instructions](full/README.md). Use Rust 1.97.1. Build the Oddlang compiler from commit `29ed069ab32ba0635dcd372d3045e7fbcfad7f2c` with `cargo +1.97.1 build --locked --bin oddlang`. Set `ODDLANG` to the resulting absolute executable path. Start the following commands in this directory with a fresh generated output path and an available locked dependency cache.
 
 ```sh
 set -eu

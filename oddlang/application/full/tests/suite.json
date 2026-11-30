@@ -1,0 +1,2710 @@
+{
+  "format": "oddlang-test-v1",
+  "id": "urn:marmish:full:suite",
+  "contract": {"path":"contract.json","sha256":"425f5b52b03e5b4ee5794581538d4e214acacf58dbb78f8f098ca8942b2e208e"},
+  "roles": ["urn:marmish:full:role:marmish","urn:marmish:full:role:marmishd","urn:marmish:full:role:marmish-worker"],
+  "complete": true,
+  "cases": [
+    {
+      "id": "urn:marmish:full:case:marmish:help-copy-receipts",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-copy-receipts"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["copy-receipts","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["copy-receipts","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-copy-receipts",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-copy-receipts"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","copy-receipts"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","copy-receipts"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-copy-receipts",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-copy-receipts"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["copy-receipts","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["copy-receipts","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-put",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-put"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["put","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["put","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-put",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-put"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","put"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","put"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-put",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-put"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["put","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["put","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-get",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-get"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["get","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["get","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-get",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-get"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","get"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","get"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-get",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-get"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["get","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["get","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-rsh",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-rsh"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["rsh","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["rsh","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-rsh",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-rsh"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","rsh"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","rsh"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-rsh",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-rsh"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["rsh","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["rsh","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-stream",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-stream"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-stream",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-stream"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","stream"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","stream"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-stream",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-stream"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-streams",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-streams"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["streams","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["streams","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-streams",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-streams"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","streams"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","streams"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-streams",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-streams"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["streams","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["streams","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-stream-reconcile",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-stream-reconcile"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream-reconcile","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream-reconcile","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-stream-reconcile",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-stream-reconcile"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","stream-reconcile"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","stream-reconcile"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-stream-reconcile",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-stream-reconcile"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream-reconcile","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream-reconcile","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-keychain-authorize",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-keychain-authorize"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["keychain-authorize","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["keychain-authorize","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-keychain-authorize",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-keychain-authorize"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","keychain-authorize"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","keychain-authorize"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-keychain-authorize",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-keychain-authorize"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["keychain-authorize","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["keychain-authorize","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-release-info",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-release-info"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["release-info","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["release-info","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-release-info",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-release-info",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["release-info","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["release-info","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-install",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-install"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-install",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-install"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","install"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","install"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-install",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-install"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-install-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-install-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install-status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install-status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-install-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-install-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","install-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","install-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-install-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-install-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install-status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install-status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-uninstall",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-uninstall"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["uninstall","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["uninstall","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-uninstall",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-uninstall"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","uninstall"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","uninstall"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-uninstall",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-uninstall"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["uninstall","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["uninstall","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-setup",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-setup"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["setup","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["setup","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-setup",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-setup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","setup"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","setup"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-setup",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-setup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["setup","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["setup","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-init",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-init"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["init","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["init","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-init",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-init"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","init"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","init"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-init",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-init"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["init","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["init","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-commands",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-commands"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["commands","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["commands","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-commands",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-commands"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","commands"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","commands"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-commands",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-commands"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["commands","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["commands","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-command-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-command-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-command-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","command-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","command-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-command-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-cancel"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["cancel","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["cancel","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["cancel","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["cancel","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-wait",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-wait"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["wait","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["wait","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-wait",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-wait"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","wait"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","wait"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-wait",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-wait"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["wait","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["wait","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-output",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-output"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["output","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["output","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-output",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-output"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","output"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","output"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-output",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-output"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["output","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["output","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-daemon",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-daemon"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["daemon","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["daemon","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-daemon",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-daemon"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","daemon"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","daemon"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-daemon",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-daemon"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["daemon","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["daemon","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-command-evidence",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-command-evidence"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-evidence","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-evidence","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-command-evidence",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-evidence"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","command-evidence"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","command-evidence"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-command-evidence",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-evidence"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-evidence","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-evidence","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-command-cleanup-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-command-cleanup-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-cleanup-status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-cleanup-status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-command-cleanup-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-cleanup-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","command-cleanup-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","command-cleanup-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-command-cleanup-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-cleanup-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-cleanup-status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-cleanup-status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-command-local-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-command-local-cancel"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-local-cancel","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-local-cancel","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-command-local-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-local-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","command-local-cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","command-local-cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-command-local-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-local-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-local-cancel","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-local-cancel","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-command-prepare-cleanup",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-command-prepare-cleanup"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-prepare-cleanup","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-prepare-cleanup","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-command-prepare-cleanup",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-prepare-cleanup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","command-prepare-cleanup"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","command-prepare-cleanup"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-command-prepare-cleanup",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-prepare-cleanup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-prepare-cleanup","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-prepare-cleanup","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-open-conversation",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-open-conversation"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["open-conversation","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["open-conversation","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-open-conversation",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-open-conversation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","open-conversation"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","open-conversation"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-open-conversation",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-open-conversation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["open-conversation","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["open-conversation","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-send",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-send"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["send","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["send","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-send",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-send"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","send"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","send"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-send",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-send"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["send","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["send","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-received",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-received"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["received","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["received","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-received",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-received"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","received"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","received"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-received",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-received"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["received","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["received","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-foundation-check",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-foundation-check"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["foundation-check","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["foundation-check","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-foundation-check",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-foundation-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","foundation-check"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","foundation-check"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-foundation-check",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-foundation-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["foundation-check","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["foundation-check","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-command-check",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-command-check"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-check","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-check","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:help-topic-command-check",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","command-check"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","command-check"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-option-command-check",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-check","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-check","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:root-long-help",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:root-long-help"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--help"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--help"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:root-short-help",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:root-short-help"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["-h"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["-h"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:root-help-command",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:root-help-command"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:long-version",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:long-version"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--version"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--version"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:short-version",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:short-version"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["-V"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["-V"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:release-info",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:unknown-option",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:unknown-option"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:unknown-help-topic",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:unknown-help-topic"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["help","__oddlang_unknown__"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["help","__oddlang_unknown__"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-option-value",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-option-value"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--state-dir"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--state-dir"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-backend",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-backend"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--key-storage","invalid-backend"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--key-storage","invalid-backend"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-number",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-number"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--retention-seconds","invalid-number"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--retention-seconds","invalid-number"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:out-of-range",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:out-of-range"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--wait-seconds","0"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--wait-seconds","0"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:conflicting-options",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:conflicting-options"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--stdin","--stdin-none","release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--stdin","--stdin-none","release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-selector",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-selector"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-option",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-option"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream-reconcile","unused"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream-reconcile","unused"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-positionals",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-positionals"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["send"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["send"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:copy-forget-dependencies",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:copy-forget-dependencies"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["copy-receipts","--forget","unused"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["copy-receipts","--forget","unused"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:foreground-operation",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:foreground-operation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--foreground","release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--foreground","release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:new-session-operation",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:new-session-operation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--new-session","daemon"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--new-session","daemon"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:empty-local-install-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:empty-local-install-status","urn:marmish:full:obligation:empty-local-uninstall-generation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install-status","--prefix","@CASE_ROOT@/marmish/reference/prefix","--bin-dir","@CASE_ROOT@/marmish/reference/bin"],"env":{"HOME":"@CASE_ROOT@/marmish/reference"}},
+        {"kind":"expect","id":"reference-empty-installation","actual":"reference","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":0,\"prefix\":\"@CASE_ROOT@/marmish/reference/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmish/reference/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install-status","--prefix","@CASE_ROOT@/marmish/candidate/prefix","--bin-dir","@CASE_ROOT@/marmish/candidate/bin"],"env":{"HOME":"@CASE_ROOT@/marmish/candidate"}},
+        {"kind":"expect","id":"candidate-empty-installation","actual":"candidate","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":0,\"prefix\":\"@CASE_ROOT@/marmish/candidate/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmish/candidate/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"reference-uninstall","artifact":"reference-marmish","argv":["uninstall","--prefix","@CASE_ROOT@/marmish/reference/prefix","--bin-dir","@CASE_ROOT@/marmish/reference/bin"],"env":{"HOME":"@CASE_ROOT@/marmish/reference"}},
+        {"kind":"expect","id":"check-reference-uninstall","actual":"reference-uninstall","status":0,"stdout":"{\"schema\":1,\"operation\":\"uninstall\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmish/reference/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmish/reference/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"reference-install-status","artifact":"reference-marmish","argv":["install-status","--prefix","@CASE_ROOT@/marmish/reference/prefix","--bin-dir","@CASE_ROOT@/marmish/reference/bin"],"env":{"HOME":"@CASE_ROOT@/marmish/reference"}},
+        {"kind":"expect","id":"check-reference-install-status","actual":"reference-install-status","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmish/reference/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmish/reference/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"candidate-uninstall","artifact":"candidate-marmish","argv":["uninstall","--prefix","@CASE_ROOT@/marmish/candidate/prefix","--bin-dir","@CASE_ROOT@/marmish/candidate/bin"],"env":{"HOME":"@CASE_ROOT@/marmish/candidate"}},
+        {"kind":"expect","id":"check-candidate-uninstall","actual":"candidate-uninstall","status":0,"stdout":"{\"schema\":1,\"operation\":\"uninstall\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmish/candidate/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmish/candidate/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"candidate-install-status","artifact":"candidate-marmish","argv":["install-status","--prefix","@CASE_ROOT@/marmish/candidate/prefix","--bin-dir","@CASE_ROOT@/marmish/candidate/bin"],"env":{"HOME":"@CASE_ROOT@/marmish/candidate"}},
+        {"kind":"expect","id":"check-candidate-install-status","actual":"candidate-install-status","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmish/candidate/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmish/candidate/bin\"}\n","stderr":""}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:invalid-install-path",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:invalid-install-path"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install-status","--prefix","relative-prefix","--bin-dir","relative-bin"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install-status","--prefix","relative-prefix","--bin-dir","relative-bin"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-local-socket",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-local-socket"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--state-dir","reference-state","--socket","reference-missing.sock","--no-autostart","status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--state-dir","candidate-state","--socket","candidate-missing.sock","--no-autostart","status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:incomplete-external-command",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:incomplete-external-command"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--state-dir","reference-state","--no-autostart","__oddlang_unknown__"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--state-dir","candidate-state","--no-autostart","__oddlang_unknown__"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-put",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-put"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["put"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["put"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-get",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-get"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["get"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["get"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-stream",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-stream"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-stream-reconcile",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-stream-reconcile"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["stream-reconcile"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["stream-reconcile"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-install",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-install"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-install-status",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-install-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["install-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["install-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-uninstall",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-uninstall"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["uninstall"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["uninstall"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-wait",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-wait"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["wait"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["wait"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-output",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-output"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["output"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["output"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-command-local-cancel",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-command-local-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["command-local-cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["command-local-cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-required-open-conversation",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-required-open-conversation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["open-conversation"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["open-conversation"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-worker-release",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-worker-release"],
+      "steps": [
+        {"kind":"copy","id":"copy-reference-marmish","artifact":"reference-marmish","to":"reference/marmish"},
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["release-info"],"at":"reference/marmish"},
+        {"kind":"copy","id":"copy-candidate-marmish","artifact":"candidate-marmish","to":"candidate/marmish"},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["release-info"],"at":"candidate/marmish"},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"},
+        {"status":1,"stdout":"","stderr":"marmish: invalid input: worker_installation\n","kind":"expect","id":"specified-outcome","actual":"candidate"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-worker-help",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-worker-help"],
+      "steps": [
+        {"kind":"copy","id":"copy-reference-marmish","artifact":"reference-marmish","to":"reference/marmish"},
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--help"],"at":"reference/marmish"},
+        {"kind":"copy","id":"copy-candidate-marmish","artifact":"candidate-marmish","to":"candidate/marmish"},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--help"],"at":"candidate/marmish"},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish:missing-worker-version",
+      "role": "urn:marmish:full:role:marmish",
+      "covers": ["urn:marmish:full:obligation:missing-worker-version"],
+      "steps": [
+        {"kind":"copy","id":"copy-reference-marmish","artifact":"reference-marmish","to":"reference/marmish"},
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish","argv":["--version"],"at":"reference/marmish"},
+        {"kind":"copy","id":"copy-candidate-marmish","artifact":"candidate-marmish","to":"candidate/marmish"},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish","argv":["--version"],"at":"candidate/marmish"},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-copy-receipts",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-copy-receipts"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["copy-receipts","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["copy-receipts","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-copy-receipts",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-copy-receipts"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","copy-receipts"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","copy-receipts"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-copy-receipts",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-copy-receipts"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["copy-receipts","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["copy-receipts","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-put",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-put"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["put","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["put","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-put",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-put"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","put"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","put"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-put",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-put"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["put","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["put","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-get",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-get"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["get","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["get","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-get",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-get"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","get"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","get"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-get",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-get"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["get","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["get","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-rsh",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-rsh"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["rsh","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["rsh","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-rsh",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-rsh"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","rsh"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","rsh"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-rsh",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-rsh"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["rsh","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["rsh","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-stream",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-stream"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-stream",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-stream"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","stream"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","stream"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-stream",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-stream"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-streams",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-streams"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["streams","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["streams","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-streams",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-streams"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","streams"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","streams"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-streams",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-streams"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["streams","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["streams","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-stream-reconcile",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-stream-reconcile"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream-reconcile","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream-reconcile","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-stream-reconcile",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-stream-reconcile"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","stream-reconcile"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","stream-reconcile"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-stream-reconcile",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-stream-reconcile"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream-reconcile","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream-reconcile","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-keychain-authorize",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-keychain-authorize"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["keychain-authorize","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["keychain-authorize","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-keychain-authorize",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-keychain-authorize"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","keychain-authorize"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","keychain-authorize"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-keychain-authorize",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-keychain-authorize"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["keychain-authorize","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["keychain-authorize","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-release-info",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-release-info"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["release-info","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["release-info","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-release-info",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-release-info",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["release-info","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["release-info","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-install",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-install"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-install",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-install"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","install"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","install"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-install",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-install"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-install-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-install-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install-status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install-status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-install-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-install-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","install-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","install-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-install-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-install-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install-status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install-status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-uninstall",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-uninstall"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["uninstall","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["uninstall","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-uninstall",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-uninstall"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","uninstall"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","uninstall"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-uninstall",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-uninstall"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["uninstall","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["uninstall","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-setup",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-setup"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["setup","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["setup","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-setup",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-setup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","setup"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","setup"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-setup",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-setup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["setup","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["setup","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-init",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-init"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["init","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["init","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-init",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-init"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","init"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","init"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-init",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-init"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["init","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["init","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-commands",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-commands"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["commands","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["commands","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-commands",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-commands"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","commands"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","commands"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-commands",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-commands"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["commands","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["commands","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-command-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-command-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-command-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","command-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","command-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-command-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-cancel"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["cancel","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["cancel","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["cancel","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["cancel","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-wait",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-wait"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["wait","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["wait","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-wait",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-wait"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","wait"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","wait"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-wait",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-wait"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["wait","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["wait","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-output",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-output"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["output","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["output","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-output",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-output"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","output"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","output"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-output",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-output"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["output","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["output","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-daemon",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-daemon"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["daemon","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["daemon","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-daemon",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-daemon"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","daemon"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","daemon"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-daemon",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-daemon"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["daemon","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["daemon","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-command-evidence",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-command-evidence"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-evidence","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-evidence","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-command-evidence",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-evidence"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","command-evidence"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","command-evidence"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-command-evidence",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-evidence"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-evidence","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-evidence","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-command-cleanup-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-command-cleanup-status"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-cleanup-status","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-cleanup-status","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-command-cleanup-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-cleanup-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","command-cleanup-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","command-cleanup-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-command-cleanup-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-cleanup-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-cleanup-status","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-cleanup-status","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-command-local-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-command-local-cancel"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-local-cancel","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-local-cancel","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-command-local-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-local-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","command-local-cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","command-local-cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-command-local-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-local-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-local-cancel","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-local-cancel","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-command-prepare-cleanup",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-command-prepare-cleanup"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-prepare-cleanup","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-prepare-cleanup","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-command-prepare-cleanup",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-prepare-cleanup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","command-prepare-cleanup"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","command-prepare-cleanup"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-command-prepare-cleanup",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-prepare-cleanup"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-prepare-cleanup","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-prepare-cleanup","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-open-conversation",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-open-conversation"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["open-conversation","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["open-conversation","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-open-conversation",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-open-conversation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","open-conversation"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","open-conversation"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-open-conversation",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-open-conversation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["open-conversation","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["open-conversation","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-send",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-send"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["send","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["send","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-send",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-send"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","send"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","send"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-send",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-send"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["send","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["send","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-received",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-received"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["received","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["received","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-received",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-received"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","received"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","received"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-received",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-received"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["received","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["received","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-foundation-check",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-foundation-check"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["foundation-check","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["foundation-check","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-foundation-check",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-foundation-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","foundation-check"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","foundation-check"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-foundation-check",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-foundation-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["foundation-check","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["foundation-check","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-command-check",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-command-check"],
+      "axes": {"help":["--help","-h"]},
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-check","${help}"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-check","${help}"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:help-topic-command-check",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:help-topic-command-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","command-check"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","command-check"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-option-command-check",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-option-command-check"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-check","--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-check","--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:root-long-help",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:root-long-help"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--help"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--help"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:root-short-help",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:root-short-help"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["-h"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["-h"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:root-help-command",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:root-help-command"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:long-version",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:long-version"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--version"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--version"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:short-version",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:short-version"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["-V"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["-V"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:release-info",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:unknown-option",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:unknown-option"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--oddlang-invalid-option"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--oddlang-invalid-option"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:unknown-help-topic",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:unknown-help-topic"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["help","__oddlang_unknown__"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["help","__oddlang_unknown__"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-option-value",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-option-value"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--state-dir"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--state-dir"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-backend",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-backend"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--key-storage","invalid-backend"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--key-storage","invalid-backend"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-number",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-number"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--retention-seconds","invalid-number"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--retention-seconds","invalid-number"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:out-of-range",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:out-of-range"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--wait-seconds","0"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--wait-seconds","0"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:conflicting-options",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:conflicting-options"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--stdin","--stdin-none","release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--stdin","--stdin-none","release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-selector",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-selector"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-option",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-option"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream-reconcile","unused"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream-reconcile","unused"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-positionals",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-positionals"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["send"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["send"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:copy-forget-dependencies",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:copy-forget-dependencies"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["copy-receipts","--forget","unused"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["copy-receipts","--forget","unused"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:foreground-operation",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:foreground-operation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--foreground","release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--foreground","release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:new-session-operation",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:new-session-operation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--new-session","daemon"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--new-session","daemon"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:empty-local-install-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:empty-local-install-status","urn:marmish:full:obligation:empty-local-uninstall-generation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install-status","--prefix","@CASE_ROOT@/marmishd/reference/prefix","--bin-dir","@CASE_ROOT@/marmishd/reference/bin"],"env":{"HOME":"@CASE_ROOT@/marmishd/reference"}},
+        {"kind":"expect","id":"reference-empty-installation","actual":"reference","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":0,\"prefix\":\"@CASE_ROOT@/marmishd/reference/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmishd/reference/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install-status","--prefix","@CASE_ROOT@/marmishd/candidate/prefix","--bin-dir","@CASE_ROOT@/marmishd/candidate/bin"],"env":{"HOME":"@CASE_ROOT@/marmishd/candidate"}},
+        {"kind":"expect","id":"candidate-empty-installation","actual":"candidate","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":0,\"prefix\":\"@CASE_ROOT@/marmishd/candidate/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmishd/candidate/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"reference-uninstall","artifact":"reference-marmishd","argv":["uninstall","--prefix","@CASE_ROOT@/marmishd/reference/prefix","--bin-dir","@CASE_ROOT@/marmishd/reference/bin"],"env":{"HOME":"@CASE_ROOT@/marmishd/reference"}},
+        {"kind":"expect","id":"check-reference-uninstall","actual":"reference-uninstall","status":0,"stdout":"{\"schema\":1,\"operation\":\"uninstall\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmishd/reference/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmishd/reference/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"reference-install-status","artifact":"reference-marmishd","argv":["install-status","--prefix","@CASE_ROOT@/marmishd/reference/prefix","--bin-dir","@CASE_ROOT@/marmishd/reference/bin"],"env":{"HOME":"@CASE_ROOT@/marmishd/reference"}},
+        {"kind":"expect","id":"check-reference-install-status","actual":"reference-install-status","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmishd/reference/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmishd/reference/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"candidate-uninstall","artifact":"candidate-marmishd","argv":["uninstall","--prefix","@CASE_ROOT@/marmishd/candidate/prefix","--bin-dir","@CASE_ROOT@/marmishd/candidate/bin"],"env":{"HOME":"@CASE_ROOT@/marmishd/candidate"}},
+        {"kind":"expect","id":"check-candidate-uninstall","actual":"candidate-uninstall","status":0,"stdout":"{\"schema\":1,\"operation\":\"uninstall\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmishd/candidate/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmishd/candidate/bin\"}\n","stderr":""},
+        {"kind":"invoke","id":"candidate-install-status","artifact":"candidate-marmishd","argv":["install-status","--prefix","@CASE_ROOT@/marmishd/candidate/prefix","--bin-dir","@CASE_ROOT@/marmishd/candidate/bin"],"env":{"HOME":"@CASE_ROOT@/marmishd/candidate"}},
+        {"kind":"expect","id":"check-candidate-install-status","actual":"candidate-install-status","status":0,"stdout":"{\"schema\":1,\"operation\":\"status\",\"version\":null,\"target\":null,\"active\":false,\"generation\":1,\"prefix\":\"@CASE_ROOT@/marmishd/candidate/prefix\",\"bin_dir\":\"@CASE_ROOT@/marmishd/candidate/bin\"}\n","stderr":""}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:invalid-install-path",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:invalid-install-path"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install-status","--prefix","relative-prefix","--bin-dir","relative-bin"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install-status","--prefix","relative-prefix","--bin-dir","relative-bin"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-local-socket",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-local-socket"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--state-dir","reference-state","--socket","reference-missing.sock","--no-autostart","status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--state-dir","candidate-state","--socket","candidate-missing.sock","--no-autostart","status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:incomplete-external-command",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:incomplete-external-command"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--state-dir","reference-state","--no-autostart","__oddlang_unknown__"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--state-dir","candidate-state","--no-autostart","__oddlang_unknown__"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-put",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-put"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["put"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["put"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-get",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-get"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["get"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["get"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-stream",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-stream"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-stream-reconcile",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-stream-reconcile"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["stream-reconcile"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["stream-reconcile"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-install",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-install"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-install-status",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-install-status"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["install-status"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["install-status"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-uninstall",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-uninstall"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["uninstall"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["uninstall"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-wait",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-wait"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["wait"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["wait"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-output",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-output"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["output"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["output"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-command-local-cancel",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-command-local-cancel"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["command-local-cancel"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["command-local-cancel"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-required-open-conversation",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-required-open-conversation"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["open-conversation"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["open-conversation"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-worker-release",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-worker-release"],
+      "steps": [
+        {"kind":"copy","id":"copy-reference-marmish","artifact":"reference-marmish","to":"reference/marmish"},
+        {"kind":"copy","id":"copy-reference-marmishd","artifact":"reference-marmishd","to":"reference/marmishd"},
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["release-info"],"at":"reference/marmishd"},
+        {"kind":"copy","id":"copy-candidate-marmish","artifact":"candidate-marmish","to":"candidate/marmish"},
+        {"kind":"copy","id":"copy-candidate-marmishd","artifact":"candidate-marmishd","to":"candidate/marmishd"},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["release-info"],"at":"candidate/marmishd"},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"},
+        {"status":1,"stdout":"","stderr":"marmish: invalid input: worker_installation\n","kind":"expect","id":"specified-outcome","actual":"candidate"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-worker-help",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-worker-help"],
+      "steps": [
+        {"kind":"copy","id":"copy-reference-marmish","artifact":"reference-marmish","to":"reference/marmish"},
+        {"kind":"copy","id":"copy-reference-marmishd","artifact":"reference-marmishd","to":"reference/marmishd"},
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--help"],"at":"reference/marmishd"},
+        {"kind":"copy","id":"copy-candidate-marmish","artifact":"candidate-marmish","to":"candidate/marmish"},
+        {"kind":"copy","id":"copy-candidate-marmishd","artifact":"candidate-marmishd","to":"candidate/marmishd"},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--help"],"at":"candidate/marmishd"},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmishd:missing-worker-version",
+      "role": "urn:marmish:full:role:marmishd",
+      "covers": ["urn:marmish:full:obligation:missing-worker-version"],
+      "steps": [
+        {"kind":"copy","id":"copy-reference-marmish","artifact":"reference-marmish","to":"reference/marmish"},
+        {"kind":"copy","id":"copy-reference-marmishd","artifact":"reference-marmishd","to":"reference/marmishd"},
+        {"kind":"invoke","id":"reference","artifact":"reference-marmishd","argv":["--version"],"at":"reference/marmishd"},
+        {"kind":"copy","id":"copy-candidate-marmish","artifact":"candidate-marmish","to":"candidate/marmish"},
+        {"kind":"copy","id":"copy-candidate-marmishd","artifact":"candidate-marmishd","to":"candidate/marmishd"},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmishd","argv":["--version"],"at":"candidate/marmishd"},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish-worker:release-info",
+      "role": "urn:marmish:full:role:marmish-worker",
+      "covers": ["urn:marmish:full:obligation:release-info"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish-worker","argv":["release-info"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish-worker","argv":["release-info"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish-worker:absent-handoff",
+      "role": "urn:marmish:full:role:marmish-worker",
+      "covers": ["urn:marmish:full:obligation:absent-handoff"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish-worker","argv":[]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish-worker","argv":[]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"},
+        {"status":1,"stdout":"","stderr":"","kind":"expect","id":"specified-outcome","actual":"candidate"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish-worker:malformed-handoff",
+      "role": "urn:marmish:full:role:marmish-worker",
+      "covers": ["urn:marmish:full:obligation:malformed-handoff"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish-worker","argv":["unused","not-a-job-id"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish-worker","argv":["unused","not-a-job-id"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"},
+        {"status":1,"stdout":"","stderr":"","kind":"expect","id":"specified-outcome","actual":"candidate"}
+      ]
+    },
+    {
+      "id": "urn:marmish:full:case:marmish-worker:nonexact-metadata-selector",
+      "role": "urn:marmish:full:role:marmish-worker",
+      "covers": ["urn:marmish:full:obligation:nonexact-metadata-selector"],
+      "steps": [
+        {"kind":"invoke","id":"reference","artifact":"reference-marmish-worker","argv":["release-info","extra"]},
+        {"kind":"invoke","id":"candidate","artifact":"candidate-marmish-worker","argv":["release-info","extra"]},
+        {"kind":"compare","id":"same-result","actual":"candidate","reference":"reference"},
+        {"status":1,"stdout":"","stderr":"","kind":"expect","id":"specified-outcome","actual":"candidate"}
+      ]
+    }
+  ]
+}

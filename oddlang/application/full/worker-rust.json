@@ -1,0 +1,74 @@
+[
+  {
+    "operation": "urn:marmish:worker:new-worker",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "new_worker"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:install-panic-diagnostic",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "install_panic_diagnostic"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:initialize-limits",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "initialize_limits"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:disable-core-dumps",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "disable_core_dumps"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:validate-layout",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "validate_layout"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:read-arguments",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "read_arguments"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:requests-metadata",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "requests_metadata"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:print-release-info",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "print_release_info"
+    ]
+  },
+  {
+    "operation": "urn:marmish:worker:handoff",
+    "path": [
+      "marmish_native",
+      "worker_entry",
+      "handoff"
+    ]
+  }
+]

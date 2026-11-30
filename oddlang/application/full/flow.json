@@ -1,0 +1,39 @@
+{
+  "format": "oddlang-control-application-v1",
+  "entries": [
+    {
+      "id": "urn:marmish:entry:client",
+      "factory": "urn:marmish:front:new-client",
+      "entry": "urn:marmish:front:entry",
+      "provides": [
+        "urn:marmish:value:argv",
+        "urn:marmish:value:frontend-role"
+      ]
+    },
+    {
+      "id": "urn:marmish:entry:daemon",
+      "factory": "urn:marmish:front:new-daemon",
+      "entry": "urn:marmish:front:entry",
+      "provides": [
+        "urn:marmish:value:argv",
+        "urn:marmish:value:frontend-role"
+      ]
+    },
+    {
+      "id": "urn:marmish:entry:worker",
+      "factory": "urn:marmish:worker:new-worker",
+      "entry": "urn:marmish:worker:install-panic-diagnostic",
+      "provides": []
+    }
+  ],
+  "imports": [
+    {
+      "path": "frontend.json",
+      "sha256": "ea31910ab78e41578b3724703df767037c7645910e51da036f64b5debea31739"
+    },
+    {
+      "path": "worker.json",
+      "sha256": "b89c346ec93dc5fa1a1baf8439a8f45376c3882c2d1e2a68e25dfa5e051d9001"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "format": "oddlang-control-library-v1",
+  "nodes": [
+    {
+      "id": "urn:marmish:worker:install-panic-diagnostic",
+      "kind": "effect",
+      "operation": "urn:marmish:worker:install-panic-diagnostic",
+      "next": "urn:marmish:worker:initialize-limits"
+    },
+    {
+      "id": "urn:marmish:worker:initialize-limits",
+      "kind": "effect",
+      "operation": "urn:marmish:worker:initialize-limits",
+      "next": "urn:marmish:worker:disable-core-dumps"
+    },
+    {
+      "id": "urn:marmish:worker:disable-core-dumps",
+      "kind": "effect",
+      "operation": "urn:marmish:worker:disable-core-dumps",
+      "next": "urn:marmish:worker:validate-layout"
+    },
+    {
+      "id": "urn:marmish:worker:validate-layout",
+      "kind": "effect",
+      "operation": "urn:marmish:worker:validate-layout",
+      "next": "urn:marmish:worker:read-arguments"
+    },
+    {
+      "id": "urn:marmish:worker:read-arguments",
+      "kind": "effect",
+      "operation": "urn:marmish:worker:read-arguments",
+      "next": "urn:marmish:worker:requests-metadata",
+      "writes": [
+        "urn:marmish:value:worker-argv"
+      ]
+    },
+    {
+      "id": "urn:marmish:worker:requests-metadata",
+      "kind": "branch",
+      "operation": "urn:marmish:worker:requests-metadata",
+      "reads": [
+        "urn:marmish:value:worker-argv"
+      ],
+      "yes": "urn:marmish:worker:print-release-info",
+      "no": "urn:marmish:worker:handoff"
+    },
+    {
+      "id": "urn:marmish:worker:print-release-info",
+      "operation": "urn:marmish:worker:print-release-info",
+      "kind": "return"
+    },
+    {
+      "id": "urn:marmish:worker:handoff",
+      "operation": "urn:marmish:worker:handoff",
+      "kind": "return",
+      "reads": [
+        "urn:marmish:value:worker-argv"
+      ]
+    }
+  ]
+}
