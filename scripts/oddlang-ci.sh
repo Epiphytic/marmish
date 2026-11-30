@@ -31,7 +31,9 @@ case ${1:?expected package, tools, or cli} in
     directory="$RUNNER_TEMP/distribution"
     mkdir "$product" "$directory"
     for name in marmish marmishd marmish-worker; do cp "$CARGO_TARGET_DIR/release/$name" "$product/$name"; done
-    # The shipped binaries have been copied. Freeze the oracle from the pinned native revision.
+    # Remove the candidate output names so an absent oracle can never reuse them.
+    # Cargo will recreate each executable from the independently checked-out manifest.
+    for name in marmish marmishd marmish-worker; do unlink "$CARGO_TARGET_DIR/release/$name"; done
     cargo build --locked --release --manifest-path "$reference/Cargo.toml" -p marmish-native --bins
     if [[ $SIGNING == adhoc ]]; then
       for binary in "$product"/*; do
