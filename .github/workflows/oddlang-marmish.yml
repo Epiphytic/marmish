@@ -45,6 +45,7 @@ jobs:
         uses: ./.github/actions/code-ontology
         with:
           source-commit: ${{ github.sha }}
+      - uses: ./.github/actions/qualification-node
       - id: version
         env:
           TEST_RELAY: ${{ inputs.relay }}
@@ -92,6 +93,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
         with:
           toolchain: 1.97.1
+      - uses: ./.github/actions/qualification-node
       - name: Generate and package final executable bytes
         run: bash scripts/oddlang-build-env.sh package
       - name: Upload versioned distribution for downstream verification
@@ -176,6 +178,7 @@ jobs:
       - name: Qualify the disposable native vault
         if: ${{ !cancelled() }}
         run: cargo test --locked -p marmish-vault --test native_vault -- --ignored --test-threads=1
+      - uses: ./.github/actions/qualification-node
       - name: Exercise installed orchestration and tooling tests
         if: ${{ !cancelled() }}
         working-directory: tools/v02-actions
@@ -212,6 +215,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
         with:
           toolchain: 1.97.1
+      - uses: ./.github/actions/qualification-node
       - run: bash scripts/oddlang-build-env.sh tools
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

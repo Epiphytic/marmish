@@ -63,6 +63,8 @@ jobs:
           fetch-depth: 0
       - name: Refuse a moved or mismatched source
         run: test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT" && test "$GITHUB_SHA" = "$SOURCE_COMMIT"
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - run: npm ci --ignore-scripts
         working-directory: tools/v02-actions
       - name: Validate candidate and retained artifact window
@@ -152,6 +154,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@59a558e8c538bf4a23bbffa19e5a278b703f2920
         with:
           toolchain: 1.97.1
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - run: npm ci --ignore-scripts
         working-directory: tools/v02-actions
       - name: Recheck retention from this job's actual start
@@ -227,6 +231,8 @@ jobs:
           fetch-depth: 0
       - name: Refuse a moved or mismatched source
         run: test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT" && test "$GITHUB_SHA" = "$SOURCE_COMMIT"
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - run: npm ci --ignore-scripts
         working-directory: tools/v02-actions
       - name: Set fixed rollup paths
