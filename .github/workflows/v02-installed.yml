@@ -71,6 +71,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -150,6 +152,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -240,6 +244,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -320,6 +326,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -388,6 +396,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/qualification-node
+        if: inputs.oddlang_in_run
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts

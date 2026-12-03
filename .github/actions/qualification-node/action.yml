@@ -1,0 +1,9 @@
+name: Qualification Node runtime
+description: Install the Node and npm executables used by the Oddlang qualification jobs.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+      with:
+        node-version: '24.11.1'
+        package-manager-cache: false
