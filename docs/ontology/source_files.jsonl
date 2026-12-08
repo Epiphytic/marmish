@@ -321,7 +321,7 @@
 {"path":"tools/marmish_installed_release.py","language":"python","mode":"100644","sha256":"62643fb39aa8e1f76fa6a7ad828afc07cb2e4662b571d19e27374d8d9f2caaa4","parse_status":"parsed"}
 {"path":"tools/marmish_installed_rendezvous.py","language":"python","mode":"100644","sha256":"aebb8f2800d627a9d9235618b86c2521990ffdf494dfa8852fc841830ec9d8de","parse_status":"parsed"}
 {"path":"tools/marmish_installed_runtime.py","language":"python","mode":"100644","sha256":"0688ca07885593e590439b5b6b31b7846e1ca9581c35ef2abf070c21e4b71dd9","parse_status":"parsed"}
-{"path":"tools/marmish_installed_state.py","language":"python","mode":"100644","sha256":"7486d943da39cd48b015dd6de7f001f1a75d56f37e2025855b3f86739e1b02d7","parse_status":"parsed"}
+{"path":"tools/marmish_installed_state.py","language":"python","mode":"100644","sha256":"84f91f237ceaf752c2e5f7a881e2947b15baa38394eac5a6ad5e9d6f57df986b","parse_status":"parsed"}
 {"path":"tools/marmish_installed_terminal.py","language":"python","mode":"100644","sha256":"4882cfc109471a867002a95c702685e164108d3d91195a5ad3cc8512a8b5983b","parse_status":"parsed"}
 {"path":"tools/marmish_interop.py","language":"python","mode":"100644","sha256":"dc3f25c672a56a16e0e2888806a0c4c08755b389bc19660b2cbb26434e266a91","parse_status":"parsed"}
 {"path":"tools/marmish_keys.py","language":"python","mode":"100644","sha256":"bdeb8a0f19f7df975210a258aebc36128541c3ad8d971fba6f8427a381cbc626","parse_status":"parsed"}
@@ -377,7 +377,7 @@
 {"path":"tools/test_marmish_installed_release.py","language":"python","mode":"100644","sha256":"8557fde76e34a2da564cb9d46cd867341176c83bff4d554af876de2eba12d4c9","parse_status":"parsed"}
 {"path":"tools/test_marmish_installed_rendezvous.py","language":"python","mode":"100644","sha256":"95806f886c18de5d33bc00b692a9d7d1f81406d4b845fb491a825b087b84b5dc","parse_status":"parsed"}
 {"path":"tools/test_marmish_installed_runtime.py","language":"python","mode":"100644","sha256":"62fe72e8eeb837867f33e3c47645d900c6a3e7dafa5784124666d2d28c48d4cd","parse_status":"parsed"}
-{"path":"tools/test_marmish_installed_state.py","language":"python","mode":"100644","sha256":"28d35c841331a2be1ad71df88db053ea7472ebe0f29b92fb8d333287ab1a860e","parse_status":"parsed"}
+{"path":"tools/test_marmish_installed_state.py","language":"python","mode":"100644","sha256":"e10ed53685ffb739774a2cc8841fc547fd5be7942920dbd69647a3cb99713f15","parse_status":"parsed"}
 {"path":"tools/test_marmish_installed_terminal.py","language":"python","mode":"100644","sha256":"01e191dc88d1427a191471d78f876b947ddbc7e89aaea3f63808de768bfb4712","parse_status":"parsed"}
 {"path":"tools/test_marmish_interop.py","language":"python","mode":"100644","sha256":"dbe924ba0283331bb71ddd8e51e1e886e77fc6805e494bf109e4f83289dfc773","parse_status":"parsed"}
 {"path":"tools/test_marmish_lifetime.py","language":"python","mode":"100644","sha256":"0792ebc31a107c221a358086a6fe5b04abb1afca20975d3cbd67a15338d148e3","parse_status":"parsed"}

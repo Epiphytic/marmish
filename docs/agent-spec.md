@@ -193,6 +193,11 @@ passed on managed Python. See [the phase](phases/legacy-offline-fixture-cache.md
 Python, Cargo or namespace prerequisite to installed Rust Marmish; full hosted
 reference-suite and platform validation remain pending.
 
+On Linux the optional installed-test fixture can briefly re-observe a newly
+unreadable process environment. This requires the same process identity before
+and after access. Unresolved ownership and persistent access errors still block
+cleanup. See the [cleanup snapshot checks](validation/reference-cleanup-snapshot.md).
+
 ## Historical v0.2.3 publication
 
 **Native v0.2.3 was released.** Source is

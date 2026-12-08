@@ -472,28 +472,100 @@ def _verify_compile_member(identity, scope):
             process_identity(leader['pid']) == leader, 'cleanup_incomplete')
 
 
-def _linux_scan(state, marker=None):
-    """Exact unique marker, then immutable executable/argument authentication."""
+def _linux_scan_identity(path):
+    try:
+        require(path.stat().st_uid == os.geteuid(), 'process_identity_changed')
+    except FileNotFoundError:
+        return None
+    try:
+        return process_identity(int(path.name))
+    except SmokeError:
+        try:
+            path.stat()
+        except FileNotFoundError:
+            return None
+        raise
+
+
+def _linux_retry_absent(path, identity):
+    """Only accept disappearance or a zombie of the originally observed identity."""
+    observed = _linux_scan_identity(path)
+    if observed is None:
+        return True
+    require(observed == identity, 'process_identity_changed')
+    dead = _linux_dead(path)
+    observed = _linux_scan_identity(path)
+    require(observed is None or observed == identity, 'process_identity_changed')
+    return observed is None or dead
+
+
+def _linux_retry_environment(path, identity, deadline):
+    for _attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= .005:
+            break
+        time.sleep(.005)
+        if time.monotonic() >= deadline:
+            break
+        if _linux_retry_absent(path, identity):
+            return None
+        try:
+            env = _read_proc(path / 'environ')
+        except PermissionError as error:
+            if error.errno not in (errno.EACCES, errno.EPERM):
+                raise
+            continue
+        except FileNotFoundError:
+            if _linux_retry_absent(path, identity):
+                return None
+            raise
+        return None if _linux_retry_absent(path, identity) else env
+    raise SmokeError('cleanup_incomplete')
+
+
+def _linux_scan_environments(preexisting_unreadable):
+    """Yield available environment bytes paired with their observed process identity."""
     entries = [path for path in Path('/proc').iterdir() if path.name.isdecimal()]
     require(len(entries) <= _MAX_PROCESSES, 'cleanup_incomplete')
+    retry_deadline = None
+    for path in entries:
+        try:
+            if path.stat().st_uid != os.geteuid() or _linux_dead(path):
+                continue
+            identity = process_identity(int(path.name))
+        except (FileNotFoundError, SmokeError):
+            require(_linux_dead(path), 'cleanup_incomplete')
+            continue
+        try:
+            env = _read_proc(path / 'environ')
+        except FileNotFoundError:
+            require(_linux_retry_absent(path, identity), 'cleanup_incomplete')
+            continue
+        except PermissionError as error:
+            if error.errno not in (errno.EACCES, errno.EPERM):
+                raise
+            if identity in preexisting_unreadable:
+                _linux_retry_absent(path, identity)
+                continue
+            if retry_deadline is None:
+                retry_deadline = time.monotonic() + .025
+            env = _linux_retry_environment(path, identity, retry_deadline)
+            if env is None:
+                continue
+        yield path, identity, env
+
+
+def _linux_scan(state, marker=None):
+    """Exact unique marker, then immutable executable/argument authentication."""
     markers = {marker} if marker else {state['execution_id']} | {
         record['execution_id'] for record in _registry_records(state, 'child-')}
     needles = {b'EPIPHYTIC_EXECUTION_ID=' + value.encode() for value in markers}
     scopes = _compile_scopes(state)
     found = []
-    for path in entries:
+    for path, identity, env in _linux_scan_environments(state.get('preexisting_unreadable', [])):
+        if not needles.intersection(env.split(b'\0')):
+            continue
         try:
-            if path.stat().st_uid != os.geteuid() or _linux_dead(path):
-                continue
-            try:
-                env = _read_proc(path / 'environ')
-            except PermissionError:
-                identity = process_identity(int(path.name))
-                require(identity in state.get('preexisting_unreadable', []), 'cleanup_incomplete')
-                continue
-            if not needles.intersection(env.split(b'\0')):
-                continue
-            identity = process_identity(int(path.name))
             argv = _read_proc(path / 'cmdline').rstrip(b'\0').split(b'\0')
             executable = Path(os.readlink(path / 'exe'))
             require(process_identity(identity['pid']) == identity, 'cleanup_incomplete')

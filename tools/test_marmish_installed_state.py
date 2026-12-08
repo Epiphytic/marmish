@@ -444,12 +444,44 @@ class InstalledStateTests(unittest.TestCase):
 
     def test_engine_cleanup_callback_requires_both_positive_proofs(self):
         (self.root / 'client/engine').mkdir(parents=True)
-        result = state.cleanup_state(self.state, runtime_cleanup=lambda _: {
-            'workers_absent': True, 'engine_cleanup_ready': False})
-        self.assertEqual(result['outcome'], 'incomplete')
+        for missing in ('workers_absent', 'engine_cleanup_ready'):
+            with self.subTest(missing=missing):
+                proofs = {'workers_absent': True, 'engine_cleanup_ready': True}
+                proofs[missing] = False
+                callback = Mock(return_value=proofs)
+                result = state.cleanup_state(self.state, runtime_cleanup=callback)
+                callback.assert_called_once_with(self.state)
+                self.assertEqual(result['outcome'], 'incomplete')
+                self.assertTrue(self.root.exists())
+                self.assertIsNone(result['checks']['root_removed'])
         result = state.cleanup_state(self.state, runtime_cleanup=lambda _: {
             'workers_absent': True, 'engine_cleanup_ready': True})
         self.assertEqual(result['outcome'], 'complete', result)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux ownership snapshot')
+    def test_unreadable_environment_retains_state_and_stops_cleanup(self):
+        identity = state.process_identity(os.getpid())
+        self.assertNotIn(identity, self.state['preexisting_unreadable'])
+        environ = Path('/proc') / str(identity['pid']) / 'environ'
+        original = state._read_proc
+
+        def read(path):
+            if path == environ:
+                raise PermissionError(errno.EACCES, 'environment denied')
+            return original(path)
+
+        callback = Mock()
+        with patch.object(state, '_read_proc', side_effect=read), \
+                patch.object(state, '_pidfd_signal') as send, \
+                patch.object(state, 'run_bounded') as uninstall:
+            result = state.cleanup_state(self.state, runtime_cleanup=callback)
+        self.assertEqual(result['outcome'], 'incomplete')
+        self.assertTrue(all(value is None for value in result['checks'].values()))
+        self.assertTrue(self.root.exists())
+        self.assertTrue(self.pointer.exists())
+        send.assert_not_called()
+        uninstall.assert_not_called()
+        callback.assert_not_called()
 
     def test_identity_requires_account_and_distinct_profiles(self):
         success = {'returncode': 0, 'timed_out': False, 'output_limited': False,
@@ -498,7 +530,7 @@ class InstalledStateTests(unittest.TestCase):
         path = Path('/proc') / str(os.getpid()) / 'environ'
         def denied(target):
             if target == path:
-                raise PermissionError('newly nondumpable')
+                raise PermissionError(errno.EACCES, 'environment denied')
             return original(target)
         with patch.object(state, '_read_proc', side_effect=denied):
             self.assertIn(identity, state._snapshot_unreadable(before))
@@ -618,6 +650,122 @@ class InstalledStateTests(unittest.TestCase):
         state._same_bound_file(identity, str(python).lstrip('/'), python)
         with self.assertRaises(SmokeError):
             state._same_bound_file(identity, str(python).lstrip('/'), script)
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'), 'Linux ownership snapshot')
+class LinuxEnvironmentObservation(unittest.TestCase):
+    fixture = {'execution_id': 'fixture', 'preexisting_unreadable': []}
+    identity = {'pid': 417, 'boot_id': 'test-boot', 'start': 100}
+    path = Path('/proc/417')
+
+    def setUp(self):
+        self.elapsed = 0
+        self.proc_stat = self.enterContext(patch.object(
+            Path, 'stat', return_value=SimpleNamespace(st_uid=os.geteuid())))
+        self.entries = self.enterContext(patch.object(Path, 'iterdir', return_value=[self.path]))
+        self.env = Mock()
+        self.dead = Mock(return_value=False)
+        self.observe = Mock(return_value=self.identity)
+        self.verify = Mock()
+        self.signal = Mock()
+        clock = SimpleNamespace(monotonic=lambda: self.elapsed, sleep=self.sleep)
+        self.enterContext(patch.multiple(
+            state, _read_proc=self.env, _linux_dead=self.dead, process_identity=self.observe,
+            _registry_records=Mock(return_value=[]), _verify_process=self.verify,
+            _pidfd_signal=self.signal, time=clock))
+
+    def sleep(self, interval):
+        self.elapsed += interval
+
+    def deny(self):
+        return PermissionError(errno.EACCES, 'environment denied')
+
+    def test_readable_retry_reuses_marker_authentication(self):
+        for matched in (False, True):
+            with self.subTest(matched=matched):
+                self.env.reset_mock()
+                self.verify.reset_mock()
+                raw = b'EPIPHYTIC_EXECUTION_ID=fixture\0' if matched else b'OTHER=value\0'
+                self.env.side_effect = [self.deny(), raw, b'safe\0']
+                with patch.object(state.os, 'readlink', return_value='/fixture'):
+                    self.assertEqual(state._linux_scan(self.fixture),
+                                     [self.identity] if matched else [])
+                self.assertEqual(self.env.call_args_list[:2], [call(self.path / 'environ')] * 2)
+                if matched:
+                    self.verify.assert_called_once_with(
+                        self.fixture, self.identity, Path('/fixture'), [b'safe'])
+                else:
+                    self.verify.assert_not_called()
+
+    def test_missing_pid_and_same_identity_zombie(self):
+        self.env.side_effect = [self.deny()]
+        self.observe.side_effect = [self.identity, SmokeError('process_identity_failed')]
+        self.proc_stat.side_effect = [SimpleNamespace(st_uid=os.geteuid()), FileNotFoundError()]
+        self.assertEqual(state._linux_scan(self.fixture), [])
+        self.env.side_effect = [self.deny()]
+        self.observe.side_effect = None
+        self.proc_stat.side_effect = None
+        self.dead.side_effect = [False, True]
+        self.assertEqual(state._linux_scan(self.fixture), [])
+        self.verify.assert_not_called()
+        self.signal.assert_not_called()
+
+    def test_refuses_replacement_changed_owner_and_missing_environment(self):
+        failures = [
+            (dict(self.identity, start=101), b'OTHER=value\0'),
+            (SmokeError('process_identity_failed'), b'OTHER=value\0'),
+            (self.identity, FileNotFoundError()),
+            (self.identity, SmokeError('cleanup_incomplete')),
+        ]
+        for later, environment in failures:
+            with self.subTest(later=later, environment=environment):
+                self.env.side_effect = [self.deny(), environment]
+                self.observe.side_effect = [self.identity] * 3 + [later] * 3
+                with self.assertRaises((SmokeError, FileNotFoundError)):
+                    state._observe_linux(self.fixture)
+        self.verify.assert_not_called()
+        self.signal.assert_not_called()
+
+    def test_refuses_replacement_before_access_retries(self):
+        self.env.side_effect = [self.deny()]
+        self.observe.side_effect = [self.identity, dict(self.identity, start=101)]
+        with self.assertRaisesRegex(SmokeError, '^process_identity_changed$'):
+            state._observe_linux(self.fixture)
+        self.env.assert_called_once_with(self.path / 'environ')
+        self.signal.assert_not_called()
+
+    def test_uid_change_refuses_readable_recovery(self):
+        owner = SimpleNamespace(st_uid=os.geteuid())
+        changed = SimpleNamespace(st_uid=os.geteuid() + 1)
+        for same_owner_checks, environment_reads in ((1, 1), (3, 2)):
+            with self.subTest(before_retry=same_owner_checks == 1):
+                self.env.reset_mock()
+                self.env.side_effect = [self.deny(), b'OTHER=value\0']
+                self.proc_stat.side_effect = [owner] * same_owner_checks + [changed]
+                with self.assertRaisesRegex(SmokeError, '^process_identity_changed$'):
+                    state._observe_linux(self.fixture)
+                self.assertEqual(self.env.call_count, environment_reads)
+        self.verify.assert_not_called()
+        self.signal.assert_not_called()
+
+    def test_retry_counts_and_whole_scan_deadline(self):
+        self.env.side_effect = self.deny()
+        with self.assertRaisesRegex(SmokeError, '^cleanup_incomplete$'):
+            state._linux_scan(self.fixture)
+        self.assertEqual(self.env.call_count, 3)
+        self.assertAlmostEqual(self.elapsed, .010)
+
+        self.elapsed = 0
+        self.env.reset_mock()
+        self.entries.return_value = [Path('/proc') / str(pid) for pid in range(417, 424)]
+        self.observe.side_effect = lambda pid: dict(self.identity, pid=pid)
+        self.env.side_effect = [item for _ in self.entries.return_value
+                                for item in (self.deny(), b'OTHER=value\0')]
+        with self.assertRaisesRegex(SmokeError, '^cleanup_incomplete$'):
+            state._linux_scan(self.fixture)
+        self.assertLess(self.env.call_count, len(self.entries.return_value) * 2)
+        self.assertGreaterEqual(self.elapsed, .020)
+        self.assertLessEqual(self.elapsed, .025)
 
 
 if __name__ == '__main__':
