@@ -339,22 +339,15 @@ class ReleaseAutomation(unittest.TestCase):
         self.assertEqual(fields(upload, 8)['if'], active)
         self.assertNotIn('continue-on-error', fields(self.jobs['inspect'], 4))
 
-    def test_ontology_gates_legacy_build_before_any_matrix_and_binds_sha(self):
-        text = source('release.yml')
-        jobs = block(text, 'jobs:')
-        gate = block(jobs, '  ontology:')
-        self.assertEqual(fields(block(text, 'permissions:'), 2), {'contents': 'read'})
-        self.assertEqual(fields(gate, 4), {
-            'if': "github.ref == 'refs/heads/master'", 'runs-on': 'ubuntu-24.04',
-            'timeout-minutes': '5', 'steps': '',
-        })
-        checkout, ontology = steps(gate)
-        self.assert_trusted_checkout(checkout, history=True)
-        self.assert_ontology_action(ontology, '${{ github.sha }}')
-        self.assertEqual(fields(block(jobs, '  build:'), 4)['needs'], 'ontology')
-        self.assertEqual(fields(block(jobs, '  publish:'), 4)['needs'], 'build')
-        for job in ('build', 'publish'):
-            self.assert_trusted_checkout(steps(block(jobs, '  ' + job + ':'))[0])
+    def test_legacy_python_release_workflow_is_retired(self):
+        workflows = ROOT / '.github/workflows'
+        for pattern in ('*.yml', '*.yaml'):
+            for path in workflows.glob(pattern):
+                with self.subTest(workflow=path.name):
+                    self.assertNotEqual(path.stem, 'release')
+                    text = path.read_text()
+                    self.assertNotIn('tools/marmish_release_acceptance.py', text)
+                    self.assertNotIn('tools/marmish_publish.py', text)
 
     def test_ontology_pr_has_read_only_disposable_runner_and_no_paths_filter(self):
         text = source('code-ontology.yml')
@@ -647,7 +640,6 @@ class MutationTests(unittest.TestCase):
              'source-commit: ${{ github.sha }}'),
             ('v02-publish.yml', "        if: steps.inspect.outputs.skip == 'false'\n        uses: ./.github/actions/code-ontology",
              '        if: false\n        uses: ./.github/actions/code-ontology'),
-            ('release.yml', 'needs: ontology', 'needs: []'),
         ]:
             with self.subTest(name=name, before=before):
                 self.check_source(name, before, after)

@@ -13,7 +13,6 @@
 {"path":".github/workflows/macos-probe-diagnostic.yml","language":"inventory","mode":"100644","sha256":"29a1c2befaff283a4a86a93184afd38da61381b73c42f4309410af7047645f20","parse_status":"inventory"}
 {"path":".github/workflows/native-validation.yml","language":"inventory","mode":"100644","sha256":"db7ea1d57b8bbb89b90db23a32dedd1298f3f4f4c3011a5500d3386b085678ce","parse_status":"inventory"}
 {"path":".github/workflows/oddlang-marmish.yml","language":"inventory","mode":"100644","sha256":"0e34bec841d30e21975b5d5f13737ef3e4077446e92f79ec0a73b6975eded5da","parse_status":"inventory"}
-{"path":".github/workflows/release.yml","language":"inventory","mode":"100644","sha256":"f7f44afbf29e0eba98e873bc7a5d5af59db8cf10b72c930a163d07050a489428","parse_status":"inventory"}
 {"path":".github/workflows/self-hosted-preflight.yml","language":"inventory","mode":"100644","sha256":"ae4b228182cfe6dec5d65f7897d2d528403e1763d18a79fa6ced1a5701fa5194","parse_status":"inventory"}
 {"path":".github/workflows/streaming-candidate.yml","language":"inventory","mode":"100644","sha256":"1d5064a358be0f6b17d793c896d7f9c40b64f3254d52d3beaf7313618944b5ff","parse_status":"inventory"}
 {"path":".github/workflows/streaming-installed.yml","language":"inventory","mode":"100644","sha256":"def4260dc9330913127b68161d202123d0e09a08d2a03188df2743f67e61b82e","parse_status":"inventory"}
@@ -402,7 +401,7 @@
 {"path":"tools/test_marmish_publish.py","language":"python","mode":"100644","sha256":"bb4d1a6e7b1a809139a9b7717794c2058e1d7de01875762f264f1ca0a53d2d75","parse_status":"parsed"}
 {"path":"tools/test_marmish_quickstart.py","language":"python","mode":"100644","sha256":"2ca02e7af0f4f17e959cfb35383eecf5a7127820dcba78f75709587d9a306214","parse_status":"parsed"}
 {"path":"tools/test_marmish_release.py","language":"python","mode":"100644","sha256":"35901514e94e1f0adf7599032f597f55c84473b429352a8c50403585e81a885b","parse_status":"parsed"}
-{"path":"tools/test_marmish_release_automation_workflow.py","language":"python","mode":"100644","sha256":"555e04994899afb7b5621ea835f276d04f8ce004ae72b911a0cb6cb33687d692","parse_status":"parsed"}
+{"path":"tools/test_marmish_release_automation_workflow.py","language":"python","mode":"100644","sha256":"8b951e0adc184d1072fe719b1e4be18acf269a92fda874d6fd5632b505af523d","parse_status":"parsed"}
 {"path":"tools/test_marmish_release_licenses.py","language":"python","mode":"100644","sha256":"7a24fc1b77e47c8526f5574427e7ee36de2b412b563b800097aeb52c5fee4ad6","parse_status":"parsed"}
 {"path":"tools/test_marmish_rpc.py","language":"python","mode":"100644","sha256":"de6b0002b7eec3fbc1112d28147ebe8e50b1d65c7379959d84e8e90545107648","parse_status":"parsed"}
 {"path":"tools/test_marmish_rsync_capture.py","language":"python","mode":"100644","sha256":"264bc24634001f2ff3fd0e1c0f100f76340a57379b6a7966dfb895907246a663","parse_status":"parsed"}
@@ -426,8 +425,8 @@
 {"path":"tools/v02-actions/macos-held-status-diagnostics-policy.test.mjs","language":"javascript","mode":"100644","sha256":"c9f1ef7ea692f03ade045f0daec4aadc7304d47e44ca9ad987e7934fd618d0cf","parse_status":"parsed_with_omissions"}
 {"path":"tools/v02-actions/macos-native-regression-policy.test.mjs","language":"javascript","mode":"100644","sha256":"29bccdefe3a134a80381eff0518175576e92e26c1613ffbb5ae1e70ea3965532","parse_status":"parsed"}
 {"path":"tools/v02-actions/oddlang-policy.test.mjs","language":"javascript","mode":"100644","sha256":"39c8e9d689d620cc719557c639d7966b36897ddb4e8c2c8b137270a5caef183d","parse_status":"parsed"}
-{"path":"tools/v02-actions/package-lock.json","language":"inventory","mode":"100644","sha256":"9b1b440de1be2dcf71654832b1790cf37caee945ebc80534859d3acbe5342bf0","parse_status":"inventory"}
-{"path":"tools/v02-actions/package.json","language":"inventory","mode":"100644","sha256":"94231b33c39287039d7199a1a20342643e5850b2985e0004771ca5eb85eda59f","parse_status":"inventory"}
+{"path":"tools/v02-actions/package-lock.json","language":"inventory","mode":"100644","sha256":"1b7a20a20995ea2cb74d907e2c5df0446799eccffc325e34e66372003d2488ef","parse_status":"inventory"}
+{"path":"tools/v02-actions/package.json","language":"inventory","mode":"100644","sha256":"310280825f881e8cf91fc49712c017dc974745e9c78553fd8565d5b2f0f41faa","parse_status":"inventory"}
 {"path":"tools/v02-actions/publish.mjs","language":"javascript","mode":"100644","sha256":"16ab03a250588e4e8e90c5cb68e8724dce400fceab999317486372e040e607da","parse_status":"parsed_with_omissions"}
 {"path":"tools/v02-actions/publish.test.mjs","language":"javascript","mode":"100644","sha256":"6556b687ef8f23ba39507f9ef1f8e901a8055ad56c8e167e80925bcdc1879183","parse_status":"parsed"}
 {"path":"tools/v02-actions/release-candidate.mjs","language":"javascript","mode":"100644","sha256":"757efb81868942511964719f7276a5a05762477fe2e2a99dd576127803a5ba63","parse_status":"parsed_with_omissions"}
