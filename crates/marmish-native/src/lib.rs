@@ -88,3 +88,6 @@ mod copy_io_abort_tests;
 mod copy_commit_hook;
 
 pub mod worker_entry;
+
+#[cfg(test)]
+mod peer_offer_wire;
