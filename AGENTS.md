@@ -36,9 +36,10 @@ Continue through implementation and validation; a plan alone does not complete
 an implementation request. Existing authorization carries across turns unless
 the user changes it.
 
-Start each independent review with `agy`. If it cannot complete the review,
-record the reason and use Claude Code (`claude`) as the fallback. Apply the same
-review and evidence requirements to either tool. Resolve blocking findings from
+Start each independent review with Agy using Gemini 4 Neon High
+(`--model gemini-4-neon-high`). If it cannot complete the review, record the
+reason and use Claude Code with Opus (`--model opus`). Apply the same review
+and evidence requirements to either tool. Resolve blocking findings from
 either reviewer. If neither tool can complete a required review, record the
 specific blocker and wait for independent approval before proceeding.
 
@@ -49,9 +50,11 @@ specific blocker and wait for independent approval before proceeding.
 2. **Review the overall plan.** For a new initiative or material change in scope,
    write or update the high-level phased build plan. Define phase deliverables,
    dependencies, boundaries and exit criteria. Start an independent review
-   from the repository worktree with `agy --mode plan --print "<prompt>"`, or
-   fall back to `claude -p --permission-mode plan "<prompt>"`. Give the reviewer
-   the plan path and ask for an explicit verdict and any blocking findings.
+   from the repository worktree with
+   `agy --model gemini-4-neon-high --mode plan --print "<prompt>"`, or fall back
+   to `claude -p --model opus --permission-mode plan "<prompt>"`. Give the
+   reviewer the plan path and ask for an explicit verdict and any blocking
+   findings.
 3. **Design each phase before coding.** At the start of each phase, write its
    detailed plan under `docs/phases/`. Specify interfaces, authenticated trust
    boundaries, persistence/recovery behavior, limits, test cases and acceptance
@@ -73,9 +76,9 @@ specific blocker and wait for independent approval before proceeding.
    clean up owned test processes and private state. Keep sanitized evidence
    under `docs/validation/` and report failures and limitations honestly.
 6. **Review the completed code.** From the integration worktree, use
-   `agy --mode auto --print "<prompt>"`, or fall back to
-   `claude -p --permission-mode auto "<prompt>"`, to permit repository
-   inspection and local tests.
+   `agy --model gemini-4-neon-high --mode auto --print "<prompt>"`, or fall back
+   to `claude -p --model opus --permission-mode auto "<prompt>"`, to permit
+   repository inspection and local tests.
    The review must inspect the integrated result, including new files and tests,
    against the approved design. Give the reviewer precise scope and prevent
    conflicting live tests or unrelated edits. Store review evidence under

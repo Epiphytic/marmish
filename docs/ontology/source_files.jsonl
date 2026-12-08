@@ -30,7 +30,7 @@
 {"path":".github/workflows/v02-release.yml","language":"inventory","mode":"100644","sha256":"d801d7d4044123c686d0753e3db6867c760bd9792dea27b086bb7e178f8d0368","parse_status":"inventory"}
 {"path":".github/workflows/v02-version-lifecycle.yml","language":"inventory","mode":"100644","sha256":"8d216158ceba2503b2c3868b45cdf8d75e09bd7bfdd1580fbb5ca5fc90182789","parse_status":"inventory"}
 {"path":".gitignore","language":"inventory","mode":"100644","sha256":"2b9e7422e57c25efde324ce830466993e4361f7c70401298e76c3dcc9ad71027","parse_status":"inventory"}
-{"path":"AGENTS.md","language":"inventory","mode":"100644","sha256":"415e032b1aec863cb4397a5192947a8b3e4966ed90331bb9f748c4e47da12a33","parse_status":"inventory"}
+{"path":"AGENTS.md","language":"inventory","mode":"100644","sha256":"9f2772c963c0f2e93fa1a640dabca8511a7b5de1415d9d2b1ddcb1dde0287424","parse_status":"inventory"}
 {"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"9c5f7dde5c0f7d340e22dbefaa8a1c6ddb94c119011ba3e49ac8044c9b4cb0b3","parse_status":"inventory"}
 {"path":"Cargo.toml","language":"inventory","mode":"100644","sha256":"bf726da78321c6f465902f679bbd05557374091458208fe5531be8b3cc2e4f53","parse_status":"inventory"}
 {"path":"LICENSE","language":"inventory","mode":"100644","sha256":"ddc153151fc1785d01da48d4ef2adbe64de83d047158eef538c8434d3c6175dc","parse_status":"inventory"}
