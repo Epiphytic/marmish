@@ -26,6 +26,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      native_self_hosted:
+        description: First-party protected manual qualification only; disabled by repository opt-in
+        type: boolean
+        default: false
       oddlang_in_run:
         type: boolean
         default: false
@@ -57,13 +61,17 @@ env:
   RELEASE_GATE: ${{ inputs.release_gate }}
   CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
   CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
+  NATIVE_SELF_HOSTED: ${{ inputs.native_self_hosted }}
+  NATIVE_SELF_HOSTED_ENABLED: ${{ vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED }}
+  NATIVE_REF_PROTECTED: ${{ github.ref_protected }}
+  ODDLANG_IN_RUN: ${{ inputs.oddlang_in_run }}
   SOURCE_COMMIT: ${{ inputs.source_commit }}
   TEST_RELAY: ${{ inputs.relay }}
   TEST_COHORT: ${{ inputs.cohort }}
 jobs:
   resolve:
-    if: github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'))
-    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
+    if: github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch')) && (!inputs.native_self_hosted || (!inputs.oddlang_in_run && !inputs.release_gate && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.source_commit == github.sha && vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED == 'true' && github.workflow_ref == 'Epiphytic/marmish/.github/workflows/native-installed-qualification.yml@refs/heads/master'))
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -72,7 +80,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -130,7 +138,7 @@ jobs:
           - runner: macos-15
             role: macos-arm64
             target: aarch64-apple-darwin
-    runs-on: ${{ inputs.oddlang_in_run && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 55
     env:
       ROLE: ${{ matrix.role }}
@@ -153,7 +161,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -226,7 +234,7 @@ jobs:
   rollup:
     if: always() && needs.resolve.result == 'success' && inputs.cohort == 'matrix'
     needs: [resolve, matrix]
-    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ROLE: linux-amd64
@@ -245,7 +253,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -301,7 +309,7 @@ jobs:
           - runner: macos-15
             role: macos-arm64
             target: aarch64-apple-darwin
-    runs-on: ${{ inputs.oddlang_in_run && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 65
     env:
       ROLE: ${{ matrix.role }}
@@ -327,7 +335,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts
@@ -378,7 +386,7 @@ jobs:
   local-rollup:
     if: always() && needs.resolve.result == 'success' && inputs.cohort != 'matrix'
     needs: [resolve, local]
-    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ROLE: linux-amd64
@@ -397,7 +405,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - name: Install locked build-only coordinator dependencies
         working-directory: tools/v02-actions
         run: npm ci --ignore-scripts

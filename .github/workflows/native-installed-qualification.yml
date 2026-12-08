@@ -1,0 +1,77 @@
+# One wave at a time. Re-run all jobs only; context and artifacts bind the attempt.
+# Disabled until the owner verifies protected master and selected-workflow runner policy.
+name: First-party native installed qualification (opt-in)
+on:
+  workflow_dispatch:
+    inputs:
+      cohort:
+        type: choice
+        required: true
+        options: [matrix, policy, autoexit, recovery, version-lifecycle]
+      relay:
+        description: Explicit approved public relay selection
+        type: choice
+        required: true
+        options: [eu, us]
+      source_commit:
+        description: Reviewed full source SHA equal to this protected master workflow
+        type: string
+        required: true
+      candidate_run_id:
+        type: string
+        required: true
+      candidate_run_attempt:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: marmish-native-self-hosted-qualification
+  cancel-in-progress: false
+jobs:
+  authorize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      relay: ${{ steps.authorize.outputs.relay }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: authorize
+        env:
+          NATIVE_SELF_HOSTED: 'true'
+          NATIVE_SELF_HOSTED_ENABLED: ${{ vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED }}
+          NATIVE_REF_PROTECTED: ${{ github.ref_protected }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          TEST_COHORT: ${{ inputs.cohort }}
+          RELAY_CHOICE: ${{ inputs.relay }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
+        run: node tools/v02-actions/native-qualification.mjs
+  installed:
+    needs: authorize
+    if: inputs.cohort != 'version-lifecycle'
+    uses: ./.github/workflows/v02-installed.yml
+    with:
+      native_self_hosted: true
+      oddlang_in_run: false
+      release_gate: false
+      cohort: ${{ inputs.cohort }}
+      relay: ${{ needs.authorize.outputs.relay }}
+      source_commit: ${{ inputs.source_commit }}
+      candidate_run_id: ${{ inputs.candidate_run_id }}
+      candidate_run_attempt: ${{ inputs.candidate_run_attempt }}
+  lifecycle:
+    needs: authorize
+    if: inputs.cohort == 'version-lifecycle'
+    uses: ./.github/workflows/v02-version-lifecycle.yml
+    with:
+      native_self_hosted: true
+      oddlang_in_run: false
+      relay: ${{ needs.authorize.outputs.relay }}
+      source_commit: ${{ inputs.source_commit }}
+      candidate_run_id: ${{ inputs.candidate_run_id }}
+      candidate_run_attempt: ${{ inputs.candidate_run_attempt }}

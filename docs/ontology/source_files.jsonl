@@ -11,14 +11,15 @@
 {"path":".github/workflows/macos-held-status-diagnostics.yml","language":"inventory","mode":"100644","sha256":"af07c794d4e1d59107b05634fc3f1573dc9c9ca05714a9f4a19235cd3522cb80","parse_status":"inventory"}
 {"path":".github/workflows/macos-native-regression.yml","language":"inventory","mode":"100644","sha256":"0191cfd066fc363227bc41feb6c9863b6729ef741c2b0deb958c7112490fd6c8","parse_status":"inventory"}
 {"path":".github/workflows/macos-probe-diagnostic.yml","language":"inventory","mode":"100644","sha256":"29a1c2befaff283a4a86a93184afd38da61381b73c42f4309410af7047645f20","parse_status":"inventory"}
+{"path":".github/workflows/native-installed-qualification.yml","language":"inventory","mode":"100644","sha256":"5f737ed7f2a5522814bd994639b89448528676d331b0a46389c39181db143279","parse_status":"inventory"}
 {"path":".github/workflows/native-validation.yml","language":"inventory","mode":"100644","sha256":"db7ea1d57b8bbb89b90db23a32dedd1298f3f4f4c3011a5500d3386b085678ce","parse_status":"inventory"}
 {"path":".github/workflows/oddlang-marmish.yml","language":"inventory","mode":"100644","sha256":"0e34bec841d30e21975b5d5f13737ef3e4077446e92f79ec0a73b6975eded5da","parse_status":"inventory"}
 {"path":".github/workflows/self-hosted-preflight.yml","language":"inventory","mode":"100644","sha256":"ae4b228182cfe6dec5d65f7897d2d528403e1763d18a79fa6ced1a5701fa5194","parse_status":"inventory"}
-{"path":".github/workflows/streaming-candidate.yml","language":"inventory","mode":"100644","sha256":"1d5064a358be0f6b17d793c896d7f9c40b64f3254d52d3beaf7313618944b5ff","parse_status":"inventory"}
+{"path":".github/workflows/streaming-candidate.yml","language":"inventory","mode":"100644","sha256":"6b8494d09da33a71a7eca4fa8de4dd7960bd1772377f1a552b12eedb1c6bb834","parse_status":"inventory"}
 {"path":".github/workflows/streaming-installed.yml","language":"inventory","mode":"100644","sha256":"def4260dc9330913127b68161d202123d0e09a08d2a03188df2743f67e61b82e","parse_status":"inventory"}
 {"path":".github/workflows/streaming-macos-cold-multiprincipal.yml","language":"inventory","mode":"100644","sha256":"2aac3c17900229f0c1c9df56c5af8a9ca7ca92ceb01c926a1b574f7872711429","parse_status":"inventory"}
 {"path":".github/workflows/streaming-macos-diagnostic.yml","language":"inventory","mode":"100644","sha256":"7756520397c0d7229fab4088a5b3d8698bb2534fa1b515f02dabe2076310fbc7","parse_status":"inventory"}
-{"path":".github/workflows/v02-installed.yml","language":"inventory","mode":"100644","sha256":"40cc0176073bc2168acce5fa2d91ef1b3addc663ca1cfe82f5756458ab78fa20","parse_status":"inventory"}
+{"path":".github/workflows/v02-installed.yml","language":"inventory","mode":"100644","sha256":"30912f0364c09dd51669cd0cbc4e0efc9ab165f3992317b2fc051da853539b6a","parse_status":"inventory"}
 {"path":".github/workflows/v02-installer-https.yml","language":"inventory","mode":"100644","sha256":"5401924cadf3c65a377bb745d43d67cd366e38fe7df65b9fa5ac146764fab533","parse_status":"inventory"}
 {"path":".github/workflows/v02-macos-fixture-diagnostic.yml","language":"inventory","mode":"100644","sha256":"bb4cce6d7bb952a2bb79210fe86e7f383926a6582b38bcd5212467492e3af993","parse_status":"inventory"}
 {"path":".github/workflows/v02-macos-link-diagnostic.yml","language":"inventory","mode":"100644","sha256":"a6d2f5e7329bfcc2b519a12cb059f9f8326675d1421e6da03e3a78f05282f384","parse_status":"inventory"}
@@ -27,7 +28,7 @@
 {"path":".github/workflows/v02-provider.yml","language":"inventory","mode":"100644","sha256":"569c1edf733877500a8e4121f7176e6a955581124be26818a185eeff214a9f20","parse_status":"inventory"}
 {"path":".github/workflows/v02-publish.yml","language":"inventory","mode":"100644","sha256":"12c58d7518f8a68df07f5df936e3a2d88144d7489642a064004023c78351c076","parse_status":"inventory"}
 {"path":".github/workflows/v02-release.yml","language":"inventory","mode":"100644","sha256":"d801d7d4044123c686d0753e3db6867c760bd9792dea27b086bb7e178f8d0368","parse_status":"inventory"}
-{"path":".github/workflows/v02-version-lifecycle.yml","language":"inventory","mode":"100644","sha256":"00a07f0eb4dc8a0f35ea25a44356a3e2ce2784e6ccbb04da5fe6be52e5eac05f","parse_status":"inventory"}
+{"path":".github/workflows/v02-version-lifecycle.yml","language":"inventory","mode":"100644","sha256":"8d216158ceba2503b2c3868b45cdf8d75e09bd7bfdd1580fbb5ca5fc90182789","parse_status":"inventory"}
 {"path":".gitignore","language":"inventory","mode":"100644","sha256":"2b9e7422e57c25efde324ce830466993e4361f7c70401298e76c3dcc9ad71027","parse_status":"inventory"}
 {"path":"AGENTS.md","language":"inventory","mode":"100644","sha256":"415e032b1aec863cb4397a5192947a8b3e4966ed90331bb9f748c4e47da12a33","parse_status":"inventory"}
 {"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"9c5f7dde5c0f7d340e22dbefaa8a1c6ddb94c119011ba3e49ac8044c9b4cb0b3","parse_status":"inventory"}
@@ -425,6 +426,9 @@
 {"path":"tools/v02-actions/macos-diagnostic.test.mjs","language":"javascript","mode":"100644","sha256":"6fb178d5f98db359a364c83be5d63848f1f6edb9707f66d375c1b998878d42a6","parse_status":"parsed_with_omissions"}
 {"path":"tools/v02-actions/macos-held-status-diagnostics-policy.test.mjs","language":"javascript","mode":"100644","sha256":"c9f1ef7ea692f03ade045f0daec4aadc7304d47e44ca9ad987e7934fd618d0cf","parse_status":"parsed_with_omissions"}
 {"path":"tools/v02-actions/macos-native-regression-policy.test.mjs","language":"javascript","mode":"100644","sha256":"29bccdefe3a134a80381eff0518175576e92e26c1613ffbb5ae1e70ea3965532","parse_status":"parsed"}
+{"path":"tools/v02-actions/native-build-workspace.mjs","language":"javascript","mode":"100644","sha256":"9fdd83018e9ea60c0ea023c248694800db13d266b88168946e54e725fbc8b29a","parse_status":"parsed"}
+{"path":"tools/v02-actions/native-qualification.mjs","language":"javascript","mode":"100644","sha256":"2a5965df65d16b0d515b62c55ae49e6463b3ebf30defdb315637628ed61ae3f1","parse_status":"parsed"}
+{"path":"tools/v02-actions/native-qualification.test.mjs","language":"javascript","mode":"100644","sha256":"71c3288160351992455fedacb2e04635c4644fdf6de5aba48f45a43bae4e0de9","parse_status":"parsed"}
 {"path":"tools/v02-actions/oddlang-policy.test.mjs","language":"javascript","mode":"100644","sha256":"39c8e9d689d620cc719557c639d7966b36897ddb4e8c2c8b137270a5caef183d","parse_status":"parsed"}
 {"path":"tools/v02-actions/package-lock.json","language":"inventory","mode":"100644","sha256":"1b7a20a20995ea2cb74d907e2c5df0446799eccffc325e34e66372003d2488ef","parse_status":"inventory"}
 {"path":"tools/v02-actions/package.json","language":"inventory","mode":"100644","sha256":"310280825f881e8cf91fc49712c017dc974745e9c78553fd8565d5b2f0f41faa","parse_status":"inventory"}
@@ -452,6 +456,6 @@
 {"path":"tools/v02-actions/upload.mjs","language":"javascript","mode":"100644","sha256":"760c9f753e3e7c7c7868ce04842c5d18ad6f6d7370c299509b10766342801547","parse_status":"parsed_with_omissions"}
 {"path":"tools/v02-actions/workflow-diagnostic.mjs","language":"javascript","mode":"100644","sha256":"76333b08601575964492c6c58cba7a27d7be1846a368dbfbd6867215c8460dfd","parse_status":"parsed"}
 {"path":"tools/v02-actions/workflow-diagnostic.test.mjs","language":"javascript","mode":"100644","sha256":"22708f3126df730f9a311d6df67ecfc368472696fdaee3bc6a20fceb50df7d75","parse_status":"parsed"}
-{"path":"tools/v02-actions/workflow.mjs","language":"javascript","mode":"100644","sha256":"1960596d0c7fadb2fc7140b81b43d5cfc7c2d0a4badf7ded5d204dad2ead2fc3","parse_status":"parsed_with_omissions"}
+{"path":"tools/v02-actions/workflow.mjs","language":"javascript","mode":"100644","sha256":"b1f6697d3b25f4c93c1c3577443eb52189d5ed99d1558d3e791bba6ed707afa1","parse_status":"parsed_with_omissions"}
 {"path":"tools/v02-actions/workflow.test.mjs","language":"javascript","mode":"100644","sha256":"5016a25ec5384322ba9dde468e7547352135df112a4a85e187d095dd5a0dd655","parse_status":"parsed"}
 {"path":"tools/v02-macos-fixture-diagnostic.py","language":"python","mode":"100644","sha256":"3793f9743823194f674404dd608d5ffcd2f1a00811aa9e35f53ab6e9b5f25409","parse_status":"parsed"}

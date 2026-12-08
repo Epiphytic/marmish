@@ -2,6 +2,10 @@ name: Streaming candidate build (no publication)
 on:
   workflow_dispatch:
     inputs:
+      native_self_hosted:
+        description: Disabled until owner confirms runner policy and protected master
+        type: boolean
+        default: false
       source_commit:
         description: Reviewed full default-branch commit; must equal this workflow commit
         required: true
@@ -9,31 +13,39 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: marmish-streaming-candidates
+  group: ${{ inputs.native_self_hosted && 'marmish-native-self-hosted-qualification' || 'marmish-streaming-candidates' }}
   cancel-in-progress: false
 env:
   CARGO_TERM_COLOR: never
   MARMISH_NATIVE_TOOLCHAIN: '1'
+  NATIVE_SELF_HOSTED: ${{ inputs.native_self_hosted }}
+  NATIVE_SELF_HOSTED_ENABLED: ${{ vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED }}
+  NATIVE_REF_PROTECTED: ${{ github.ref_protected }}
+  SOURCE_COMMIT: ${{ inputs.source_commit }}
 jobs:
   package:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && (!inputs.native_self_hosted || (github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.source_commit == github.sha && vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED == 'true'))
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.native_self_hosted && 1 || 3 }}
       matrix:
         include:
           - runner: ubuntu-24.04
+            labels: [self-hosted, Linux, X64, bel-ci]
             target: x86_64-unknown-linux-gnu
             signing: none
             minimum: glibc=2.39
           - runner: ubuntu-24.04-arm
+            labels: [self-hosted, Linux, ARM64, laptop-ci]
             target: aarch64-unknown-linux-gnu
             signing: none
             minimum: glibc=2.39
           - runner: macos-15
+            labels: [self-hosted, macOS, ARM64, laptop-ci]
             target: aarch64-apple-darwin
             signing: adhoc
             minimum: macos=15.0
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.native_self_hosted && fromJSON(format('{{"group":"epiphytic-ci","labels":{0}}}', toJSON(matrix.labels))) || matrix.runner }}
     timeout-minutes: 120
     env:
       MARMISH_BUILD_COMMIT: ${{ inputs.source_commit }}
@@ -43,6 +55,10 @@ jobs:
           ref: ${{ inputs.source_commit }}
           persist-credentials: false
           fetch-depth: 0
+      - uses: ./.github/actions/qualification-node
+        if: inputs.native_self_hosted
+      - name: Allocate private per-job build workspace
+        run: node tools/v02-actions/native-build-workspace.mjs init
       - name: Verify immutable source and native target
         env:
           EXPECTED_TARGET: ${{ matrix.target }}
@@ -98,31 +114,31 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           for binary in marmish marmishd marmish-worker; do
-            codesign --force --sign - "target/release/$binary"
-            codesign --verify --strict "target/release/$binary"
+            codesign --force --sign - "$CARGO_TARGET_DIR/release/$binary"
+            codesign --verify --strict "$CARGO_TARGET_DIR/release/$binary"
           done
       - name: Inspect final dependency allowlists and qualified ABI baselines
         run: |
           python3 -m unittest discover -s tools -p test_marmish_native_inspection.py
-          sh scripts/v02-inspect-native.sh "$GITHUB_WORKSPACE/target/release"
+          sh scripts/v02-inspect-native.sh "$CARGO_TARGET_DIR/release"
       - name: Collect locked production license texts (CI tooling only)
         run: |
           python3 -m unittest discover -s tools -p test_marmish_native_licenses.py
           python3 tools/marmish_native_licenses.py --root "$GITHUB_WORKSPACE" \
-            --work-dir "$RUNNER_TEMP/native-licenses" --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+            --work-dir "$NATIVE_BUILD_ROOT/native-licenses" --output "$NATIVE_BUILD_ROOT/THIRD-PARTY-LICENSES"
       - name: Package verified immutable candidate assets
         env:
           SIGNING: ${{ matrix.signing }}
           MINIMUM: ${{ matrix.minimum }}
         run: |
-          mkdir "$RUNNER_TEMP/package-input"
+          mkdir "$NATIVE_BUILD_ROOT/package-input"
           # Cargo links target binaries into deps/. Copy fixed names to unlink the
           # packaging inputs while retaining the final signed bytes for probing.
           for binary in marmish marmishd marmish-worker; do
-            cp "target/release/$binary" "$RUNNER_TEMP/package-input/$binary"
+            cp "$CARGO_TARGET_DIR/release/$binary" "$NATIVE_BUILD_ROOT/package-input/$binary"
           done
-          target/release/marmish-release-tool package --input-dir "$RUNNER_TEMP/package-input" \
-            --output-dir "$RUNNER_TEMP/native-assets" --licenses "$RUNNER_TEMP/THIRD-PARTY-LICENSES" \
+          "$CARGO_TARGET_DIR/release/marmish-release-tool" package --input-dir "$NATIVE_BUILD_ROOT/package-input" \
+            --output-dir "$NATIVE_BUILD_ROOT/native-assets" --licenses "$NATIVE_BUILD_ROOT/THIRD-PARTY-LICENSES" \
             --signing "$SIGNING" --minimum "$MINIMUM"
       - name: Build isolated installed-test tools without changing product assets
         env:
@@ -131,22 +147,22 @@ jobs:
         run: |
           set -euo pipefail
           git diff --quiet HEAD --
-          shasum -a 256 "$RUNNER_TEMP"/native-assets/* > "$RUNNER_TEMP/product-before.sha256"
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/installed-tools-target"
+          shasum -a 256 "$NATIVE_BUILD_ROOT"/native-assets/* > "$NATIVE_BUILD_ROOT/product-before.sha256"
+          export CARGO_TARGET_DIR="$NATIVE_BUILD_ROOT/installed-tools-target"
           cargo test --locked -p marmish-native --features installed-checks
           cargo clippy --locked -p marmish-native --features installed-checks --all-targets -- -D warnings
           cargo build --locked --release -p marmish-native --features installed-checks \
             --bin marmish-installed-check --bin marmish-installed-fixture
-          mkdir "$RUNNER_TEMP/tooling-input"
+          mkdir "$NATIVE_BUILD_ROOT/tooling-input"
           for binary in marmish-installed-check marmish-installed-fixture; do
-            cp "$CARGO_TARGET_DIR/release/$binary" "$RUNNER_TEMP/tooling-input/$binary"
+            cp "$CARGO_TARGET_DIR/release/$binary" "$NATIVE_BUILD_ROOT/tooling-input/$binary"
             if [ "$EXPECTED_TARGET" = aarch64-apple-darwin ]; then
-              codesign --force --sign - "$RUNNER_TEMP/tooling-input/$binary"
-              codesign --verify --strict "$RUNNER_TEMP/tooling-input/$binary"
+              codesign --force --sign - "$NATIVE_BUILD_ROOT/tooling-input/$binary"
+              codesign --verify --strict "$NATIVE_BUILD_ROOT/tooling-input/$binary"
             fi
           done
-          shasum -a 256 "$RUNNER_TEMP"/native-assets/* > "$RUNNER_TEMP/product-after.sha256"
-          cmp "$RUNNER_TEMP/product-before.sha256" "$RUNNER_TEMP/product-after.sha256"
+          shasum -a 256 "$NATIVE_BUILD_ROOT"/native-assets/* > "$NATIVE_BUILD_ROOT/product-after.sha256"
+          cmp "$NATIVE_BUILD_ROOT/product-before.sha256" "$NATIVE_BUILD_ROOT/product-after.sha256"
           git diff --quiet HEAD --
           test "$(git rev-parse HEAD)" = "$MARMISH_BUILD_COMMIT"
           harness_sha256=$(git ls-tree -r "$MARMISH_BUILD_COMMIT" -- \
@@ -160,20 +176,20 @@ jobs:
             tools/test_marmish_native_inspection.py \
             tools/marmish_native_licenses.py tools/test_marmish_native_licenses.py tools/release-version-vectors.json \
             | shasum -a 256 | cut -d ' ' -f 1)
-          target/release/marmish-release-tool package-tooling \
-            --input-dir "$RUNNER_TEMP/tooling-input" --output-dir "$RUNNER_TEMP/installed-tools" \
+          "$NATIVE_BUILD_ROOT/product-target/release/marmish-release-tool" package-tooling \
+            --input-dir "$NATIVE_BUILD_ROOT/tooling-input" --output-dir "$NATIVE_BUILD_ROOT/installed-tools" \
             --harness-sha256 "$harness_sha256"
       - name: Preserve pinned installed-test tools separately
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v02-installed-tools-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/installed-tools/*
+          path: ${{ env.NATIVE_BUILD_ROOT }}/installed-tools/*
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v02-candidate-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-assets/*
+          path: ${{ env.NATIVE_BUILD_ROOT }}/native-assets/*
           if-no-files-found: error
           retention-days: 14
       - name: Preserve host render tool separately (never an install asset)
@@ -181,31 +197,46 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v02-render-tool-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/release/marmish-release-tool
+          path: ${{ env.CARGO_TARGET_DIR }}/release/marmish-release-tool
           if-no-files-found: error
           retention-days: 14
+      - name: Remove exact owned build workspace
+        if: always() && env.NATIVE_BUILD_ROOT != ''
+        run: node tools/v02-actions/native-build-workspace.mjs cleanup
   render:
     needs: package
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.native_self_hosted && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/qualification-node
+        if: inputs.native_self_hosted
+      - name: Allocate private render workspace
+        run: node tools/v02-actions/native-build-workspace.mjs init
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: v02-candidate-*-${{ github.run_id }}-${{ github.run_attempt }}
-          path: assets
+          path: ${{ env.NATIVE_BUILD_ROOT }}/assets
           merge-multiple: true
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: v02-render-tool-${{ github.run_id }}-${{ github.run_attempt }}
-          path: tool
+          path: ${{ env.NATIVE_BUILD_ROOT }}/tool
       - name: Verify complete provenance tuple and render three pinned manifests
         run: |
+          cd "$NATIVE_BUILD_ROOT"
           chmod 0555 tool/marmish-release-tool
           tool/marmish-release-tool render --assets-dir "$PWD/assets" --output "$PWD/install.sh"
           sh -n install.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v02-pinned-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
-          path: install.sh
+          path: ${{ env.NATIVE_BUILD_ROOT }}/install.sh
           if-no-files-found: error
           retention-days: 14
+      - name: Remove exact owned render workspace
+        if: always() && env.NATIVE_BUILD_ROOT != ''
+        run: node tools/v02-actions/native-build-workspace.mjs cleanup

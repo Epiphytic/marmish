@@ -7,6 +7,7 @@ import {ArtifactTransport, ROLES, artifactName, binding, boundedFile, childEnvir
 import {isStreamingCohort} from './streaming-policy.mjs';
 import {validVersion} from './release-schema.mjs';
 import {workflowDiagnostic} from './workflow-diagnostic.mjs';
+import {assertNativeQualification} from './native-qualification.mjs';
 export const TARGETS = ['x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin'];
 const TOOLS = ['marmish-installed-check', 'marmish-installed-fixture'];
 export const SOURCE_PATHS = ['crates/marmish-native', 'crates/marmish-engine', 'crates/marmish-stream',
@@ -79,6 +80,7 @@ export function releaseQualificationSource(env, {
 }
 export function candidateInputs(env, policy) {
   const diagnostic = diagnosticPolicy(policy);
+  assertNativeQualification(env);
   cohortLifetime(env);
   for (const key of ['CANDIDATE_RUN_ID', 'CANDIDATE_RUN_ATTEMPT']) {
     requireThat(/^[1-9][0-9]{0,15}$/.test(env[key] ?? ''), 'invalid_candidate_run');

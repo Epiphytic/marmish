@@ -20,6 +20,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      native_self_hosted:
+        description: First-party protected manual qualification only; disabled by repository opt-in
+        type: boolean
+        default: false
       oddlang_in_run:
         type: boolean
         default: false
@@ -48,13 +52,17 @@ concurrency:
 env:
   CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
   CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
+  NATIVE_SELF_HOSTED: ${{ inputs.native_self_hosted }}
+  NATIVE_SELF_HOSTED_ENABLED: ${{ vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED }}
+  NATIVE_REF_PROTECTED: ${{ github.ref_protected }}
+  ODDLANG_IN_RUN: ${{ inputs.oddlang_in_run }}
   SOURCE_COMMIT: ${{ inputs.source_commit }}
   TEST_RELAY: ${{ inputs.relay }}
   TEST_COHORT: version-lifecycle
 jobs:
   resolve:
-    if: github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'))
-    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
+    if: github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch')) && (!inputs.native_self_hosted || (!inputs.oddlang_in_run && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.source_commit == github.sha && vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED == 'true' && github.workflow_ref == 'Epiphytic/marmish/.github/workflows/native-installed-qualification.yml@refs/heads/master'))
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -64,7 +72,7 @@ jobs:
       - name: Refuse a moved or mismatched source
         run: test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT" && test "$GITHUB_SHA" = "$SOURCE_COMMIT"
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - run: npm ci --ignore-scripts
         working-directory: tools/v02-actions
       - name: Validate candidate and retained artifact window
@@ -112,6 +120,7 @@ jobs:
     needs: resolve
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.native_self_hosted && 1 || 3 }}
       matrix:
         include:
           - runner: ubuntu-24.04
@@ -123,7 +132,7 @@ jobs:
           - runner: macos-15
             role: macos-arm64
             target: aarch64-apple-darwin
-    runs-on: ${{ inputs.oddlang_in_run && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && (matrix.role == 'linux-amd64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || matrix.role == 'linux-arm64' && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","ARM64","laptop-ci"]}') || fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","macOS","ARM64","laptop-ci"]}')) || matrix.runner }}
     timeout-minutes: 90
     env:
       ROLE: ${{ matrix.role }}
@@ -155,7 +164,7 @@ jobs:
         with:
           toolchain: 1.97.1
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - run: npm ci --ignore-scripts
         working-directory: tools/v02-actions
       - name: Recheck retention from this job's actual start
@@ -191,7 +200,7 @@ jobs:
           LIFECYCLE_MODE: run
           ALLOW_TEST_ACCOUNT: ${{ vars.MARMISH_CI_DISPOSABLE_MACOS_ACCOUNTS }}
         run: |
-          if [[ "$RUNNER_OS" == macOS && -n "${EPIPHYTIC_EXECUTION_ID:-}" && "${ALLOW_TEST_ACCOUNT:-}" != true ]]; then
+          if [[ "$RUNNER_OS" == macOS && ( -n "${EPIPHYTIC_EXECUTION_ID:-}" || "${NATIVE_SELF_HOSTED:-}" == true ) && "${ALLOW_TEST_ACCOUNT:-}" != true ]]; then
             echo '::error::The lifecycle custody probe requires the same dedicated OS account provisioning as the installed macOS default-custody gate.'
             exit 1
           fi
@@ -219,7 +228,7 @@ jobs:
   rollup:
     if: always() && needs.resolve.result == 'success'
     needs: [resolve, lifecycle]
-    runs-on: ${{ inputs.oddlang_in_run && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
+    runs-on: ${{ (inputs.oddlang_in_run || inputs.native_self_hosted) && fromJSON('{"group":"epiphytic-ci","labels":["self-hosted","Linux","X64","bel-ci"]}') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     env:
       ROLE: linux-amd64
@@ -232,7 +241,7 @@ jobs:
       - name: Refuse a moved or mismatched source
         run: test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT" && test "$GITHUB_SHA" = "$SOURCE_COMMIT"
       - uses: ./.github/actions/qualification-node
-        if: inputs.oddlang_in_run
+        if: inputs.oddlang_in_run || inputs.native_self_hosted
       - run: npm ci --ignore-scripts
         working-directory: tools/v02-actions
       - name: Set fixed rollup paths
