@@ -1,14 +1,13 @@
 //! Actual helper + local worker cancel qualification; not daemon/relay Cancel.
-//! Commit barriers test overwrite=false only; overwrite=true's final cancel
-//! check is not qualified here. The point byte + 0xa5 release form the fixed
-//! owned-socket handshake. Holding an unpolled attachment at explicit cancel
-//! is deliberate; it is dropped before joining, never treated as implicit cancel.
+//! The overwrite and no-clobber cases share a socket handshake with a point
+//! byte and a 0xa5 release byte. Explicit cancellation leaves the attachment
+//! unpolled and drops it before joining the owned helper and worker.
 use super::*;
 use crate::{
     copy_commit_hook::{Hook, Point},
     copy_worker::{Cancellation, Worker},
 };
-use std::sync::atomic::Ordering;
+use std::{os::unix::fs::MetadataExt, sync::atomic::Ordering};
 #[derive(Clone, Copy)]
 enum Trigger {
     Buffered,
@@ -48,7 +47,34 @@ async fn wait_flag(bridge: &Bridge, direction: Direction, full: bool) {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
-async fn case(direction: Direction, trigger: Trigger) {
+#[derive(Debug, PartialEq, Eq)]
+struct DestinationSnapshot {
+    device_inode: (u64, u64),
+    bytes: Vec<u8>,
+    mode: u32,
+    mtime: (i64, i64),
+}
+
+impl DestinationSnapshot {
+    fn read(path: &Path) -> Self {
+        let metadata = std::fs::symlink_metadata(path).unwrap();
+        assert!(metadata.is_file());
+        Self {
+            device_inode: (metadata.dev(), metadata.ino()),
+            bytes: std::fs::read(path).unwrap(),
+            mode: metadata.mode() & 0o777,
+            mtime: (metadata.mtime(), metadata.mtime_nsec()),
+        }
+    }
+}
+
+fn seed_old_destination(path: &Path) -> DestinationSnapshot {
+    std::fs::write(path, b"existing destination before overwrite").unwrap();
+    set_mode_and_mtime(path, 0o600, Duration::from_secs(1_600_000_000));
+    DestinationSnapshot::read(path)
+}
+
+async fn case(direction: Direction, trigger: Trigger, overwrite: bool) {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().canonicalize().unwrap();
     let source = dir.join("source");
@@ -61,7 +87,9 @@ async fn case(direction: Direction, trigger: Trigger) {
     let bytes = pattern(size);
     std::fs::write(&source, &bytes).unwrap();
     set_metadata(&source);
+    let previous = overwrite.then(|| seed_old_destination(&destination));
     let mut launch = launch(&source, &destination, direction);
+    launch.overwrite = overwrite;
     let local = Arc::new(AtomicBool::new(false));
     let mut remote_hook = None;
     let mut local_hook = None;
@@ -121,6 +149,9 @@ async fn case(direction: Direction, trigger: Trigger) {
             if direction==Direction::Get {
                 local.store(true,Ordering::Release);
                 if matches!(trigger,Trigger::Commit(_)) {
+                    if !local.load(Ordering::Acquire) {
+                        return Err("GET cancellation flag unset before hook release".into());
+                    }
                     readiness.as_mut().unwrap().write_all(&[0xa5]).await.map_err(|_|"hook release".to_string())?;
                     // Keep polling production receive/commit after local cancellation.
                     let _result=(&mut operation).await;
@@ -180,10 +211,11 @@ async fn case(direction: Direction, trigger: Trigger) {
             Direction::Get => metrics.output_full,
         });
     }
-    let checkpoint = cp::Checkpoint::decode(
-        &std::fs::read(dir.join(launch.namespace()).join("checkpoint")).unwrap(),
-    )
-    .unwrap();
+    let namespace = dir.join(launch.namespace());
+    let staged = namespace.join("data");
+    let checkpoint =
+        cp::Checkpoint::decode(&std::fs::read(namespace.join("checkpoint")).unwrap()).unwrap();
+    assert_eq!(checkpoint.manifest.overwrite, overwrite);
     let durable = checkpoint.durable_offset;
     let expected: [u8; 32] = Sha256::digest(&bytes[..durable as usize]).into();
     assert_eq!(checkpoint.prefix_sha256, expected);
@@ -193,27 +225,21 @@ async fn case(direction: Direction, trigger: Trigger) {
             assert!(durable >= before && durable > 0 && durable < bytes.len() as u64);
             assert!(!destination.exists());
         }
-        Trigger::Commit(Point::BeforeRename) => {
-            assert_eq!(checkpoint.phase, cp::Phase::CommitPrepared);
-            assert!(!destination.exists());
-        }
-        Trigger::Commit(Point::AfterRename) => {
-            assert!(destination.exists());
-            assert_eq!(
-                checkpoint.phase,
-                if direction == Direction::Put {
-                    cp::Phase::CommitPrepared
-                } else {
-                    cp::Phase::Committed
-                }
-            );
-        }
+        Trigger::Commit(point) => assert_commit_barrier(
+            direction,
+            point,
+            &destination,
+            &staged,
+            &checkpoint,
+            &bytes,
+            previous.as_ref(),
+        ),
         Trigger::Receipt => {
             assert_eq!(checkpoint.phase, cp::Phase::Committed);
             assert!(destination.exists());
         }
     }
-    if destination.exists() {
+    if !matches!(trigger, Trigger::Commit(Point::BeforeRename)) && destination.exists() {
         assert_eq!(std::fs::read(&destination).unwrap(), bytes);
         assert_metadata(&source, &destination);
     }
@@ -238,54 +264,120 @@ async fn case(direction: Direction, trigger: Trigger) {
     let (result, metrics) =
         attempt_observed(&dir.join("resume"), launch.clone(), Codec::Zlib, [5; 16]).await;
     result.unwrap();
-    let flow = if direction == Direction::Put {
-        &metrics.input
-    } else {
-        &metrics.output
-    };
-    assert_eq!(flow.bytes(), bytes.len() as u64 - durable);
-    if durable < bytes.len() as u64 {
-        assert_eq!(flow.first_offset, Some(durable));
-    }
-    let final_checkpoint = cp::Checkpoint::decode(
-        &std::fs::read(dir.join(launch.namespace()).join("checkpoint")).unwrap(),
-    )
-    .unwrap();
+    assert_resume_flow(direction, &metrics, bytes.len() as u64, durable);
+    let final_checkpoint =
+        cp::Checkpoint::decode(&std::fs::read(namespace.join("checkpoint")).unwrap()).unwrap();
     assert_eq!(final_checkpoint.phase, cp::Phase::Committed);
-    assert_eq!(std::fs::read(&destination).unwrap(), bytes);
+    assert_eq!(final_checkpoint.manifest.overwrite, overwrite);
+    assert_eq!(final_checkpoint.committed_final, Some(checkpoint.data));
+    let final_destination = DestinationSnapshot::read(&destination);
+    assert_eq!(
+        final_destination.device_inode,
+        (checkpoint.data.device, checkpoint.data.inode)
+    );
+    assert_eq!(final_destination.bytes, bytes);
     assert_metadata(&source, &destination);
 }
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn actual_helper_cancel_full_windows_retains_checkpoint_and_resumes() {
-    tokio::time::timeout(Duration::from_secs(600), async {
-        for direction in [Direction::Put, Direction::Get] {
-            case(direction, Trigger::Buffered).await;
+fn assert_commit_barrier(
+    direction: Direction,
+    point: Point,
+    destination: &Path,
+    staged: &Path,
+    checkpoint: &cp::Checkpoint,
+    bytes: &[u8],
+    previous: Option<&DestinationSnapshot>,
+) {
+    assert_eq!(checkpoint.durable_offset, bytes.len() as u64);
+    assert_eq!(checkpoint.manifest.sha256, checkpoint.prefix_sha256);
+    let prepared_inode = (checkpoint.data.device, checkpoint.data.inode);
+    match point {
+        Point::BeforeRename => {
+            assert_eq!(checkpoint.phase, cp::Phase::CommitPrepared);
+            assert_eq!(checkpoint.committed_final, None);
+            if let Some(previous) = previous {
+                assert_eq!(&DestinationSnapshot::read(destination), previous);
+            } else {
+                assert!(!destination.exists());
+            }
+            let pending = DestinationSnapshot::read(staged);
+            assert_eq!(pending.device_inode, prepared_inode);
+            assert_eq!(pending.bytes, bytes);
         }
-    })
-    .await
-    .unwrap();
+        Point::AfterRename => {
+            let replacement = DestinationSnapshot::read(destination);
+            assert_eq!(replacement.device_inode, prepared_inode);
+            assert_eq!(
+                std::fs::symlink_metadata(staged).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound
+            );
+            assert_eq!(
+                checkpoint.phase,
+                if direction == Direction::Put {
+                    cp::Phase::CommitPrepared
+                } else {
+                    cp::Phase::Committed
+                }
+            );
+        }
+    }
+    if let Some(previous) = previous {
+        assert_ne!(prepared_inode, previous.device_inode);
+    }
 }
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn actual_helper_cancel_at_exact_commit_barriers_preserves_committed_outcomes() {
+
+fn assert_resume_flow(direction: Direction, metrics: &Metrics, size: u64, durable: u64) {
+    let (data, receipt) = match direction {
+        Direction::Put => (&metrics.input, &metrics.output),
+        Direction::Get => (&metrics.output, &metrics.input),
+    };
+    assert_eq!(data.bytes(), size - durable);
+    if durable < size {
+        assert_eq!(data.first_offset, Some(durable));
+    } else {
+        assert_eq!(data.data_frames, 0);
+        assert_eq!(data.first_offset, None);
+        assert!(
+            receipt.committed,
+            "resume must exchange the durable commit receipt"
+        );
+    }
+}
+
+async fn run_cases(triggers: &[Trigger], overwrite: bool) {
     tokio::time::timeout(Duration::from_secs(600), async {
         for direction in [Direction::Put, Direction::Get] {
-            for point in [Point::BeforeRename, Point::AfterRename] {
-                case(direction, Trigger::Commit(point)).await;
+            for &trigger in triggers {
+                case(direction, trigger, overwrite).await;
             }
         }
     })
     .await
     .unwrap();
 }
+
+const COMMIT_BARRIERS: [Trigger; 2] = [
+    Trigger::Commit(Point::BeforeRename),
+    Trigger::Commit(Point::AfterRename),
+];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn actual_helper_cancel_full_windows_retains_checkpoint_and_resumes() {
+    run_cases(&[Trigger::Buffered], false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn actual_helper_cancel_at_exact_commit_barriers_preserves_committed_outcomes() {
+    run_cases(&COMMIT_BARRIERS, false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn actual_helper_cancel_at_overwrite_commit_barriers_preserves_committed_outcomes() {
+    run_cases(&COMMIT_BARRIERS, true).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn actual_helper_postreceipt_cancel_never_rolls_back_and_resumes_without_data() {
-    tokio::time::timeout(Duration::from_secs(600), async {
-        for direction in [Direction::Put, Direction::Get] {
-            case(direction, Trigger::Receipt).await;
-        }
-    })
-    .await
-    .unwrap();
+    run_cases(&[Trigger::Receipt], false).await;
 }
 
 #[tokio::test]

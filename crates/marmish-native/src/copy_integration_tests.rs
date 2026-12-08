@@ -807,14 +807,14 @@ fn pattern(length: usize) -> Vec<u8> {
         .collect()
 }
 fn set_metadata(path: &Path) {
+    set_mode_and_mtime(path, 0o640, Duration::new(1_700_000_000, 123_456_789));
+}
+fn set_mode_and_mtime(path: &Path, mode: u32, mtime: Duration) {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     File::open(path)
         .unwrap()
-        .set_times(
-            std::fs::FileTimes::new()
-                .set_modified(std::time::UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_789)),
-        )
+        .set_times(std::fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH + mtime))
         .unwrap();
 }
 fn assert_metadata(source: &Path, destination: &Path) {
