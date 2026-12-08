@@ -132,7 +132,7 @@
 {"path":"crates/marmish-native/src/copy_store.rs","language":"rust","mode":"100644","sha256":"726224ad70bc0a44b2b5a453d44c66768dd9ca3e369f11776c0582ee8da6e268","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/copy_worker.rs","language":"rust","mode":"100644","sha256":"3db99df99673baf1415b9c571a75b2857ded258203e05d9276bc378cd7230bce","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/daemon.rs","language":"rust","mode":"100644","sha256":"cf2e7cc2a9e9a5a55db726286a53e595d607cc22288cdf7b7fed0fe6c2f439c8","parse_status":"parsed"}
-{"path":"crates/marmish-native/src/daemon_launch.rs","language":"rust","mode":"100644","sha256":"1dcf0089ef9d6fd7c486390fc96df535a539ac904ae04a1c6d42a1286e29e147","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/daemon_launch.rs","language":"rust","mode":"100644","sha256":"a46c345bedfa282a2b955f4045a5cb2093f8163557507f944dd80a712d562df7","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/diagnostics.rs","language":"rust","mode":"100644","sha256":"2019f1abe01a4dd1d098cd3eea5f9a8c5266425e1daac0f06b855426afa261f0","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/error.rs","language":"rust","mode":"100644","sha256":"54eb8a335f91cb09de6ecd8d598acdec3476ee7067968333f85c824a5fee2254","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/foundation.rs","language":"rust","mode":"100644","sha256":"b01e38de71418e0097a0b9772907df4218dcedf4ab8d34dfa47dfecf63ea3e5f","parse_status":"parsed"}

@@ -185,24 +185,147 @@ fn validate_peer(fd: RawFd) -> Result<()> {
 }
 
 fn set_cloexec(fd: RawFd) -> Result<()> {
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
-    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
-        return Err(std::io::Error::last_os_error().into());
+    fcntl_retry(fd, libc::F_SETFD, fd_flags(fd)? | libc::FD_CLOEXEC)?;
+    Ok(())
+}
+
+// This runs after exec at single-threaded entry. In particular, never move it
+// into pre_exec: Rust's private exec-error pipe must survive until exec succeeds.
+const FD_SNAPSHOT_LIMIT: usize = 1_048_576;
+
+fn fd_flags(fd: RawFd) -> std::io::Result<i32> {
+    fcntl_retry(fd, libc::F_GETFD, 0)
+}
+
+fn fcntl_retry(fd: RawFd, operation: libc::c_int, argument: libc::c_int) -> std::io::Result<i32> {
+    for _ in 0..8 {
+        let result = unsafe { libc::fcntl(fd, operation, argument) };
+        if result >= 0 {
+            return Ok(result);
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+    Err(std::io::ErrorKind::Interrupted.into())
+}
+
+fn close_observed(fd: RawFd) -> Result<()> {
+    if fd <= CHANNEL_FD {
+        return Ok(());
+    }
+    for _ in 0..8 {
+        if unsafe { libc::close(fd) } == 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        if error.raw_os_error() == Some(libc::EBADF) {
+            return Ok(());
+        }
+        // close(EINTR) has platform-dependent descriptor ownership. At this
+        // single-threaded entry no opener can reuse it; inspect before retrying.
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error.into());
+        }
+        match fd_flags(fd) {
+            Err(error) if error.raw_os_error() == Some(libc::EBADF) => return Ok(()),
+            Err(error) => return Err(error.into()),
+            Ok(_) => {}
+        }
+    }
+    Err(std::io::Error::from(std::io::ErrorKind::Interrupted).into())
+}
+
+#[cfg(target_os = "linux")]
+fn close_unrelated_fds() -> Result<()> {
+    for _ in 0..8 {
+        if unsafe { libc::syscall(libc::SYS_close_range, 4u32, u32::MAX, 0u32) } == 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::ENOSYS | libc::EINVAL | libc::EPERM) => return close_enumerated_fds(),
+            Some(libc::EINTR) => continue,
+            _ => return Err(error.into()),
+        }
+    }
+    Err(std::io::Error::from(std::io::ErrorKind::Interrupted).into())
+}
+
+#[cfg(target_os = "linux")]
+fn close_enumerated_fds() -> Result<()> {
+    let mut fds = Vec::new();
+    for entry in std::fs::read_dir("/proc/self/fd")? {
+        let name = entry?.file_name();
+        let fd: RawFd = name
+            .to_str()
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| failure("daemon descriptor snapshot invalid"))?;
+        if fds.len() == FD_SNAPSHOT_LIMIT {
+            return Err(failure("daemon descriptor snapshot too large"));
+        }
+        fds.push(fd);
+    }
+    // read_dir and its descriptor are dropped before closing the snapshot.
+    for fd in fds {
+        close_observed(fd)?;
     }
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 fn close_unrelated_fds() -> Result<()> {
-    let mut limit: libc::rlimit = unsafe { std::mem::zeroed() };
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    for fd in 4..limit.rlim_cur.min(i32::MAX as _) as i32 {
-        unsafe {
-            libc::close(fd);
+    close_macos_fds(64)
+}
+
+#[cfg(target_os = "macos")]
+fn close_macos_fds(mut capacity: usize) -> Result<()> {
+    for _ in 0..24 {
+        if capacity == 0 || capacity > FD_SNAPSHOT_LIMIT {
+            break;
         }
+        let mut records: Vec<libc::proc_fdinfo> = (0..capacity)
+            .map(|_| libc::proc_fdinfo {
+                proc_fd: -1,
+                proc_fdtype: 0,
+            })
+            .collect();
+        let bytes = records.len() * std::mem::size_of::<libc::proc_fdinfo>();
+        let count = unsafe {
+            libc::proc_pidinfo(
+                libc::getpid(),
+                libc::PROC_PIDLISTFDS,
+                0,
+                records.as_mut_ptr().cast(),
+                bytes as i32,
+            )
+        };
+        if count <= 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(failure("daemon descriptor snapshot unavailable"));
+        }
+        let count = count as usize;
+        if count > bytes || count % std::mem::size_of::<libc::proc_fdinfo>() != 0 {
+            return Err(failure("daemon descriptor snapshot invalid"));
+        }
+        if count == bytes {
+            capacity = capacity.saturating_mul(2);
+            continue;
+        }
+        records.truncate(count / std::mem::size_of::<libc::proc_fdinfo>());
+        for record in records {
+            if record.proc_fd < 0 {
+                return Err(failure("daemon descriptor snapshot invalid"));
+            }
+            close_observed(record.proc_fd)?;
+        }
+        return Ok(());
     }
-    Ok(())
+    Err(failure("daemon descriptor snapshot too large"))
 }
 
 fn append_log(state: &Path, identity: &str) -> Result<File> {
@@ -302,15 +425,45 @@ fn inherit_channel(source: RawFd) -> std::io::Result<()> {
     Ok(())
 }
 
-fn await_startup(mut child: OwnedChild, mut channel: UnixStream, budget: Duration) -> Result<()> {
+fn await_startup(child: OwnedChild, channel: UnixStream, budget: Duration) -> Result<()> {
+    await_startup_observed(child, channel, budget, || {})
+}
+
+fn eof_deadline(end: Instant, now: Instant) -> Instant {
+    end.min(now + Duration::from_millis(100))
+}
+
+fn await_startup_observed(
+    mut child: OwnedChild,
+    mut channel: UnixStream,
+    budget: Duration,
+    mut on_live_eof: impl FnMut(),
+) -> Result<()> {
     let end = Instant::now() + budget;
     let mut tag = [0];
-    if read_before(&mut channel, &mut tag, end).is_err() {
-        let early = child
-            .child
-            .as_mut()
-            .and_then(|child| child.try_wait().ok())
-            .flatten();
+    if let Err(error) = read_before(&mut channel, &mut tag, end) {
+        let eof = error.kind() == std::io::ErrorKind::UnexpectedEof;
+        let exit_deadline = eof_deadline(end, Instant::now());
+        let early = loop {
+            match child
+                .child
+                .as_mut()
+                .map(Child::try_wait)
+                .transpose()?
+                .flatten()
+            {
+                Some(status) => break Some(status),
+                None if eof => on_live_eof(),
+                None => break None,
+            }
+            let Some(left) = exit_deadline.checked_duration_since(Instant::now()) else {
+                break None;
+            };
+            if left.is_zero() {
+                break None;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(5)));
+        };
         return Err(match early {
             Some(status) => early_exit(status),
             None => failure("daemon startup unavailable or timed out; see daemon.log"),
@@ -614,6 +767,228 @@ mod tests {
         let root = private_root();
         let (child, channel) = spawn_fixture("child_closed_stdio", root.path());
         await_startup(child, channel, Duration::from_secs(10)).unwrap();
+    }
+
+    fn high_fd_fixture(fallback: bool) {
+        if !is_fixture() {
+            return;
+        }
+        let mut limit: libc::rlimit = unsafe { std::mem::zeroed() };
+        assert_eq!(
+            unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) },
+            0
+        );
+        let high = limit.rlim_cur.min(65536) as i32 - 1;
+        assert!(high > 128, "fixture needs original limit above 129");
+        assert_eq!(unsafe { libc::dup2(1, high) }, high);
+        assert!(fd_flags(high).is_ok());
+        let original = limit.rlim_cur;
+        limit.rlim_cur = 128;
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+        let start = Instant::now();
+        if fallback {
+            #[cfg(target_os = "linux")]
+            close_enumerated_fds().unwrap();
+            #[cfg(target_os = "macos")]
+            close_macos_fds(1).unwrap();
+        }
+        let reporter = StartupReporter::take_from_env(true).unwrap().unwrap();
+        assert_eq!(
+            fd_flags(high).unwrap_err().raw_os_error(),
+            Some(libc::EBADF)
+        );
+        for fd in 0..=3 {
+            assert!(fd_flags(fd).is_ok());
+        }
+        assert_ne!(fd_flags(3).unwrap() & libc::FD_CLOEXEC, 0);
+        println!(
+            "descriptor-cleanup os={} arch={} original_soft={} lowered_soft=128 high_fd={} fallback={} elapsed_us={}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            original,
+            high,
+            fallback,
+            start.elapsed().as_micros()
+        );
+        runtime().block_on(reporter.ready()).unwrap();
+    }
+
+    #[test]
+    fn child_cleanup_measurement() {
+        if !is_fixture() {
+            return;
+        }
+        let mut limit: libc::rlimit = unsafe { std::mem::zeroed() };
+        assert_eq!(
+            unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) },
+            0
+        );
+        #[cfg(target_os = "linux")]
+        let observed = {
+            // Only this disposable child changes its limit. No descriptor is
+            // allocated at the ceiling: this measures a sparse high-limit table.
+            limit.rlim_cur = limit.rlim_max.min(1_048_576);
+            assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+            fs::read_dir("/proc/self/fd").unwrap().count() - 1
+        };
+        #[cfg(target_os = "macos")]
+        let observed = "not-counted";
+        let started = Instant::now();
+        let reporter = StartupReporter::take_from_env(true).unwrap().unwrap();
+        println!(
+            "sparse-cleanup os={} arch={} soft_limit={} hard_limit={} observed_fds={} elapsed_us={}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            limit.rlim_cur,
+            limit.rlim_max,
+            observed,
+            started.elapsed().as_micros()
+        );
+        runtime().block_on(reporter.ready()).unwrap();
+    }
+
+    #[test]
+    fn sparse_descriptor_cleanup_measurement() {
+        let root = private_root();
+        let (child, channel) = spawn_fixture("child_cleanup_measurement", root.path());
+        await_startup(child, channel, Duration::from_secs(5)).unwrap();
+        let log = fs::read_to_string(root.path().join("test/daemon.log")).unwrap();
+        println!(
+            "{}",
+            log.lines()
+                .find(|line| line.contains("sparse-cleanup"))
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn child_high_fd() {
+        high_fd_fixture(false);
+    }
+    #[test]
+    fn child_high_fd_fallback() {
+        high_fd_fixture(true);
+    }
+
+    #[test]
+    fn descriptors_above_lowered_limit_are_closed_with_both_paths() {
+        let root = private_root();
+        for case in ["child_high_fd", "child_high_fd_fallback"] {
+            let (child, channel) = spawn_fixture(case, root.path());
+            await_startup(child, channel, Duration::from_secs(5)).unwrap();
+            let log = fs::read_to_string(root.path().join("test/daemon.log")).unwrap();
+            println!(
+                "{}",
+                log.lines()
+                    .rev()
+                    .find(|line| line.contains("descriptor-cleanup"))
+                    .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn failing_exec_preserves_actual_errno() {
+        let root = private_root();
+        let result = spawn_child(
+            &root.path().join("missing-executable"),
+            &[],
+            append_log(root.path(), "test").unwrap(),
+            Duration::from_millis(100),
+        );
+        assert!(matches!(result, Err(Error::Io(ref e)) if e.raw_os_error() == Some(libc::ENOENT)));
+    }
+
+    static EOF_RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    extern "C" fn release_eof(_: libc::c_int) {
+        EOF_RELEASED.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    #[test]
+    fn child_eof_delayed_exit() {
+        if !is_fixture() {
+            return;
+        }
+        unsafe {
+            libc::signal(
+                libc::SIGUSR1,
+                release_eof as *const () as libc::sighandler_t,
+            );
+        }
+        drop(StartupReporter::take_from_env(true).unwrap());
+        while !EOF_RELEASED.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::process::exit(37);
+    }
+
+    #[test]
+    fn child_eof_stays_live() {
+        if !is_fixture() {
+            return;
+        }
+        drop(StartupReporter::take_from_env(true).unwrap());
+        std::thread::sleep(Duration::from_secs(10));
+    }
+
+    #[test]
+    fn eof_wait_observes_exit_after_first_live_status() {
+        let root = private_root();
+        let (child, channel) = spawn_fixture("child_eof_delayed_exit", root.path());
+        let pid = child.child.as_ref().unwrap().id() as i32;
+        let mut released = false;
+        let error = await_startup_observed(child, channel, Duration::from_secs(5), || {
+            if !released {
+                assert_eq!(unsafe { libc::kill(pid, libc::SIGUSR1) }, 0);
+                released = true;
+            }
+        })
+        .unwrap_err();
+        assert!(released);
+        assert_eq!(
+            error.to_string(),
+            "daemon exited before readiness (exit 37); see daemon.log"
+        );
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    }
+
+    #[test]
+    fn eof_wait_is_capped_by_startup_deadline_and_reaps_live_child() {
+        let now = Instant::now();
+        assert_eq!(
+            eof_deadline(now + Duration::from_secs(1), now),
+            now + Duration::from_millis(100)
+        );
+        assert_eq!(
+            eof_deadline(now + Duration::from_millis(20), now),
+            now + Duration::from_millis(20)
+        );
+        assert_eq!(eof_deadline(now, now), now);
+        let root = private_root();
+        let (child, channel) = spawn_fixture("child_eof_stays_live", root.path());
+        let pid = child.child.as_ref().unwrap().id() as i32;
+        // First synchronize on EOF, so the short budget measures the wait,
+        // rather than unpredictable executable startup scheduling.
+        let mut byte = [0];
+        let mut channel = channel;
+        assert_eq!(
+            read_before(
+                &mut channel,
+                &mut byte,
+                Instant::now() + Duration::from_secs(5)
+            )
+            .unwrap_err()
+            .kind(),
+            std::io::ErrorKind::UnexpectedEof
+        );
+        let started = Instant::now();
+        let error = await_startup(child, channel, Duration::from_millis(20)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "daemon startup unavailable or timed out; see daemon.log"
+        );
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
     }
 
     #[test]
