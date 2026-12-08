@@ -251,16 +251,19 @@ fn canonical_check_refuses_aliases_but_preserves_argument_bytes() {
     assert_eq!(require_canonical_exec(&command), Ok(()));
     let alias = directory.path().join("alias");
     std::os::unix::fs::symlink(&file, &alias).unwrap();
-    for bad in [
-        alias,
-        directory.path().join("./executable"),
-        directory.path().join("absent"),
-    ] {
+    for bad in [alias, directory.path().join("./executable")] {
         assert_eq!(
             require_canonical_exec(&exec(bad.as_os_str().as_bytes())),
             Err(EngineError::InvalidRequest)
         );
     }
+    std::fs::remove_file(&canonical).unwrap();
+    assert_eq!(
+        require_canonical_exec(&command),
+        Err(EngineError::CommandNotFound(
+            NotFoundReason::ExecutableMissing
+        ))
+    );
 }
 
 #[test]

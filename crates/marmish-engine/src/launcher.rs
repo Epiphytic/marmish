@@ -842,6 +842,24 @@ fn unlink_private(parent: &File, name: &str, owner: u32, directory: bool) -> Res
     Ok(())
 }
 pub(crate) fn local_account(cwd: Option<&Path>) -> Result<AccountSpec> {
+    let account = local_account_identity(cwd)?;
+    check_working_directory(&account.cwd).map_err(|_| EngineError::InvalidPolicy)?;
+    Ok(account)
+}
+
+fn check_working_directory(path: &Path) -> std::result::Result<(), LaunchFailure> {
+    match std::fs::metadata(path) {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(LaunchFailure::InvalidWorkingDirectory),
+        Err(error) => Err(match error.raw_os_error() {
+            Some(libc::ENOENT | libc::ENOTDIR) => LaunchFailure::InvalidWorkingDirectory,
+            Some(libc::EACCES | libc::EPERM) => LaunchFailure::FilesystemPermission,
+            _ => LaunchFailure::OtherStartupFailure,
+        }),
+    }
+}
+
+fn local_account_identity(cwd: Option<&Path>) -> Result<AccountSpec> {
     let uid = uid()?;
     let mut passwd: libc::passwd = unsafe { std::mem::zeroed() };
     let mut result = std::ptr::null_mut();
@@ -868,12 +886,7 @@ pub(crate) fn local_account(cwd: Option<&Path>) -> Result<AccountSpec> {
     let shell = PathBuf::from(OsString::from_vec(value(passwd.pw_shell)?));
     let user = value(passwd.pw_name)?;
     let cwd = cwd.unwrap_or(&home).to_path_buf();
-    if !home.is_absolute()
-        || !shell.is_absolute()
-        || !cwd.is_absolute()
-        || !cwd.is_dir()
-        || user.is_empty()
-    {
+    if !home.is_absolute() || !shell.is_absolute() || !cwd.is_absolute() || user.is_empty() {
         return Err(EngineError::InvalidPolicy);
     }
     Ok(AccountSpec {
@@ -1151,16 +1164,12 @@ pub(crate) fn spawn_child_with_context(
 ) -> std::result::Result<SpawnedChild, ChildSpawnError> {
     crate::admission::validate_request(&spec.request, true)
         .map_err(|_| ChildSpawnError::NotStarted(LaunchFailure::OtherStartupFailure))?;
-    if !spec.cwd.is_dir() {
-        return Err(ChildSpawnError::NotStarted(
-            LaunchFailure::InvalidWorkingDirectory,
-        ));
-    }
+    check_working_directory(&spec.cwd).map_err(ChildSpawnError::NotStarted)?;
     if spec.canonical_exec_required || matches!(spec.request, CommandRequest::ResolvedExec { .. }) {
         crate::policy::require_canonical_exec(&spec.request)
             .map_err(|_| ChildSpawnError::NotStarted(LaunchFailure::ExecutableChanged))?;
     }
-    let account = local_account(Some(&spec.cwd))
+    let account = local_account_identity(Some(&spec.cwd))
         .map_err(|_| ChildSpawnError::NotStarted(LaunchFailure::OtherStartupFailure))?;
     if account.uid != spec.account.uid
         || account.gid != spec.account.gid

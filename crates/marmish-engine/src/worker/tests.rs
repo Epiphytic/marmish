@@ -622,6 +622,57 @@ fn definite_launch_failures_have_finite_reasons() {
 }
 
 #[test]
+fn working_directory_launch_errors_preserve_the_failure_kind() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = tempfile::tempdir().unwrap();
+    let parent = directory.path().join("parent");
+    let cwd = parent.join("cwd");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let account = launcher::local_account(Some(&cwd)).unwrap();
+    let spec = ChildSpec {
+        environment: launcher::child_environment(&account),
+        cwd: account.cwd.clone(),
+        account,
+        request: CommandRequest::Exec {
+            argv: vec![b"/usr/bin/true".to_vec()],
+        },
+        umask: 0o077,
+        canonical_exec_required: false,
+    };
+
+    if unsafe { libc::geteuid() } != 0 {
+        let permissions = parent.metadata().unwrap().permissions();
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let metadata = cwd.metadata();
+        let launched = launcher::spawn_child(&spec);
+        std::fs::set_permissions(&parent, permissions).unwrap();
+        assert_eq!(metadata.unwrap_err().raw_os_error(), Some(libc::EACCES));
+        assert!(matches!(
+            launched,
+            Err(ChildSpawnError::NotStarted(
+                LaunchFailure::FilesystemPermission
+            ))
+        ));
+    }
+
+    std::fs::remove_dir(&cwd).unwrap();
+    assert!(matches!(
+        launcher::spawn_child(&spec),
+        Err(ChildSpawnError::NotStarted(
+            LaunchFailure::InvalidWorkingDirectory
+        ))
+    ));
+    std::fs::write(&cwd, b"not a directory").unwrap();
+    assert!(matches!(
+        launcher::spawn_child(&spec),
+        Err(ChildSpawnError::NotStarted(
+            LaunchFailure::InvalidWorkingDirectory
+        ))
+    ));
+}
+
+#[test]
 fn legacy_bare_exec_searches_child_path_without_using_cwd_imposter() {
     use std::io::Read;
     use std::os::unix::fs::PermissionsExt;

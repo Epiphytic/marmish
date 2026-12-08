@@ -5,7 +5,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
-fn filesystem(error: std::io::Error) -> EngineError {
+pub(crate) fn filesystem(error: std::io::Error) -> EngineError {
     match error.raw_os_error() {
         Some(libc::ENOENT | libc::ENOTDIR) => {
             EngineError::CommandNotFound(NotFoundReason::ExecutableMissing)

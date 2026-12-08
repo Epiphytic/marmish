@@ -235,36 +235,35 @@ pub enum CanonicalExecOutcome {
 }
 
 pub fn inspect_canonical_exec(request: &CommandRequest) -> CanonicalExecOutcome {
+    inspect_canonical_exec_result(request).unwrap_or(CanonicalExecOutcome::Unresolvable)
+}
+
+fn inspect_canonical_exec_result(request: &CommandRequest) -> Result<CanonicalExecOutcome> {
     let executable = match request {
-        CommandRequest::Exec { argv } => match argv.first() {
-            Some(path) => path,
-            None => return CanonicalExecOutcome::Unresolvable,
-        },
+        CommandRequest::Exec { argv } => argv.first().ok_or(EngineError::InvalidRequest)?,
         CommandRequest::ResolvedExec { executable, .. } => executable,
-        CommandRequest::Shell { .. } => return CanonicalExecOutcome::Unresolvable,
+        CommandRequest::Shell { .. } => return Err(EngineError::InvalidRequest),
     };
     if executable.is_empty()
         || executable.len() > 4095
         || executable[0] != b'/'
         || executable.contains(&0)
     {
-        return CanonicalExecOutcome::Unresolvable;
+        return Err(EngineError::InvalidRequest);
     }
-    let Ok(resolved) = std::fs::canonicalize(Path::new(std::ffi::OsStr::from_bytes(executable)))
-    else {
-        return CanonicalExecOutcome::Unresolvable;
-    };
-    if resolved.as_os_str().as_bytes() == executable {
+    let resolved = std::fs::canonicalize(Path::new(std::ffi::OsStr::from_bytes(executable)))
+        .map_err(crate::resolve::filesystem)?;
+    Ok(if resolved.as_os_str().as_bytes() == executable {
         CanonicalExecOutcome::Allowed
     } else {
         CanonicalExecOutcome::Noncanonical {
             canonical: resolved.as_os_str().as_bytes().to_vec(),
         }
-    }
+    })
 }
 
 pub(crate) fn require_canonical_exec(request: &CommandRequest) -> Result<()> {
-    match inspect_canonical_exec(request) {
+    match inspect_canonical_exec_result(request)? {
         CanonicalExecOutcome::Allowed => Ok(()),
         _ => Err(EngineError::InvalidRequest),
     }

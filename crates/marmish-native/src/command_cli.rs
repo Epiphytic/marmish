@@ -2507,6 +2507,18 @@ mod tests {
         }
         assert!(launch_failure_message(2).contains("working directory disappeared"));
     }
+    #[test]
+    fn missing_executable_refusal_has_specific_client_message() {
+        let error = wire::WireError {
+            code: wire::ErrorCode::CommandNotFound,
+            detail: Some("executable_missing".into()),
+        };
+        assert!(matches!(
+            wire_failure(&error),
+            Error::Invalid("command_not_found: the executable was not found on the server")
+        ));
+    }
+
     #[tokio::test]
     async fn resumed_submit_status_and_poll_preserve_refusal_reason() {
         for op in [Op::Submit, Op::Status, Op::Poll] {

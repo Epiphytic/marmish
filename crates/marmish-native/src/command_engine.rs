@@ -1784,6 +1784,76 @@ mod tests {
     }
 
     #[test]
+    fn removed_resolved_executable_maps_to_a_definite_refusal() {
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let settings = engine_settings(&d);
+        let program = d.path().join("program");
+        std::fs::write(&program, b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let request = engine::CommandRequest::Exec {
+            argv: vec![b"program".to_vec()],
+        };
+        let mut policy = settings.policy;
+        let canonical = program.canonicalize().unwrap();
+        policy.command_policy = Some(engine::CommandPolicy {
+            version: 1,
+            defaults: engine::Restrictions {
+                allow_exec: Some(vec![canonical.to_str().unwrap().to_owned()]),
+                deny_exec: vec![],
+            },
+            keys: vec![],
+        });
+        let e = engine::Engine::open_with_master(
+            policy,
+            settings.binding,
+            engine::ProvidedMaster::new(*settings.master),
+        )
+        .unwrap();
+        let ctx = e
+            .authorize(
+                engine::PrincipalId([2; 32]),
+                engine::EndpointId(Sha256::digest([3; 32]).into()),
+                engine::ServerId([1; 32]),
+                unsafe { libc::geteuid() },
+            )
+            .unwrap();
+        let resolved = e
+            .resolve_exec(&request, Some(d.path().as_os_str()))
+            .unwrap();
+        e.check_execute_request(&ctx, &resolved).unwrap();
+        std::fs::remove_file(&program).unwrap();
+
+        let error = e.check_execute_request(&ctx, &resolved).unwrap_err();
+        assert!(matches!(
+            execution_refusal(error),
+            EngineObservation::Refused(wire::WireError {
+                code: wire::ErrorCode::CommandNotFound,
+                detail: Some(detail),
+            }) if detail == "executable_missing"
+        ));
+        let denied = canonical.with_file_name("denied");
+        let denied_path = denied.as_os_str().as_encoded_bytes().to_vec();
+        let denied = engine::CommandRequest::ResolvedExec {
+            executable: denied_path.clone(),
+            invoked_path: denied_path,
+            argv: vec![b"denied".to_vec()],
+        };
+        assert!(matches!(
+            e.check_execute_request(&ctx, &denied),
+            Err(engine::EngineError::CommandDenied)
+        ));
+        assert!(matches!(
+            e.resolve_exec(&request, Some(d.path().as_os_str())),
+            Err(engine::EngineError::CommandNotFound(
+                engine::NotFoundReason::PathSearchExhausted
+            ))
+        ));
+    }
+
+    #[test]
     fn native_policy_refusals_do_not_exhaust_tokens_before_allowed_dispatch() {
         if unsafe { libc::geteuid() } == 0 {
             return;

@@ -690,7 +690,10 @@ not executable-inode pinning. For bare-name search, PATH is bounded to 64KiB and
 
 Missing executables, non-executable targets, resolution errors and policy errors
 have distinct finite codes/details. `command_denied` means an effective command
-policy refusal. The client explains validated reasons using fixed local text;
+policy refusal. An executable removed before admission retains its filesystem
+reason. The worker distinguishes a missing or invalid working directory from a
+permissions failure while checking it. The client explains validated reasons
+using fixed local text;
 debug logs contain finite stage/category/reason without argv, PATH, matched
 rules, payloads or OS error strings. Known process-start failures have persisted
 `launch_failed` outcomes, separate from cancellation-before-start and uncertain
