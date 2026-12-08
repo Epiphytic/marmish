@@ -20,7 +20,9 @@ test('manual Oddlang qualification binds native targets, iteration and input art
     assert.ok(workflow.includes('uses: ./.github/workflows/' + file + '\n    with:\n      oddlang_in_run: true'));
     const called = read(file);
     for (const line of called.split('\n').filter(line=>line.trimStart().startsWith('runs-on:'))) {
-      assert.ok(line.includes("inputs.oddlang_in_run &&") && line.includes('"group":"epiphytic-ci"'));
+      const selector = ['v02-installed.yml','v02-version-lifecycle.yml'].includes(file)
+        ? '(inputs.oddlang_in_run || inputs.native_self_hosted) &&' : 'inputs.oddlang_in_run &&';
+      assert.ok(line.includes(selector) && line.includes('"group":"epiphytic-ci"'));
     }
   }
   for (const cohort of ['copy-interrupt-put','copy-interrupt-get','edge-rsync','edge-copy','edge-stream',

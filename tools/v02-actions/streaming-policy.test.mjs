@@ -98,14 +98,14 @@ test('candidate package budget is bounded independently of render and installed 
   ]) assert.ok(native.includes(command),command);
   const isolated=candidateStep(candidate,'Build isolated installed-test tools without changing product assets');
   for(const command of [
-    'export CARGO_TARGET_DIR="$RUNNER_TEMP/installed-tools-target"',
+    'export CARGO_TARGET_DIR="$NATIVE_BUILD_ROOT/installed-tools-target"',
     'cargo test --locked -p marmish-native --features installed-checks',
     'cargo clippy --locked -p marmish-native --features installed-checks --all-targets -- -D warnings',
     'cargo build --locked --release -p marmish-native --features installed-checks ' + '\\' +
       '\n            --bin marmish-installed-check --bin marmish-installed-fixture',
-    'shasum -a 256 "$RUNNER_TEMP"/native-assets/* > "$RUNNER_TEMP/product-before.sha256"',
-    'shasum -a 256 "$RUNNER_TEMP"/native-assets/* > "$RUNNER_TEMP/product-after.sha256"',
-    'cmp "$RUNNER_TEMP/product-before.sha256" "$RUNNER_TEMP/product-after.sha256"',
+    'shasum -a 256 "$NATIVE_BUILD_ROOT"/native-assets/* > "$NATIVE_BUILD_ROOT/product-before.sha256"',
+    'shasum -a 256 "$NATIVE_BUILD_ROOT"/native-assets/* > "$NATIVE_BUILD_ROOT/product-after.sha256"',
+    'cmp "$NATIVE_BUILD_ROOT/product-before.sha256" "$NATIVE_BUILD_ROOT/product-after.sha256"',
   ]) assert.ok(isolated.includes(command),command);
 });
 

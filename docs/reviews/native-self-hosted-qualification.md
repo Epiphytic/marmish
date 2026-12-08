@@ -24,3 +24,8 @@ Linux ARM64 and macOS ARM64 capacity. The small authorization job remains
 on GitHub's hosted runner. The opt-in native packaging and installed
 qualification jobs select the self-hosted group. macOS lifecycle also
 requires the disposable-account runner setting.
+
+A companion commit aligns the Oddlang compatibility and candidate workspace
+assertions with the reviewed workflow source. Agy independently approved it
+in `feb0cd67-fcd7-42f6-a77b-c4d44d01ae02`, with 8 focused tests passing.
+The integrated source and test suite passed all 269 coordinator tests.

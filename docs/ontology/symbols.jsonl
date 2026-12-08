@@ -14658,6 +14658,7 @@
 {"id":"tools/v02-actions/oddlang-policy.test.mjs/variable_declarator:read#1","path":"tools/v02-actions/oddlang-policy.test.mjs","parent_id":null,"kind":"variable_declarator","name":"read","start_line":6,"end_line":6}
 {"id":"tools/v02-actions/oddlang-policy.test.mjs/variable_declarator:workflow#1","path":"tools/v02-actions/oddlang-policy.test.mjs","parent_id":null,"kind":"variable_declarator","name":"workflow","start_line":7,"end_line":7}
 {"id":"tools/v02-actions/oddlang-policy.test.mjs/variable_declarator:called#1","path":"tools/v02-actions/oddlang-policy.test.mjs","parent_id":null,"kind":"variable_declarator","name":"called","start_line":21,"end_line":21}
+{"id":"tools/v02-actions/oddlang-policy.test.mjs/variable_declarator:selector#1","path":"tools/v02-actions/oddlang-policy.test.mjs","parent_id":null,"kind":"variable_declarator","name":"selector","start_line":23,"end_line":24}
 {"id":"tools/v02-actions/publish.mjs/variable_declarator:nativeTag#1","path":"tools/v02-actions/publish.mjs","parent_id":null,"kind":"variable_declarator","name":"nativeTag","start_line":9,"end_line":9}
 {"id":"tools/v02-actions/publish.mjs/function_declaration:compareTags#1","path":"tools/v02-actions/publish.mjs","parent_id":null,"kind":"function_declaration","name":"compareTags","start_line":10,"end_line":14}
 {"id":"tools/v02-actions/publish.mjs/function_declaration:readPublicFile#1","path":"tools/v02-actions/publish.mjs","parent_id":null,"kind":"function_declaration","name":"readPublicFile","start_line":15,"end_line":29}
