@@ -96,11 +96,14 @@ pub(super) async fn setup(
     args: Args,
     state: PathBuf,
     layout: &crate::native_layout::ExecutableLayout,
+    daemon_binary: bool,
 ) -> Result<u8> {
     let Some(FrontendCommand::Setup {
         interactive,
         role,
         grant,
+        grant_identifier,
+        confirm_npub,
         revoke,
         trust,
         untrust,
@@ -110,7 +113,19 @@ pub(super) async fn setup(
     else {
         return Err(Error::Invalid("setup_role"));
     };
-    use crate::native_setup::{SetupOptions, SetupRole};
+    use crate::native_setup::{IdentifierGrant, SetupOptions, SetupRole};
+    if grant_identifier.is_some() && (daemon_binary || !args.srv.is_empty()) {
+        return Err(Error::Invalid("profile_operation"));
+    }
+    let identifier = grant_identifier
+        .as_deref()
+        .map(|id| {
+            Ok::<_, Error>(IdentifierGrant {
+                id: id.parse()?,
+                expected: confirm_npub.clone(),
+            })
+        })
+        .transpose()?;
     let role = match role.as_deref() {
         Some("client" | "c") => Some(SetupRole::Client),
         Some("server" | "s") => Some(SetupRole::Server),
@@ -128,6 +143,7 @@ pub(super) async fn setup(
         relays: (!args.relay.is_empty()).then_some(args.relay),
         tor: args.tor,
         grants: grant.clone(),
+        identifier,
         revoke: revoke.clone(),
         trust: trust.clone(),
         untrust: untrust.clone(),
@@ -142,6 +158,49 @@ pub(super) async fn setup(
     );
     Ok(0)
 }
+pub(super) async fn profile(
+    args: Args,
+    state: PathBuf,
+    layout: &crate::native_layout::ExecutableLayout,
+    daemon_binary: bool,
+) -> Result<u8> {
+    if daemon_binary || !args.srv.is_empty() {
+        return Err(Error::Invalid("profile_operation"));
+    }
+    let Some(FrontendCommand::Profile {
+        action:
+            ProfileCommand::Publish {
+                nip05,
+                email,
+                confirm_public,
+            },
+    }) = &args.command
+    else {
+        return Err(Error::Invalid("profile_operation"));
+    };
+    let report = crate::profile_onboarding::publish(crate::profile_onboarding::PublishOptions {
+        state_dir: state,
+        identity: args.identity,
+        backend: args.key_storage.into(),
+        helper: layout.helper.clone(),
+        relays: args.relay,
+        tor: args.tor,
+        nip05: nip05.parse()?,
+        email: email.clone(),
+        confirm_public: *confirm_public,
+    })
+    .await?;
+    println!(
+        "{}",
+        serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
+    );
+    Ok(if report.acknowledged == report.queried {
+        0
+    } else {
+        1
+    })
+}
+
 pub(super) fn daemon_config(
     args: &mut Args,
     state: PathBuf,

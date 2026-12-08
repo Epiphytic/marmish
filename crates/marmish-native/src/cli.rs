@@ -147,6 +147,21 @@ struct CopyArgs {
 }
 
 #[derive(Subcommand)]
+enum ProfileCommand {
+    /// Update public signed metadata on the configured relays.
+    Publish {
+        #[arg(long)]
+        nip05: String,
+        /// Public contact address. Anyone who reads this metadata can copy it.
+        #[arg(long)]
+        email: Option<String>,
+        /// Consent to public distribution when running without a terminal.
+        #[arg(long)]
+        confirm_public: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum FrontendCommand {
     /// Inspect retained local download receipts or acknowledge an uncertain record.
     CopyReceipts {
@@ -217,7 +232,7 @@ enum FrontendCommand {
         #[arg(long)]
         bin_dir: PathBuf,
     },
-    /// Create or update this named identity and its offline command configuration.
+    /// Resolve a verified client identifier or update this identity's configuration.
     Setup {
         #[arg(long)]
         interactive: bool,
@@ -225,6 +240,12 @@ enum FrontendCommand {
         role: Option<String>,
         #[arg(long)]
         grant: Vec<String>,
+        /// Resolve one NIP-05 identifier and pin its independently verified npub.
+        #[arg(long, conflicts_with = "no_grants")]
+        grant_identifier: Option<String>,
+        /// Independently verified full npub expected for --grant-identifier.
+        #[arg(long, requires = "grant_identifier")]
+        confirm_npub: Option<String>,
         #[arg(long)]
         revoke: Vec<String>,
         #[arg(long)]
@@ -235,6 +256,11 @@ enum FrontendCommand {
         update: bool,
         #[arg(long)]
         no_grants: bool,
+    },
+    /// Manage this identity's signed public Nostr profile.
+    Profile {
+        #[command(subcommand)]
+        action: ProfileCommand,
     },
     /// Initialize encrypted native storage without connecting to relays.
     Init,
@@ -364,8 +390,11 @@ async fn run(
         return handlers::foundation_check(args, mode).await;
     }
     let state = state_dir(args.state_dir.clone())?;
+    if matches!(args.command, Some(FrontendCommand::Profile { .. })) {
+        return handlers::profile(args, state, layout, daemon_binary).await;
+    }
     if matches!(args.command, Some(FrontendCommand::Setup { .. })) {
-        return handlers::setup(args, state, layout).await;
+        return handlers::setup(args, state, layout, daemon_binary).await;
     }
     if daemon_binary && (command_action(&args) || stream_action(&args)) {
         return Err(Error::Invalid("daemon_operation"));
@@ -1685,6 +1714,43 @@ mod tests {
     fn parser_contract_is_consistent() {
         Args::command().debug_assert();
     }
+    #[test]
+    fn profile_onboarding_cli_requires_explicit_confirmation_arguments() {
+        assert!(Args::try_parse_from(["marmish", "setup", "--confirm-npub", "unused"]).is_err());
+        assert!(
+            Args::try_parse_from([
+                "marmish",
+                "setup",
+                "--grant-identifier",
+                "client@example.org",
+                "--no-grants"
+            ])
+            .is_err()
+        );
+        assert!(
+            Args::try_parse_from(["marmish", "profile", "publish", "--confirm-public"]).is_err()
+        );
+        let args = Args::try_parse_from([
+            "marmish",
+            "setup",
+            "--grant-identifier",
+            "client@example.org",
+            "--confirm-npub",
+            "candidate",
+            "--update",
+        ])
+        .unwrap();
+        assert!(matches!(
+            args.command,
+            Some(FrontendCommand::Setup {
+                grant_identifier: Some(identifier),
+                confirm_npub: Some(expected),
+                update: true,
+                ..
+            }) if identifier == "client@example.org" && expected == "candidate"
+        ));
+    }
+
     #[test]
     fn stream_cli_preserves_literal_argv_and_cancel_selection() {
         let args = Args::try_parse_from([

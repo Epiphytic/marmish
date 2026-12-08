@@ -75,12 +75,25 @@ route!(
     async |i| handlers::foundation_check(i.take()?, i.mode()?).await
 );
 route!(
-    is_setup,
-    execute_setup,
-    either,
-    |a| matches!(a.command, Some(Cmd::Setup { .. })),
-    async |i| handlers::setup(i.take()?, i.state()?, i.layout()?).await
+    is_profile,
+    execute_profile,
+    client,
+    |a| matches!(a.command, Some(Cmd::Profile { .. })),
+    async |i| handlers::profile(i.take()?, i.state()?, i.layout()?, false).await
 );
+pub fn is_setup(c: &mut Context) -> bool {
+    c.invocation
+        .args
+        .as_ref()
+        .is_some_and(|a| matches!(a.command, Some(Cmd::Setup { .. })))
+}
+pub fn execute_setup(c: &mut Context) -> Step {
+    if !is_setup(c) {
+        return Err(c.reject(Error::Invalid("assembly_command")));
+    }
+    let daemon = c.daemon;
+    c.execute(async move |i| handlers::setup(i.take()?, i.state()?, i.layout()?, daemon).await)
+}
 route!(
     is_init,
     execute_init,

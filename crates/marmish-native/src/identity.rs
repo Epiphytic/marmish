@@ -149,6 +149,15 @@ impl ProfileLease {
     }
     /// Open only an existing ready Keychain profile, without creating state.
     pub(crate) fn acquire_existing(base: &Path, name: &str) -> Result<Self> {
+        Self::acquire_ready_inner(base, name, true)
+    }
+
+    /// Acquire a ready profile of either backend without creating state.
+    pub(crate) fn acquire_ready(base: &Path, name: &str) -> Result<Self> {
+        Self::acquire_ready_inner(base, name, false)
+    }
+
+    fn acquire_ready_inner(base: &Path, name: &str, keychain_only: bool) -> Result<Self> {
         validate_name(name)?;
         check_dir(base)?;
         let root = base.canonicalize()?.join(name);
@@ -162,7 +171,9 @@ impl ProfileLease {
         if manifest.phase != Phase::Ready {
             return Err(Error::Identity("profile_not_ready"));
         }
-        if manifest.backend != Backend::Keychain {
+        // Preserve the authorization entry point's backend rejection before
+        // constructing runtime paths; onboarding may open either backend.
+        if keychain_only && manifest.backend != Backend::Keychain {
             return Err(Error::Identity("keychain_profile_required"));
         }
         Self::from_locked(root, name, lock, Some(manifest))
@@ -1081,6 +1092,58 @@ mod tests {
             if let Some(p) = &self.runtime {
                 let _ = fs::remove_dir_all(p);
             }
+        }
+    }
+    #[test]
+    fn existing_file_profile_rejection_precedes_runtime_path_validation() {
+        const CHILD_BASE: &str = "MARMISH_TEST_READY_PROFILE_BASE";
+        if let Some(base) = std::env::var_os(CHILD_BASE) {
+            let base = PathBuf::from(base);
+            let before = fs::read(base.join("alice/profile.json")).unwrap();
+            assert!(matches!(
+                ProfileLease::acquire_existing(&base, "alice"),
+                Err(Error::Identity("keychain_profile_required"))
+            ));
+            assert!(matches!(
+                ProfileLease::acquire_ready(&base, "alice"),
+                Err(Error::Identity("runtime_path_too_long"))
+            ));
+            assert_eq!(fs::read(base.join("alice/profile.json")).unwrap(), before);
+            return;
+        }
+        let mut fixture = Fixture::new();
+        let mut lease = fixture.lease("alice");
+        drop(
+            lease
+                .prepare_with(BackendChoice::File, &mut Fake::default())
+                .unwrap(),
+        );
+        fixture.remember(&lease);
+        lease.manifest.as_mut().unwrap().phase = Phase::Ready;
+        atomic_json(
+            &lease.root.join("profile.json"),
+            lease.manifest.as_ref().unwrap(),
+        )
+        .unwrap();
+        drop(lease);
+        // Isolate TMPDIR from parallel tests; this path need not exist because
+        // ready acquisition must not create runtime state.
+        let mut child = OwnedHelper(std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "identity::tests::existing_file_profile_rejection_precedes_runtime_path_validation"])
+            .env(CHILD_BASE, fixture.base.path())
+            .env("TMPDIR", fixture.base.path().join("x".repeat(120)))
+            .spawn().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                assert!(status.success());
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "profile regression child timed out"
+            );
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
     #[test]
