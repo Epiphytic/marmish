@@ -109,6 +109,22 @@ fn update_set(value: &mut Value, field: &str, add: &[String], remove: &[String])
     }
     Ok(())
 }
+fn revoke_terminal_clients(value: &mut Value, revoke: &[String]) -> Result<()> {
+    if !revoke.is_empty()
+        && let Some(clients) = value
+            .get_mut("terminal")
+            .and_then(|terminal| terminal.get_mut("clients").and_then(Value::as_array_mut))
+    {
+        let revoked = list(revoke)?;
+        clients.retain(|client| {
+            !client
+                .as_str()
+                .and_then(|key| crate::command_config::account(key).ok())
+                .is_some_and(|key| revoked.contains(&hex::encode(key)))
+        });
+    }
+    Ok(())
+}
 fn proposed(mut old: Option<Value>, o: &SetupOptions) -> Result<(Value, bool, SetupRole)> {
     let existing = old.is_some();
     let role = o
@@ -141,6 +157,7 @@ fn proposed(mut old: Option<Value>, o: &SetupOptions) -> Result<(Value, bool, Se
         value["tor"] = json!(t);
     }
     update_set(&mut value, "execution_clients", &o.grants, &o.revoke)?;
+    revoke_terminal_clients(&mut value, &o.revoke)?;
     update_set(&mut value, "trusted_remotes", &o.trust, &o.untrust)?;
     if o.no_grants
         && !value["execution_clients"]
@@ -446,6 +463,75 @@ mod tests {
         }
     }
     #[test]
+    fn terminal_grants_survive_setup_except_for_execution_revocation() {
+        let granted = nostr::key::Keys::generate()
+            .public_key()
+            .to_bech32()
+            .unwrap();
+        let second = nostr::key::Keys::generate()
+            .public_key()
+            .to_bech32()
+            .unwrap();
+        let mut opt = options();
+        opt.no_grants = false;
+        opt.grants = vec![granted.clone(), second.clone()];
+        let (mut initial, _, _) = proposed(None, &opt).unwrap();
+        assert!(initial.get("terminal").is_none());
+        let section = json!({"clients":[hex::encode(crate::command_config::account(&granted).unwrap()), second]});
+        initial["terminal"] = section.clone();
+
+        opt.update = true;
+        opt.grants.clear();
+        opt.trust = vec![second.clone()];
+        let (updated, _, _) = proposed(Some(initial), &opt).unwrap();
+        assert_eq!(updated["terminal"], section);
+        assert!(!updated["trusted_remotes"].as_array().unwrap().is_empty());
+        opt.trust.clear();
+        opt.untrust = vec![second.clone()];
+        let (updated, _, _) = proposed(Some(updated), &opt).unwrap();
+        assert_eq!(updated["terminal"], section);
+        assert!(updated["trusted_remotes"].as_array().unwrap().is_empty());
+        opt.untrust.clear();
+
+        opt.role = Some(SetupRole::Client);
+        assert!(matches!(
+            proposed(Some(updated.clone()), &opt),
+            Err(Error::Invalid("config_terminal_clients"))
+        ));
+        opt.role = Some(SetupRole::Server);
+        opt.no_grants = true;
+        assert!(matches!(
+            proposed(Some(updated.clone()), &opt),
+            Err(Error::Invalid("explicit_revoke_required"))
+        ));
+        opt.revoke = vec![granted.clone()];
+        assert!(matches!(
+            proposed(Some(updated.clone()), &opt),
+            Err(Error::Invalid("explicit_revoke_required"))
+        ));
+        opt.no_grants = false;
+        opt.update = false;
+        assert!(matches!(
+            proposed(Some(updated.clone()), &opt),
+            Err(Error::Invalid("config_exists"))
+        ));
+        opt.update = true;
+        let (partial, _, _) = proposed(Some(updated), &opt).unwrap();
+        assert_eq!(partial["terminal"]["clients"], json!([second]));
+        opt.revoke.clear();
+        opt.grants = vec![granted.clone()];
+        let (regranted, _, _) = proposed(Some(partial), &opt).unwrap();
+        assert_eq!(regranted["execution_clients"].as_array().unwrap().len(), 2);
+        assert_eq!(regranted["terminal"]["clients"], json!([second]));
+        opt.grants.clear();
+        opt.role = Some(SetupRole::Client);
+        opt.revoke = vec![granted, second];
+        let (revoked, _, role) = proposed(Some(regranted), &opt).unwrap();
+        assert_eq!(role, SetupRole::Client);
+        assert_eq!(revoked["execution_clients"], json!([]));
+        assert_eq!(revoked["terminal"]["clients"], json!([]));
+    }
+    #[test]
     fn both_without_grants_is_disabled_and_new_profiles_default_to_white_noise() {
         let o = options();
         let (v, _, role) = proposed(None, &o).unwrap();
@@ -537,6 +623,37 @@ mod tests {
         let config = config_read(&profile).unwrap().unwrap();
         assert_eq!(config["relays"], json!(default_relays()));
         assert!(!profile.root().join("commands").exists());
+    }
+    #[tokio::test(flavor = "current_thread")]
+    async fn terminal_grant_revocation_is_committed_with_execution_revocation() {
+        let root = private_state();
+        let state = root.path().join("state");
+        let key = nostr::key::Keys::generate().public_key();
+        let npub = key.to_bech32().unwrap();
+        let mut opt = options();
+        opt.state_dir = state.clone();
+        opt.role = Some(SetupRole::Server);
+        opt.grants = vec![npub.clone()];
+        opt.no_grants = false;
+        run(opt).await.unwrap();
+        let profile = ProfileLease::acquire(&state, "default").unwrap();
+        let mut config = config_read(&profile).unwrap().unwrap();
+        config["terminal"] = json!({"clients":[hex::encode(key.to_bytes())]});
+        commit(profile.root(), &config).unwrap();
+        drop(profile);
+
+        let mut opt = options();
+        opt.state_dir = state.clone();
+        opt.role = Some(SetupRole::Client);
+        opt.revoke = vec![npub];
+        opt.update = true;
+        let report = run(opt).await.unwrap();
+        assert!(report.config_changed);
+        assert!(!report.inbound_enabled);
+        let profile = ProfileLease::acquire(&state, "default").unwrap();
+        let config = config_read(&profile).unwrap().unwrap();
+        assert_eq!(config["execution_clients"], json!([]));
+        assert_eq!(config["terminal"]["clients"], json!([]));
     }
     #[tokio::test(flavor = "current_thread")]
     async fn config_commit_failure_stops_owner_before_retry() {
