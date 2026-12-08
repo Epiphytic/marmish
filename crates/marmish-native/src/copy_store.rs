@@ -5,6 +5,8 @@ use crate::stream_service::{StreamLaunch, StreamRecord};
 use marmish_stream::{copy_protocol as cp, wire as sw};
 use serde::{Deserialize, Serialize};
 
+const COPY_JOURNAL_FORMAT: i64 = 7;
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CopyAttempt {
@@ -141,7 +143,7 @@ impl Journal {
         tx.execute_batch("CREATE TABLE IF NOT EXISTS copy_attempts(k TEXT PRIMARY KEY,principal BLOB NOT NULL,record BLOB NOT NULL,expires INTEGER NOT NULL,cleanup_confirmed INTEGER NOT NULL,stream_key TEXT NOT NULL); CREATE TABLE IF NOT EXISTS copy_open_receipts(k TEXT PRIMARY KEY,principal BLOB NOT NULL,digest BLOB NOT NULL,request BLOB NOT NULL,response BLOB NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS copy_gc_claims(k TEXT PRIMARY KEY,revision INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS copy_refusals(k TEXT PRIMARY KEY,principal BLOB NOT NULL,digest BLOB NOT NULL,request BLOB NOT NULL,response BLOB NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS copy_replay_state(id INTEGER PRIMARY KEY CHECK(id=1),floor INTEGER NOT NULL); INSERT OR IGNORE INTO copy_replay_state VALUES(1,0);").map_err(db)?;
         tx.execute_batch("CREATE INDEX IF NOT EXISTS copy_attempt_gc ON copy_attempts(cleanup_confirmed,expires,k); CREATE INDEX IF NOT EXISTS copy_attempt_principal ON copy_attempts(principal); CREATE INDEX IF NOT EXISTS copy_receipt_expiry ON copy_open_receipts(expires); CREATE INDEX IF NOT EXISTS copy_refusal_expiry ON copy_refusals(expires); CREATE INDEX IF NOT EXISTS copy_refusal_principal ON copy_refusals(principal);").map_err(db)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS copy_gc_schedule(k TEXT PRIMARY KEY,turn INTEGER NOT NULL,retry_after INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS copy_gc_turn ON copy_gc_schedule(turn); DELETE FROM copy_gc_schedule WHERE k NOT IN (SELECT k FROM copy_attempts);").map_err(db)?;
-        if old_format < 7 {
+        if old_format < COPY_JOURNAL_FORMAT {
             let rows: Vec<(String, Vec<u8>)> = {
                 let mut q = tx
                     .prepare("SELECT k,record FROM live_streams")
@@ -202,8 +204,10 @@ impl Journal {
             )
             .map_err(db)?;
         }
-        tx.pragma_update(None, "user_version", JOURNAL_FORMAT)
-            .map_err(db)?;
+        if old_format < COPY_JOURNAL_FORMAT {
+            tx.pragma_update(None, "user_version", COPY_JOURNAL_FORMAT)
+                .map_err(db)?;
+        }
         tx.commit().map_err(db)
     }
     pub(crate) fn copy_attempt_matches(&self, record: &StreamRecord) -> Result<bool> {

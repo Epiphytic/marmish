@@ -9,6 +9,8 @@ mod command_store;
 mod copy_local_store;
 #[path = "copy_store.rs"]
 mod copy_store;
+#[path = "stream_hold_store.rs"]
+mod stream_hold_store;
 #[path = "stream_inspect_store.rs"]
 mod stream_inspect_store;
 #[path = "stream_store.rs"]
@@ -28,8 +30,8 @@ use std::time::Duration;
 pub(crate) use stream_store::*;
 use zeroize::Zeroizing;
 
-pub(crate) const JOURNAL_FORMAT: i64 = 7;
-pub(crate) const JOURNAL_SUPPORTED_FORMATS: &[i64] = &[0, 3, 4, 5, 6, 7];
+pub(crate) const JOURNAL_FORMAT: i64 = 8;
+pub(crate) const JOURNAL_SUPPORTED_FORMATS: &[i64] = &[0, 3, 4, 5, 6, 7, 8];
 
 #[derive(Clone, Serialize)]
 pub struct Conversation {
@@ -187,10 +189,7 @@ impl Journal {
         journal.stream_init()?;
         journal.command_rooms_init()?;
         journal.command_preparations_init()?;
-        journal
-            .conn
-            .pragma_update(None, "user_version", JOURNAL_FORMAT)
-            .map_err(db)?;
+        stream_hold_store::upgrade(&mut journal.conn, schema)?;
         Ok(journal)
     }
     pub(crate) fn publication_owned(&self, group: &[u8], event: &str) -> Result<bool> {

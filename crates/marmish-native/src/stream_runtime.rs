@@ -1,6 +1,6 @@
 //! Streaming application protocol on the single leased MDK identity actor.
 use super::*;
-use crate::journal::{Owner, PublicationKey, StreamPublication};
+use crate::journal::{Owner, PublicationKey, STREAM_KIND, STREAM_TAG, StreamPublication};
 use crate::stream_service::{
     LiveStream, Rate, StreamLocalRequest, StreamLocalResult, StreamRecord, key,
 };
@@ -11,8 +11,6 @@ use marmish_stream::{
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const STREAM_KIND: u64 = 30101;
-const STREAM_TAG: [&str; 2] = ["marmish", "stream/1"];
 fn invalid() -> Error {
     Error::Invalid("stream_protocol")
 }

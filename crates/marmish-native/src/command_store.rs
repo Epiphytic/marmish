@@ -4624,7 +4624,9 @@ mod tests {
             CREATE TABLE command_invocations(cursor INTEGER PRIMARY KEY AUTOINCREMENT,k BLOB NOT NULL UNIQUE,server BLOB NOT NULL,principal BLOB NOT NULL,invocation BLOB NOT NULL,owner BLOB NOT NULL,submit BLOB,stdin_length INTEGER NOT NULL CHECK(stdin_length BETWEEN 0 AND 16384),stdout_delivered INTEGER NOT NULL DEFAULT 0,stderr_delivered INTEGER NOT NULL DEFAULT 0,digest BLOB NOT NULL,facts BLOB NOT NULL,active INTEGER NOT NULL,created INTEGER NOT NULL,operation BLOB,operation_revision INTEGER,operation_kind TEXT,operation_request BLOB,server_side INTEGER NOT NULL);
             INSERT INTO command_invocations SELECT cursor,k,server,principal,invocation,owner,submit,stdin_length,stdout_delivered,stderr_delivered,digest,facts,active,created,operation,operation_revision,operation_kind,operation_request,server_side FROM old_invocations;
             DROP TABLE old_invocations;
-            ALTER TABLE command_replay_state DROP COLUMN finished; PRAGMA user_version=4;").unwrap();
+            ALTER TABLE command_replay_state DROP COLUMN finished;
+            DROP TABLE stream_publication_holds;
+            PRAGMA user_version=4;").unwrap();
         drop(j);
         let mut j = Journal::open(
             &tmp.path().join("journal.db"),

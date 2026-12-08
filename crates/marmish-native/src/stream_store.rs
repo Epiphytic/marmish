@@ -2,6 +2,10 @@
 use super::*;
 use crate::command_evidence::PublishedEvidence;
 use crate::stream_service::{StreamLaunch, StreamRecord};
+use marmish_stream::wire as sw;
+
+pub(crate) const STREAM_KIND: u64 = 30101;
+pub(crate) const STREAM_TAG: [&str; 2] = ["marmish", "stream/1"];
 
 #[derive(Clone)]
 pub(crate) struct StreamPublication {
@@ -21,6 +25,17 @@ fn now() -> Result<u64> {
         .map_err(|_| Error::Invalid("clock"))
 }
 type StreamSlot = (Vec<u8>, Option<Vec<u8>>);
+
+pub(super) fn response_is_cancel(response: &sw::Response) -> bool {
+    // A cancel response binds to the canonical sequence-zero request digest.
+    let cancel = sw::Request {
+        binding: response.binding.clone(),
+        sequence: 0,
+        body: sw::RequestBody::Cancel,
+    };
+    sw::encode_request(&cancel)
+        .is_ok_and(|bytes| sw::request_digest(&bytes) == response.request_sha256)
+}
 
 fn encode<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
     serde_json::to_vec(value).map_err(|_| Error::Storage("stream_encode"))
@@ -295,16 +310,7 @@ impl Journal {
                 } else if let Ok(response) =
                     marmish_stream::wire::decode_response(app.content.as_bytes())
                 {
-                    // Cancel has a canonical sequence-zero digest. Reconstruct
-                    // it so terminal payload reclamation cannot erase priority.
-                    let cancel = marmish_stream::wire::Request {
-                        binding: response.binding,
-                        sequence: 0,
-                        body: marmish_stream::wire::RequestBody::Cancel,
-                    };
-                    marmish_stream::wire::encode_request(&cancel).is_ok_and(|bytes| {
-                        marmish_stream::wire::request_digest(&bytes) == response.request_sha256
-                    })
+                    response_is_cancel(&response)
                 } else {
                     false
                 }
@@ -362,31 +368,77 @@ impl Journal {
         state: &str,
         timestamp_ms: u64,
     ) -> Result<()> {
-        if matches!(state, "acked" | "retired_failed") {
-            let previous: Option<(String,Vec<u8>,String)> = self.conn.query_row("SELECT k,payload,state FROM stream_publications WHERE group_id=?1 AND event_id=?2",params![group,event],|row| Ok((row.get(0)?,row.get(1)?,row.get(2)?))).optional().map_err(db)?;
-            if let Some((key, payload, previous_state)) = previous
-                && !matches!(previous_state.as_str(), "acked" | "retired_failed")
-                && (previous_state != "uncertain" || state == "acked")
-                && let Ok(app) = cgka_traits::app_event::MarmotAppEvent::decode(&payload)
-            {
-                let digest = marmish_stream::wire::request_digest(app.content.as_bytes());
-                self.conn
-                    .execute(
-                        "UPDATE stream_attempts SET last_ms=?3 WHERE k=?1 AND digest=?2",
-                        params![key, digest.as_slice(), timestamp_ms as i64],
-                    )
-                    .map_err(db)?;
+        if state == "uncertain" {
+            let tx = self.conn.transaction().map_err(db)?;
+            let changed = tx
+                .execute(
+                    "UPDATE stream_publications SET state='uncertain'
+                     WHERE group_id=?1 AND event_id=?2
+                     AND state NOT IN ('uncertain','acked','retired_failed')",
+                    params![group, event],
+                )
+                .map_err(db)?;
+            if changed == 1 {
+                stream_hold_store::record_uncertain(&tx, group, event, Some(timestamp_ms / 1000))?;
             }
-            self.conn.execute("UPDATE stream_publications SET state=?3,payload=X'',native_id=NULL,evidence=NULL,intent=NULL WHERE group_id=?1 AND event_id=?2 AND state NOT IN ('acked','retired_failed') AND (state!='uncertain' OR ?3='acked')",params![group,event,state]).map_err(db)?;
+            tx.commit().map_err(db)?;
+        } else if matches!(state, "acked" | "retired_failed") {
+            self.stream_publication_retire(group, event, state, timestamp_ms)?;
         } else {
             self.conn
                 .execute(
-                    "UPDATE stream_publications SET state=?3 WHERE group_id=?1 AND event_id=?2 AND state NOT IN ('acked','retired_failed') AND (state!='uncertain' OR ?3='uncertain')",
+                    "UPDATE stream_publications SET state=?3 WHERE group_id=?1 AND event_id=?2 AND state NOT IN ('uncertain','acked','retired_failed')",
                     params![group, event, state],
                 )
                 .map_err(db)?;
         }
         Ok(())
+    }
+
+    fn stream_publication_retire(
+        &mut self,
+        group: &[u8],
+        event: &str,
+        state: &str,
+        timestamp_ms: u64,
+    ) -> Result<()> {
+        let tx = self.conn.transaction().map_err(db)?;
+        let previous: Option<(String, Vec<u8>, String)> = tx
+            .query_row(
+                "SELECT k,payload,state FROM stream_publications WHERE group_id=?1 AND event_id=?2",
+                params![group, event],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(db)?;
+        if state == "acked"
+            && previous
+                .as_ref()
+                .is_some_and(|(_, _, state)| state == "uncertain")
+        {
+            stream_hold_store::record_transport_ack(&tx, group, event)?;
+        }
+        if let Some((key, payload, previous_state)) = previous
+            && !matches!(previous_state.as_str(), "acked" | "retired_failed")
+            && (previous_state != "uncertain" || state == "acked")
+            && let Ok(app) = cgka_traits::app_event::MarmotAppEvent::decode(&payload)
+        {
+            let digest = marmish_stream::wire::request_digest(app.content.as_bytes());
+            tx.execute(
+                "UPDATE stream_attempts SET last_ms=?3 WHERE k=?1 AND digest=?2",
+                params![key, digest.as_slice(), timestamp_ms as i64],
+            )
+            .map_err(db)?;
+        }
+        tx.execute(
+            "UPDATE stream_publications
+             SET state=?3,payload=X'',native_id=NULL,evidence=NULL,intent=NULL
+             WHERE group_id=?1 AND event_id=?2 AND state NOT IN ('acked','retired_failed')
+             AND (state!='uncertain' OR ?3='acked')",
+            params![group, event, state],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
     pub(crate) fn stream_publication_queued(
         &mut self,
@@ -702,6 +754,254 @@ mod tests {
             projection_invalidated: false,
         }
     }
+
+    fn cancel_response_publication(record: &StreamRecord) -> StreamPublication {
+        let cancel = sw::Request {
+            binding: record.binding.clone(),
+            sequence: 0,
+            body: sw::RequestBody::Cancel,
+        };
+        let response = sw::Response {
+            binding: record.binding.clone(),
+            sequence: 0,
+            request_sha256: sw::request_digest(&sw::encode_request(&cancel).unwrap()),
+            body: sw::ResponseBody::Error {
+                code: sw::WireErrorCode::Closed,
+            },
+        };
+        let app = cgka_traits::app_event::MarmotAppEvent::new(
+            hex::encode(record.binding.server),
+            1,
+            STREAM_KIND,
+            vec![STREAM_TAG.map(str::to_owned).to_vec()],
+            String::from_utf8(sw::encode_response(&response).unwrap()).unwrap(),
+        );
+        StreamPublication {
+            group: record.group.clone(),
+            event_id: app.id.clone(),
+            stream_key: record.key(),
+            payload: app.encode().unwrap(),
+            state: "unsubmitted".into(),
+            native_id: None,
+            evidence: None,
+            intent: None,
+        }
+    }
+
+    #[test]
+    fn stream_hold_birth_is_atomic_and_ordinary_ack_preserves_the_handle() {
+        let (_directory, mut journal) = setup();
+        let r = record(3);
+        journal.stream_insert(&r).unwrap();
+        let p = cancel_response_publication(&r);
+        journal.stream_queue_publication(&p).unwrap();
+        journal
+            .stream_publication_state(&p.group, &p.event_id, "prepared")
+            .unwrap();
+        journal
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER reject_hold BEFORE INSERT ON stream_publication_holds
+             BEGIN SELECT RAISE(ABORT, 'fixture'); END;",
+            )
+            .unwrap();
+        assert!(
+            journal
+                .stream_publication_state_at(&p.group, &p.event_id, "uncertain", 12_345)
+                .is_err()
+        );
+        assert_eq!(
+            journal
+                .stream_publication(&p.group, &p.event_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            "prepared"
+        );
+        journal
+            .conn
+            .execute_batch("DROP TRIGGER reject_hold;")
+            .unwrap();
+        journal
+            .stream_publication_state_at(&p.group, &p.event_id, "uncertain", 12_345)
+            .unwrap();
+        journal
+            .stream_publication_state_at(&p.group, &p.event_id, "uncertain", 23_456)
+            .unwrap();
+        let (handle, revision, since, category, digest): (String, i64, i64, String, Vec<u8>) = journal.conn.query_row(
+            "SELECT handle,revision,hold_since_unix_s,category,logical_digest FROM stream_publication_holds",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        ).unwrap();
+        assert_eq!(hex::decode(&handle).unwrap().len(), 16);
+        assert_eq!(handle, handle.to_ascii_lowercase());
+        assert_eq!((revision, since, category.as_str()), (1, 12, "cancel"));
+        let app = cgka_traits::app_event::MarmotAppEvent::decode(&p.payload).unwrap();
+        assert_eq!(digest, sw::request_digest(app.content.as_bytes()));
+
+        journal
+            .conn
+            .execute_batch("UPDATE stream_publication_holds SET revision=9223372036854775807;")
+            .unwrap();
+        assert!(matches!(
+            journal.stream_publication_state_at(&p.group, &p.event_id, "acked", 24_000),
+            Err(Error::Storage("stream_hold_integrity"))
+        ));
+        assert_eq!(
+            journal
+                .stream_publication(&p.group, &p.event_id)
+                .unwrap()
+                .unwrap()
+                .payload,
+            p.payload
+        );
+        journal
+            .conn
+            .execute_batch("UPDATE stream_publication_holds SET revision=1;")
+            .unwrap();
+        journal
+            .stream_publication_state_at(&p.group, &p.event_id, "acked", 25_000)
+            .unwrap();
+        journal
+            .stream_publication_state_at(&p.group, &p.event_id, "acked", 26_000)
+            .unwrap();
+        let ack: (String, i64, String, String) = journal
+            .conn
+            .query_row(
+                "SELECT handle,revision,outcome,evidence FROM stream_publication_holds",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            ack,
+            (
+                handle,
+                2,
+                "transport_acked".into(),
+                "native_ack_observed".into()
+            )
+        );
+        assert!(
+            journal
+                .stream_publication(&p.group, &p.event_id)
+                .unwrap()
+                .unwrap()
+                .payload
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn stream_hold_upgrade_keeps_legacy_unknowns_and_stable_handles() {
+        let (directory, mut journal) = setup();
+        let r = record(4);
+        journal.stream_insert(&r).unwrap();
+        let good = cancel_response_publication(&r);
+        let malformed = StreamPublication {
+            event_id: "mismatched-event".into(),
+            ..good.clone()
+        };
+        journal.stream_queue_publication(&good).unwrap();
+        journal.stream_queue_publication(&malformed).unwrap();
+        journal
+            .conn
+            .execute_batch(
+                "UPDATE stream_publications SET state='uncertain';
+             DROP TABLE stream_publication_holds;
+             PRAGMA user_version=7;",
+            )
+            .unwrap();
+        drop(journal);
+
+        let path = directory.path().join("journal.db");
+        let read_rows = |journal: &Journal| -> Vec<(String, Option<i64>, String)> {
+            let mut query = journal.conn.prepare(
+                "SELECT handle,hold_since_unix_s,category FROM stream_publication_holds ORDER BY category"
+            ).unwrap();
+            query
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let account = hex::encode([2; 32]);
+        let journal = Journal::open(&path, &[7; 32], &account).unwrap();
+        let stored_version: i64 = journal
+            .conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(stored_version, 8);
+        let rows = read_rows(&journal);
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].0, rows[1].0);
+        assert_eq!((rows[0].1, rows[0].2.as_str()), (None, "cancel"));
+        assert_eq!((rows[1].1, rows[1].2.as_str()), (None, "unknown"));
+        drop(journal);
+        let journal = Journal::open(&path, &[7; 32], &account).unwrap();
+        assert_eq!(read_rows(&journal), rows);
+    }
+
+    #[test]
+    fn stream_hold_upgrade_rolls_back_when_legacy_outbox_is_over_bound() {
+        let (_directory, mut journal) = setup();
+        journal
+            .conn
+            .execute_batch(
+                "DROP TABLE stream_publication_holds;
+             PRAGMA user_version=7;
+             WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1025)
+             INSERT INTO stream_publications(group_id,event_id,k,payload,state)
+             SELECT X'05',printf('%d',n),'legacy',X'', 'uncertain' FROM seq;",
+            )
+            .unwrap();
+        journal.copy_init(7).unwrap();
+        assert!(matches!(
+            stream_hold_store::upgrade(&mut journal.conn, 7),
+            Err(Error::Storage("stream_hold_integrity"))
+        ));
+        let version: i64 = journal
+            .conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 7);
+        let has_holds: bool = journal
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='stream_publication_holds')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!has_holds);
+    }
+
+    #[test]
+    fn stream_hold_ack_history_prunes_the_oldest_commit() {
+        let (_directory, mut journal) = setup();
+        let r = record(5);
+        journal.stream_insert(&r).unwrap();
+        let p = cancel_response_publication(&r);
+        journal.stream_queue_publication(&p).unwrap();
+        journal
+            .stream_publication_state_at(&p.group, &p.event_id, "uncertain", 10_000)
+            .unwrap();
+        journal.conn.execute_batch(
+            "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1024)
+             INSERT INTO stream_publication_holds(group_id,event_id,handle,revision,category,outcome,k,evidence,ack_order)
+             SELECT X'06',printf('%d',n),printf('%032x',n),2,'unknown','transport_acked','legacy','native_ack_observed',n FROM seq;"
+        ).unwrap();
+        journal
+            .stream_publication_state_at(&p.group, &p.event_id, "acked", 9_000)
+            .unwrap();
+        let (count, first, last): (i64, i64, i64) = journal.conn.query_row(
+            "SELECT count(*),min(ack_order),max(ack_order) FROM stream_publication_holds WHERE outcome='transport_acked'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).unwrap();
+        assert_eq!((count, first, last), (1024, 2, 1025));
+    }
+
     #[test]
     fn active_server_query_excludes_retained_records_and_keeps_lost_holds() {
         let (_directory, mut journal) = setup();
