@@ -525,12 +525,12 @@ mod tests {
             Some(&npub()),
             None,
             &[],
-            &["_shell._tcp.example".into()],
+            &["_second._tcp.example".into(), "_first._tcp.example".into()],
         )
         .unwrap();
         assert_eq!(bare.remote, [2; 32]);
         assert!(matches!(bare.source, RelaySource::Srv(ref names)
-            if names == &["_shell._tcp.example."]));
+            if names == &["_first._tcp.example.", "_second._tcp.example."]));
         let selection = parse(
             &c,
             Some(&format!("{}@srv:_shell._tcp.example", npub())),

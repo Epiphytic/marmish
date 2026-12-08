@@ -358,3 +358,43 @@ pub fn finish(c: &mut Context) -> ExitCode {
 
 mod commands;
 pub use commands::*;
+
+#[cfg(test)]
+mod stream_dispatch_tests {
+    use super::*;
+    use crate::cli::stream_control::tests::{Fixture, parity_argv, readiness};
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn assembly_stream_cancel_uses_readiness_then_resolves_target_before_id() {
+        let fixture = Fixture::new();
+        let argv = parity_argv(fixture.root.path(), &fixture.context.socket);
+        let assembled = tokio::task::spawn_blocking(move || {
+            let mut context = create_client();
+            context.raw = argv;
+            parse_public_arguments(&mut context).unwrap();
+            configure_failure_status(&mut context).unwrap();
+            assert!(is_stream_cancel(&mut context));
+            resolve_state(&mut context).unwrap();
+            start_runtime(&mut context).unwrap();
+            validate_identity(&mut context).unwrap();
+            register_stream_signals(&mut context).unwrap();
+            load_policy(&mut context).unwrap();
+            connect_stream_socket(&mut context).unwrap();
+            execute_stream_cancel(&mut context).unwrap();
+            assert!(matches!(
+                context.outcome,
+                Some(Err(Error::Invalid("unknown_alias")))
+            ));
+            stop_runtime(&mut context).unwrap();
+            assert_eq!(finish(&mut context), ExitCode::from(255));
+        });
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::join!(assembled, readiness(&fixture.listener))
+        })
+        .await
+        .unwrap();
+        result.unwrap();
+        fixture.no_more_requests().await;
+    }
+}

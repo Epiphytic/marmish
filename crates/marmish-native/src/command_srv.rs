@@ -323,8 +323,8 @@ mod tests {
         let owner = "_nostr._tcp.example.com.";
         let records = vec![
             cname(owner, "_nostr._tcp.alias.example."),
-            srv("_nostr._tcp.alias.example.", "Relay.Example.", 443),
             srv("_nostr._tcp.alias.example.", "second.example.", 8443),
+            srv("_nostr._tcp.alias.example.", "Relay.Example.", 443),
         ];
         let urls = answers(owner, &records, &mut 0).unwrap();
         assert_eq!(

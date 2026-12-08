@@ -446,7 +446,7 @@ impl StreamSession {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -485,7 +485,7 @@ mod tests {
         (encoded, request)
     }
 
-    async fn reply(socket: &mut tokio::net::UnixStream, response: ipc::Response) {
+    pub(crate) async fn reply(socket: &mut tokio::net::UnixStream, response: ipc::Response) {
         let bytes = serde_json::to_vec(&response).unwrap();
         socket.write_u32(bytes.len() as u32).await.unwrap();
         socket.write_all(&bytes).await.unwrap();

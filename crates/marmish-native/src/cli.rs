@@ -1,6 +1,7 @@
 pub mod assembly;
 mod copy;
 mod handlers;
+mod stream_control;
 use crate::command_cli::{self, Action, Context, Selection, Selector, StdinMode};
 use crate::command_config::CommandConfig;
 use crate::{
@@ -586,43 +587,7 @@ async fn dispatch_stream(
             revision,
             acknowledge_retained_state,
         }) => copy::receipts(&context, forget, *revision, *acknowledge_retained_state).await,
-        Some(FrontendCommand::Streams { destination }) => {
-            let remote = target_filter(config, args, destination.as_deref()).await?;
-            crate::stream_cli::list(&context, remote).await
-        }
-        Some(FrontendCommand::Cancel(select)) => {
-            let (remote, relays) = if select.destination.is_some() || args.user.is_some() {
-                let target = resolve_target(config, args, select.destination.as_deref()).await?;
-                (Some(target.remote), target.relays)
-            } else {
-                target_filter(config, args, None).await?;
-                (
-                    None,
-                    config
-                        .relay_policy()
-                        .urls()
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect(),
-                )
-            };
-            crate::stream_cli::cancel_selected(
-                &context,
-                select
-                    .stream
-                    .as_deref()
-                    .ok_or(Error::Invalid("stream_id"))?,
-                remote,
-                select.local,
-                relays,
-            )
-            .await
-        }
-        Some(FrontendCommand::StreamReconcile {
-            stream,
-            acknowledge_possible_live,
-        }) => crate::stream_cli::reconcile(&context, stream, *acknowledge_possible_live).await,
-        _ => Err(Error::Invalid("stream_operation")),
+        command => stream_control::dispatch(args, config, &context, command.as_ref()).await,
     }
 }
 
@@ -1302,7 +1267,7 @@ mod tests {
         }
     }
 
-    fn public(values: &[&str]) -> std::result::Result<Args, clap::Error> {
+    pub(super) fn public(values: &[&str]) -> std::result::Result<Args, clap::Error> {
         parse_public(&values.iter().map(OsString::from).collect::<Vec<_>>())
     }
 
