@@ -113,11 +113,15 @@ impl Daemon {
     pub(super) fn start(
         workspace: &Path,
         name: &str,
-        socket: PathBuf,
+        expected_socket: PathBuf,
         env: &Environment,
         relays: &[String],
         uptime: u64,
     ) -> Result<Self> {
+        let socket = super::autoexit::socket(workspace, name, env)?;
+        if socket != expected_socket {
+            return Err(Error::Invalid("installed_socket_mismatch"));
+        }
         let args = base(workspace, name, &socket, relays)
             .into_iter()
             .chain([
@@ -190,6 +194,18 @@ impl Daemon {
             cleanup::no_engine_stop_report(&read.0.0)
         }
     }
+}
+pub(super) fn pair_sockets(
+    workspace: &Path,
+    client: &str,
+    env: &Environment,
+) -> Result<(PathBuf, PathBuf)> {
+    let server = super::autoexit::socket(workspace, "server", env)?;
+    let client = super::autoexit::socket(workspace, client, env)?;
+    if server == client {
+        return Err(Error::Invalid("installed_socket_collision"));
+    }
+    Ok((server, client))
 }
 pub(super) fn base(
     workspace: &Path,
@@ -857,12 +873,7 @@ pub(super) async fn run(o: Run) -> Result<()> {
     }
     cleanup::require_no_engine(&o.workspace.join("profiles/client"))?;
     let client_receipt = cleanup::ProfileReceipt::capture(&o.workspace.join("profiles/client"))?;
-    let mut random = [0; 8];
-    getrandom::fill(&mut random).map_err(|_| Error::Identity("random"))?;
-    let sockets = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("mi-{}", hex::encode(random)));
-    fs::DirBuilder::new().mode(0o700).create(&sockets)?;
+    let (server_socket, client_socket) = pair_sockets(&o.workspace, "client", &environment)?;
     let (uptime, work_seconds) =
         budgets(ctx.expires_at.checked_sub(super::now()?).ok_or_else(bad)?)?;
     // Both cutoffs share the original server launch origin; reserve cleanup before its uptime.
@@ -883,7 +894,7 @@ pub(super) async fn run(o: Run) -> Result<()> {
         runtime.server = Some(Daemon::start(
             &o.workspace,
             "server",
-            sockets.join("s"),
+            server_socket,
             &environment,
             &ctx.relays,
             uptime,
@@ -898,7 +909,7 @@ pub(super) async fn run(o: Run) -> Result<()> {
         runtime.client = Some(Daemon::start(
             &o.workspace,
             "client",
-            sockets.join("c"),
+            client_socket,
             &environment,
             &ctx.relays,
             uptime,
@@ -931,6 +942,7 @@ pub(super) async fn run(o: Run) -> Result<()> {
         records::write(&o.output.join(format!("{role}-server-ready.json")), &sr)?;
         server_ready = Some(records::digest(&records::canonical(&sr)?));
         let servers = wait_servers(&o, &ctx, &ids, deadline).await?;
+        let client = runtime.client.as_mut().ok_or_else(bad)?;
         let c = clients(
             &o,
             &ctx,
@@ -938,8 +950,8 @@ pub(super) async fn run(o: Run) -> Result<()> {
             role,
             &servers,
             ClientEndpoint {
-                daemon: &mut runtime.client.as_mut().ok_or_else(bad)?.child,
-                socket: &sockets.join("c"),
+                daemon: &mut client.child,
+                socket: &client.socket,
                 environment: &environment,
             },
             deadline,
@@ -1008,9 +1020,6 @@ pub(super) async fn run(o: Run) -> Result<()> {
         &o.output.join(format!("{role}-server-result.json")),
         &report,
     )?;
-    if server && client {
-        let _ = fs::remove_dir(&sockets);
-    }
     if complete { Ok(()) } else { Err(bad()) }
 }
 
@@ -1024,12 +1033,43 @@ pub(super) fn rollup(
     let ctx: Context = records::read(context, 65536)?;
     ctx.validate()?;
     ctx.require_cohort("matrix")?;
-    let ids = records::matrix_identities(directory, &ctx)?;
+    crate::identity::check_dir(output)?;
+    let context_sha256 = ctx.digest()?;
+    let mut category = "publication_failure";
+    let publication = (|| {
+        if fs::read_dir(output)?.next().is_some() {
+            category = "output_not_empty";
+            return Err(bad());
+        }
+        category = "validation_or_platform_failure";
+        let (json, markdown) = render_rollup(&ctx, directory, matrix_result)?;
+        category = "publication_failure";
+        records::write_raw(&output.join("matrix-rollup.md"), markdown.as_bytes())?;
+        records::write_raw(&output.join("matrix-rollup.json"), &json)
+    })();
+    if publication.is_err() {
+        let report = serde_json::json!({
+            "schema": 1,
+            "scope": "installed-matrix",
+            "context_sha256": context_sha256,
+            "source_commit": ctx.source_commit,
+            "complete": false,
+            "status": "FAIL",
+            "category": category,
+        });
+        // This marker overrides a success record linked before a write failure.
+        let _ = records::write(&output.join("matrix-rollup.failure.json"), &report);
+    }
+    publication
+}
+
+fn render_rollup(ctx: &Context, directory: &Path, matrix_result: &str) -> Result<(Vec<u8>, String)> {
+    let ids = records::matrix_identities(directory, ctx)?;
     let mut servers = BTreeMap::new();
     for role in ROLES {
         let s: ServerReady =
             records::read(&directory.join(format!("{role}-server-ready.json")), 65536)?;
-        validate_ready(&s, &ctx, &ids, role)?;
+        validate_ready(&s, ctx, &ids, role)?;
         servers.insert(role.to_owned(), s);
     }
     let mut clients = BTreeMap::new();
@@ -1038,7 +1078,7 @@ pub(super) fn rollup(
             &directory.join(format!("{role}-client-result.json")),
             1048576,
         )?;
-        validate_client(&c, &ctx, &ids, &servers, role)?;
+        validate_client(&c, ctx, &ids, &servers, role)?;
         clients.insert(role.to_owned(), c);
     }
     let mut cells = Vec::new();
@@ -1085,9 +1125,8 @@ pub(super) fn rollup(
         return Err(Error::Invalid("installed_matrix_job"));
     }
     let result = serde_json::json!({"schema":1,"scope":"installed-matrix","artifact_prefix":ctx.prefix(),"context_sha256":ctx.digest()?,"candidate_run_id":ctx.candidate_run_id,"candidate_run_attempt":ctx.candidate_run_attempt,"source_commit":ctx.source_commit,"matrix_job_result":matrix_result,"cells":cells,"passed_cells":9,"expected_cells":9,"sample_count":9,"samples_per_directed_pair":1,"metric_definitions":{"command_wall_ns":"Local monotonic detached-submit plus handle-wait lifetime including both CLI startups, encrypted request, execution, output delivery and Finish; excludes receipt validation and protected cleanup; not network RTT","payload_bytes_per_second":"Validated stdout plus stderr bytes divided by command wall time; excludes stdin"},"pending_gates":["auto-exit","benchmark","recovery","policy","keychain","asset-publication","HTTPS"]});
-    records::write(&output.join("matrix-rollup.json"), &result)?;
     let mut markdown = String::from(
-        "# Installed native matrix\n\nScope: installed-matrix. Nine directed pairs, one sample per pair; no percentile estimates.\n\nCommand wall time spans detached submit plus handle wait, including both CLI startups, execution, encrypted output delivery and Finish, excluding independent receipt validation and protected cleanup; it is not network RTT. Speed is validated stdout plus stderr bytes divided by wall time, excluding stdin.\n\n| Client | Server | Samples | Wall (ms) | Output (bytes) | Speed (bytes/s) |\n| --- | --- | ---: | ---: | ---: | ---: |\n",
+        "# Installed native matrix\n\nThis summary requires a successful matrix job, a valid matrix-rollup.json, and no matrix-rollup.failure.json.\n\nScope: installed-matrix. Nine directed pairs, one sample per pair; no percentile estimates.\n\nCommand wall time spans detached submit plus handle wait, including both CLI startups, execution, encrypted output delivery and Finish, excluding independent receipt validation and protected cleanup; it is not network RTT. Speed is validated stdout plus stderr bytes divided by wall time, excluding stdin.\n\n| Client | Server | Samples | Wall (ms) | Output (bytes) | Speed (bytes/s) |\n| --- | --- | ---: | ---: | ---: | ---: |\n",
     );
     for cell in result["cells"].as_array().ok_or_else(bad)? {
         use std::fmt::Write;
@@ -1104,7 +1143,7 @@ pub(super) fn rollup(
         .map_err(|_| bad())?;
     }
     markdown.push_str("\nPending gates: auto-exit, benchmark, recovery, policy, keychain, asset-publication, HTTPS. This matrix alone does not qualify a release.\n");
-    records::write_raw(&output.join("matrix-rollup.md"), markdown.as_bytes())
+    Ok((records::canonical(&result)?, markdown))
 }
 
 #[cfg(test)]
@@ -1740,6 +1779,10 @@ exit {code}
                 .tempdir()
                 .unwrap();
             assert!(rollup(&context, &input, job_result, fresh.path()).is_err());
+            let marker: serde_json::Value =
+                records::read(&fresh.path().join("matrix-rollup.failure.json"), 65536).unwrap();
+            assert_eq!(marker["category"], "validation_or_platform_failure");
+            assert!(!fresh.path().join("matrix-rollup.json").exists());
         };
         rollup(&context, &input, "success", &output).unwrap();
         let result: serde_json::Value =

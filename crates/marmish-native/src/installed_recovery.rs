@@ -602,7 +602,6 @@ struct Runtime {
     tree: Option<super::super::command_check::EngineTree>,
     client_profile: Option<cleanup::ProfileReceipt>,
     marker_file: Option<fs::File>,
-    sockets: Option<PathBuf>,
     launch: Option<Instant>,
     expected: BTreeMap<(String, String), (String, String)>,
     unknown: bool,
@@ -753,22 +752,16 @@ async fn work(
         .as_ref()
         .ok_or_else(bad)?
         .verify(&w.join("profiles/client"))?;
-    let mut random = [0; 8];
-    getrandom::fill(&mut random).map_err(|_| Error::Identity("random"))?;
-    let sockets = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("mr-{}", hex::encode(random)));
-    fs::DirBuilder::new().mode(0o700).create(&sockets)?;
-    runtime.sockets = Some(sockets.clone());
     let launch = Instant::now();
     runtime.launch = Some(launch);
     let ready_deadline = launch + Duration::from_secs(150);
     let deadline = launch + Duration::from_secs(1350);
     *stage = Failure::Activation;
+    let (server_socket, client_socket) = matrix::pair_sockets(w, "client", &env)?;
     runtime.server = Some(Daemon::start(
         w,
         "server",
-        sockets.join("s"),
+        server_socket,
         &env,
         &ctx.relays,
         1800,
@@ -776,7 +769,7 @@ async fn work(
     runtime.client = Some(Daemon::start(
         w,
         "client",
-        sockets.join("c"),
+        client_socket,
         &env,
         &ctx.relays,
         1800,
@@ -803,7 +796,7 @@ async fn work(
     };
     tokio::select! {biased;_=signal.recv()=>return Err(Error::Invalid("installed_interrupted")),r=activation=>r?}
     result.initial_ready_ns = Some(u64::try_from(launch.elapsed().as_nanos()).map_err(|_| bad())?);
-    let client_socket = sockets.join("c");
+    let client_socket = runtime.client.as_ref().ok_or_else(bad)?.socket.clone();
     let client = Client {
         workspace: w,
         ctx,
@@ -836,6 +829,7 @@ async fn work(
     interrupt(signal).await?;
     let stop_started = Instant::now();
     let server = runtime.server.take().ok_or_else(bad)?;
+    let server_socket = server.socket.clone();
     server
         .ordinary_stop(deadline.min(Instant::now() + Duration::from_secs(30)))
         .await?;
@@ -858,7 +852,7 @@ async fn work(
     runtime.server = Some(Daemon::start(
         w,
         "server",
-        sockets.join("s"),
+        server_socket,
         &env,
         &ctx.relays,
         uptime,
@@ -965,9 +959,6 @@ pub(super) async fn run(ctx: &Context, workspace: &Path, output: &Path) -> Resul
         && result.client_stop_complete;
     if !result.complete && result.failure.is_none() {
         result.failure = Some(Failure::Cleanup);
-    }
-    if let Some(sockets) = runtime.sockets {
-        let _ = fs::remove_dir(sockets);
     }
     records::write(output, &result)?;
     if result.complete {

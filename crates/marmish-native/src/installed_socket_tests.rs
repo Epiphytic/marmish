@@ -1,4 +1,5 @@
 //! Local socket regression: child TMPDIR is explicit, never a process-global mutation.
+use super::super::matrix::{Daemon, pair_sockets};
 use super::{cleanup, process::Environment, records, socket};
 use crate::{Error, Result};
 use std::{
@@ -67,73 +68,69 @@ async fn real_profile_socket_uses_child_tmpdir_and_authenticated_status() {
         child(root.into()).await.unwrap();
         return;
     }
-    let root = tempfile::Builder::new()
-        .prefix("ms")
-        .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp")
-        .unwrap();
-    let root = root.path().canonicalize().unwrap();
+    let temporary_root = fixture();
+    let root = temporary_root.path().canonicalize().unwrap();
     let env = environment(&root);
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&env.temporary)
-        .unwrap();
     assert_ne!(std::env::temp_dir().canonicalize().unwrap(), env.temporary);
-    let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
-    command
-        .args(["--exact", TEST, "--nocapture"])
-        .env(CHILD, &root)
-        .env("TMPDIR", &env.temporary)
-        .kill_on_drop(true);
-    let mut owned = command.spawn().unwrap();
-    let result: Result<()> = async {
-        let until = Instant::now() + Duration::from_secs(20);
-        let actual: PathBuf = loop {
-            if let Ok(path) = records::read(&root.join("actual.json"), 65536) {
-                break path;
-            }
-            if owned.try_wait()?.is_some() || Instant::now() >= until {
-                return Err(Error::Timeout);
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        };
-        let manifest: serde_json::Value =
-            records::read(&root.join("profiles/server/profile.json"), 65536)?;
-        if !manifest["profile_id"]
-            .as_str()
-            .is_some_and(|id| records::hexadecimal(id, 32))
-        {
-            return Err(Error::Invalid("socket_test_product_id"));
-        }
-        let resolved = socket(&root, "server", &env)?;
-        if resolved != actual {
-            return Err(Error::Invalid("socket_test_product_path"));
-        }
-        let status: serde_json::Value = cleanup::request(
-            &mut owned,
-            &resolved,
-            &crate::ipc::Request::Status {},
-            until,
+    let executable = std::env::current_exe().unwrap();
+    let mut lease =
+        crate::identity::ProfileLease::acquire(&root.join("profiles"), "server").unwrap();
+    lease
+        .prepare(
+            crate::identity::BackendChoice::File,
+            &executable,
+            std::time::Instant::now() + Duration::from_secs(10),
         )
-        .await?;
-        if status["state"] != "activating" {
-            return Err(Error::Invalid("socket_test_product_status"));
+        .unwrap();
+    drop(lease);
+    fs::create_dir(root.join("bin")).unwrap();
+    std::os::unix::fs::symlink(&executable, root.join("test-runner")).unwrap();
+    let launcher = root.join("bin/marmishd");
+    // The shared launcher supplies production arguments and clears the environment.
+    // This test-only wrapper runs the loopback daemon fixture in that child.
+    fs::write(
+        &launcher,
+        format!("#!/bin/sh\n{CHILD}=\"$PWD\" exec ./test-runner --exact {TEST} --nocapture\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700)).unwrap();
+    let resolved = socket(&root, "server", &env).unwrap();
+    for _ in 0..2 {
+        let mut daemon = Daemon::start(&root, "server", resolved.clone(), &env, &[], 60).unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        let result: Result<()> = async {
+            let actual: PathBuf = loop {
+                if let Ok(path) = records::read(&root.join("actual.json"), 65536) {
+                    break path;
+                }
+                if daemon.child.try_wait()?.is_some() || Instant::now() >= until {
+                    return Err(Error::Timeout);
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            };
+            if daemon.socket != actual || daemon.socket != resolved {
+                return Err(Error::Invalid("socket_test_product_path"));
+            }
+            let status: serde_json::Value = cleanup::request(
+                &mut daemon.child,
+                &daemon.socket,
+                &crate::ipc::Request::Status {},
+                until,
+            )
+            .await?;
+            if status["state"] != "activating" {
+                return Err(Error::Invalid("socket_test_product_status"));
+            }
+            Ok(())
         }
-        Ok(())
+        .await;
+        let stopped =
+            cleanup::stop(&mut daemon.child, Instant::now() + Duration::from_secs(10)).await;
+        result.unwrap();
+        stopped.unwrap();
+        assert!(!resolved.exists());
+        fs::remove_file(root.join("actual.json")).unwrap();
     }
-    .await;
-    if owned.try_wait().unwrap().is_none() {
-        assert_eq!(
-            unsafe { libc::kill(owned.id().unwrap() as i32, libc::SIGTERM) },
-            0
-        );
-    }
-    let stopped = tokio::time::timeout(Duration::from_secs(10), owned.wait()).await;
-    if stopped.is_err() {
-        owned.kill().await.unwrap();
-    }
-    result.unwrap();
-    assert!(stopped.unwrap().unwrap().success());
 }
 
 fn manifest(root: &Path, name: &str, id: serde_json::Value) {
@@ -248,6 +245,43 @@ fn socket_matches_adjacent_product_runtime_path_bounds() {
                 resolved,
                 Err(Error::Invalid("installed_socket_path_too_long"))
             ));
+            assert!(matches!(
+                Daemon::start(&root, "server", root.join("decoy"), &env, &[], 60),
+                Err(Error::Invalid("installed_socket_path_too_long"))
+            ));
         }
     }
+}
+
+#[test]
+fn shared_startup_checks_manifest_socket_and_pair_collision_before_spawn() {
+    let root = fixture();
+    let root = root.path().canonicalize().unwrap();
+    let env = environment(&root);
+    let decoy = root.join("decoy");
+    manifest(&root, "server", serde_json::json!("invalid"));
+    assert!(matches!(
+        Daemon::start(&root, "server", decoy.clone(), &env, &[], 60),
+        Err(Error::Invalid("installed_autoexit"))
+    ));
+    fs::remove_file(root.join("profiles/server/profile.json")).unwrap();
+    manifest(&root, "server", serde_json::json!("a".repeat(32)));
+    assert!(matches!(
+        Daemon::start(&root, "server", decoy, &env, &[], 60),
+        Err(Error::Invalid("installed_socket_mismatch"))
+    ));
+    manifest(&root, "client-probe", serde_json::json!("a".repeat(32)));
+    assert!(matches!(
+        pair_sockets(&root, "client-probe", &env),
+        Err(Error::Invalid("installed_socket_collision"))
+    ));
+    fs::remove_file(root.join("profiles/client-probe/profile.json")).unwrap();
+    manifest(&root, "client-probe", serde_json::json!("b".repeat(32)));
+    assert_eq!(
+        pair_sockets(&root, "client-probe", &env).unwrap(),
+        (
+            socket(&root, "server", &env).unwrap(),
+            socket(&root, "client-probe", &env).unwrap()
+        )
+    );
 }

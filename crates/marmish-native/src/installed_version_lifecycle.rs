@@ -1035,12 +1035,18 @@ struct Command {
     group_submit: Option<String>,
     began: tokio::time::Instant,
 }
+fn require_socket_absent(path: &Path) -> Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+        Ok(_) => Err(bad()),
+    }
+}
 struct Pair {
     server: Option<super::matrix::Daemon>,
     client: Option<super::matrix::Daemon>,
     tree: Option<super::super::command_check::EngineTree>,
     client_receipt: super::cleanup::ProfileReceipt,
-    sockets: std::path::PathBuf,
     launched: tokio::time::Instant,
     expected: std::collections::BTreeMap<(String, String), (String, String)>,
     unknown: bool,
@@ -1052,20 +1058,14 @@ impl Pair {
         env: &super::process::Environment,
         deadline: tokio::time::Instant,
     ) -> Result<Self> {
-        use std::os::unix::fs::DirBuilderExt;
         super::cleanup::require_no_engine(&w.join("profiles/client"))?;
         let receipt = super::cleanup::ProfileReceipt::capture(&w.join("profiles/client"))?;
-        let mut random = [0; 8];
-        getrandom::fill(&mut random).map_err(|_| Error::Identity("random"))?;
-        let sockets = std::env::temp_dir()
-            .canonicalize()?
-            .join(format!("ml-{}", hex::encode(random)));
-        std::fs::DirBuilder::new().mode(0o700).create(&sockets)?;
+        let (server_socket, client_socket) = super::matrix::pair_sockets(w, "client", env)?;
         let launched = tokio::time::Instant::now();
         let server = super::matrix::Daemon::start(
             w,
             "server",
-            sockets.join("s"),
+            server_socket,
             env,
             &ctx.candidate.relays,
             deadline
@@ -1076,7 +1076,7 @@ impl Pair {
         let client = match super::matrix::Daemon::start(
             w,
             "client",
-            sockets.join("c"),
+            client_socket,
             env,
             &ctx.candidate.relays,
             deadline
@@ -1087,7 +1087,6 @@ impl Pair {
             Ok(d) => d,
             Err(e) => {
                 let _ = server.ordinary_stop(deadline).await;
-                let _ = std::fs::remove_dir(&sockets);
                 return Err(e);
             }
         };
@@ -1096,7 +1095,6 @@ impl Pair {
             client: Some(client),
             tree: None,
             client_receipt: receipt,
-            sockets,
             launched,
             expected: Default::default(),
             unknown: false,
@@ -1165,10 +1163,11 @@ impl Pair {
             return Err(Error::Timeout);
         }
         self.client_receipt.verify(&w.join("profiles/client"))?;
+        let (server_socket, client_socket) = super::matrix::pair_sockets(w, "client", env)?;
         self.server = Some(super::matrix::Daemon::start(
             w,
             "server",
-            self.sockets.join("s"),
+            server_socket,
             env,
             &ctx.candidate.relays,
             seconds,
@@ -1176,7 +1175,7 @@ impl Pair {
         self.client = Some(super::matrix::Daemon::start(
             w,
             "client",
-            self.sockets.join("c"),
+            client_socket,
             env,
             &ctx.candidate.relays,
             seconds,
@@ -1244,9 +1243,6 @@ impl Pair {
                     && super::cleanup::require_no_engine(&path).is_ok()
             }
         );
-        if server_ok && client_ok {
-            let _ = std::fs::remove_dir(&self.sockets);
-        }
         (engine, server_ok, client_ok)
     }
 }
@@ -1903,7 +1899,8 @@ pub(super) async fn run_cli(
         inputs
             .install(&negative_root, &env, Some(&variants.c), work)
             .await?;
-        let socket = negative.as_ref().unwrap().sockets.join("negative");
+        let socket = super::autoexit::socket(&negative_root, "server", &env)?;
+        require_socket_absent(&socket)?;
         let mut args =
             super::matrix::base(&negative_root, "server", &socket, &ctx.candidate.relays);
         args.extend([
@@ -1928,6 +1925,7 @@ pub(super) async fn run_cli(
         {
             return Err(bad());
         }
+        require_socket_absent(&socket)?;
         result.incompatible_start_refused = true;
         let lease =
             crate::identity::ProfileLease::acquire(&negative_root.join("profiles"), "server")?;

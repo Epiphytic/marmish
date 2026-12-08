@@ -637,7 +637,6 @@ struct Runtime {
     receipts: BTreeMap<String, cleanup::ProfileReceipt>,
     tree: Option<EngineTree>,
     expected: cleanup::ExpectedRows,
-    sockets: PathBuf,
     stage: Failure,
     deadline: Instant,
 }
@@ -861,10 +860,11 @@ async fn zero_grant(
     state.client_name = "client-probe".into();
     state.verify(w, "server")?;
     state.verify(w, "client-probe")?;
+    let (server_socket, probe_socket) = matrix::pair_sockets(w, "client-probe", env)?;
     state.server = Some(Daemon::start(
         w,
         "server",
-        state.sockets.join("server"),
+        server_socket,
         env,
         &ctx.relays,
         state.uptime(),
@@ -872,7 +872,7 @@ async fn zero_grant(
     state.client = Some(Daemon::start(
         w,
         "client-probe",
-        state.sockets.join("probe"),
+        probe_socket,
         env,
         &ctx.relays,
         state.uptime(),
@@ -1274,11 +1274,12 @@ async fn work(
     state.client_name = "client".into();
     state.verify(w, "server")?;
     state.verify(w, "client")?;
+    let (server_socket, client_socket) = matrix::pair_sockets(w, "client", env)?;
     let start = Instant::now();
     state.server = Some(Daemon::start(
         w,
         "server",
-        state.sockets.join("server"),
+        server_socket,
         env,
         &ctx.relays,
         state.uptime(),
@@ -1286,7 +1287,7 @@ async fn work(
     state.client = Some(Daemon::start(
         w,
         "client",
-        state.sockets.join("client"),
+        client_socket,
         env,
         &ctx.relays,
         state.uptime(),
@@ -1392,12 +1393,6 @@ pub(super) async fn run(ctx: &Context, w: &Path, output: &Path) -> Result<Policy
     let mut result = new_result(ctx, &identity, now)?;
     let budget = ctx.expires_at.checked_sub(now).ok_or_else(bad)?;
     let global = Instant::now() + Duration::from_secs(budget.saturating_sub(300));
-    let mut random = [0u8; 8];
-    getrandom::fill(&mut random).map_err(|_| Error::Identity("random"))?;
-    let sockets = std::env::temp_dir()
-        .canonicalize()?
-        .join(format!("mp-{}", hex::encode(random)));
-    fs::DirBuilder::new().mode(0o700).create(&sockets)?;
     let env = Environment {
         home: w.join("home"),
         temporary: w.join("tmp"),
@@ -1410,7 +1405,6 @@ pub(super) async fn run(ctx: &Context, w: &Path, output: &Path) -> Result<Policy
         receipts: BTreeMap::new(),
         tree: None,
         expected: BTreeMap::new(),
-        sockets,
         stage: Failure::Setup,
         deadline: global,
     };
@@ -1486,7 +1480,6 @@ pub(super) async fn run(ctx: &Context, w: &Path, output: &Path) -> Result<Policy
             Failure::Interrupted
         });
     }
-    let _ = fs::remove_dir(&state.sockets);
     validate_record(&result, ctx, &identity.role, &identity)?;
     Ok(result)
 }
