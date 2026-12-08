@@ -12,7 +12,27 @@ pub fn enable() {
     );
 }
 
+#[cfg(test)]
+thread_local! {
+    static CAPTURE: std::cell::RefCell<Option<Vec<(&'static str, &'static str)>>> = const {
+        std::cell::RefCell::new(None)
+    };
+}
+
+#[cfg(test)]
+pub(crate) fn capture_events<R>(f: impl FnOnce() -> R) -> (R, Vec<(&'static str, &'static str)>) {
+    CAPTURE.with_borrow_mut(|capture| assert!(capture.replace(Vec::new()).is_none()));
+    let result = f();
+    (result, CAPTURE.with_borrow_mut(Option::take).unwrap())
+}
+
 pub fn event(stage: &'static str, category: &'static str) {
+    #[cfg(test)]
+    CAPTURE.with_borrow_mut(|capture| {
+        if let Some(events) = capture {
+            events.push((stage, category));
+        }
+    });
     if ENABLED.load(Ordering::Relaxed) {
         let _ = writeln!(
             std::io::stderr().lock(),

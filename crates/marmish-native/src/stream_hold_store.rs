@@ -10,13 +10,51 @@ use crate::stream_service::StreamRecord;
 use crate::{Error, Result};
 use cgka_traits::app_event::MarmotAppEvent;
 use marmish_stream::wire as sw;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 const LIVE_HOLD_LIMIT: i64 = 1024;
 const ACK_HISTORY_LIMIT: i64 = 1024;
 const HOLD_INDEX_LIMIT: usize = 6144;
 
 impl Journal {
+    pub(crate) fn stream_resolution_key(
+        &self,
+        group: &[u8],
+        event: &str,
+    ) -> Result<Option<String>> {
+        self.conn
+            .query_row(
+                "SELECT k FROM stream_publication_holds
+                 WHERE group_id=?1 AND event_id=?2 AND outcome='operator_resolved'",
+                params![group, event],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db)
+    }
+
+    pub(crate) fn stream_resolution_has_digest(
+        &self,
+        key: &str,
+        digest: &sw::Digest,
+    ) -> Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM stream_publication_holds
+                 WHERE k=?1 AND logical_digest=?2 AND outcome='operator_resolved')",
+                params![key, digest.as_slice()],
+                |row| row.get(0),
+            )
+            .map_err(db)
+    }
+
+    pub(crate) fn stream_owns_application(&self, group: &[u8], event: &str) -> Result<bool> {
+        if self.stream_publication_owned(group, event)? {
+            return Ok(true);
+        }
+        Ok(self.stream_resolution_key(group, event)?.is_some())
+    }
+
     pub(crate) fn inspect_stream_holds(
         &mut self,
         observed: &mut Vec<ObservedHold>,
@@ -47,6 +85,201 @@ impl Journal {
         *observed = replacement;
         self.stream_holds_dirty = false;
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum ResolutionDisposition {
+    Resolved,
+    AlreadyResolved,
+}
+
+#[cfg(test)]
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct Resolution {
+    pub(super) entry: HoldEntry,
+    pub(super) from_revision: i64,
+    pub(super) at_unix_s: i64,
+    pub(super) disposition: ResolutionDisposition,
+}
+
+#[cfg(test)]
+struct HoldResolutionRow {
+    group: Vec<u8>,
+    event: String,
+    key: String,
+    digest: Option<Vec<u8>>,
+    from_revision: Option<i64>,
+    resolved_at: Option<i64>,
+    entry: HoldEntry,
+}
+
+#[cfg(test)]
+impl Journal {
+    pub(crate) fn stream_resolve_test_hold(
+        &mut self,
+        handle: &str,
+        revision: i64,
+        ownership: HoldOwnership,
+        sampled_seconds: Option<u64>,
+    ) -> Result<Resolution> {
+        const INTEGRITY: Error = Error::Storage("stream_hold_integrity");
+        const STALE: Error = Error::Invalid("stream_hold_stale_revision");
+        if !valid_handle(handle) || revision <= 0 {
+            return Err(Error::Invalid("invalid_request"));
+        }
+
+        let tx = self.conn.transaction().map_err(db)?;
+        let mut row = {
+            let mut query = tx.prepare(
+                "SELECT handle,revision,outcome,category,hold_since_unix_s,evidence,NULL,NULL,NULL,NULL,
+                        group_id,event_id,k,logical_digest,resolved_from_revision,resolved_at_unix_s
+                 FROM stream_publication_holds WHERE handle=?1",
+            ).map_err(db)?;
+            let mut rows = query.query([handle]).map_err(db)?;
+            let row = rows
+                .next()
+                .map_err(db)?
+                .ok_or(Error::Invalid("stream_hold_unknown"))?;
+            HoldResolutionRow {
+                entry: observation(row)?.entry,
+                group: row.get(10).map_err(db)?,
+                event: row.get(11).map_err(db)?,
+                key: row.get(12).map_err(db)?,
+                digest: row.get(13).map_err(db)?,
+                from_revision: row.get(14).map_err(|_| INTEGRITY)?,
+                resolved_at: row.get(15).map_err(|_| INTEGRITY)?,
+            }
+        };
+
+        match row.entry.state {
+            HoldState::OperatorResolved => {
+                let original = row
+                    .from_revision
+                    .filter(|from| *from > 0 && *from < row.entry.observed_revision)
+                    .ok_or(INTEGRITY)?;
+                let resolved_at = row.resolved_at.filter(|time| *time > 0).ok_or(INTEGRITY)?;
+                if revision != original {
+                    return Err(STALE);
+                }
+                return Ok(Resolution {
+                    entry: row.entry,
+                    from_revision: original,
+                    at_unix_s: resolved_at,
+                    disposition: ResolutionDisposition::AlreadyResolved,
+                });
+            }
+            HoldState::TransportAcked => return Err(Error::Invalid("stream_hold_already_acked")),
+            HoldState::Uncertain => {}
+        }
+
+        let (live_key, state, payload, record, account) = tx
+            .query_row(
+                "SELECT p.k,p.state,p.payload,s.record,(SELECT account FROM binding)
+             FROM stream_publications p LEFT JOIN live_streams s ON s.k=p.k
+             WHERE p.group_id=?1 AND p.event_id=?2",
+                params![row.group, row.event],
+                |entry| {
+                    Ok((
+                        entry.get::<_, String>(0)?,
+                        entry.get::<_, String>(1)?,
+                        entry.get::<_, Vec<u8>>(2)?,
+                        entry.get::<_, Option<Vec<u8>>>(3)?,
+                        entry.get::<_, String>(4)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or(INTEGRITY)?;
+        if live_key != row.key {
+            return Err(INTEGRITY);
+        }
+        if state != "uncertain" {
+            return Err(Error::Invalid("stream_hold_not_uncertain"));
+        }
+        if row.entry.observed_revision != revision {
+            return Err(STALE);
+        }
+        match ownership {
+            HoldOwnership::Active => return Err(Error::Invalid("stream_hold_transport_owned")),
+            HoldOwnership::Unknown => return Err(Error::Invalid("stream_hold_owner_unknown")),
+            HoldOwnership::Clear => {}
+        }
+        let app = MarmotAppEvent::decode(&payload).map_err(|_| INTEGRITY)?;
+        if app.id != row.event || app.pubkey != account {
+            return Err(INTEGRITY);
+        }
+        let (category, digest) = validated_frame(
+            &row.group,
+            &row.key,
+            &app,
+            record.as_deref().ok_or(INTEGRITY)?,
+        )
+        .ok_or(INTEGRITY)?;
+        if HoldCategory::from_journal(category) != Some(row.entry.category)
+            || row.digest.as_deref() != Some(digest.as_slice())
+        {
+            return Err(INTEGRITY);
+        }
+        let created = i64::try_from(app.created_at)
+            .ok()
+            .filter(|time| *time > 0)
+            .ok_or(INTEGRITY)?;
+        let attempt_matches: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM stream_attempts WHERE k=?1 AND digest=?2
+             AND typeof(created)='integer' AND created=?3 AND typeof(attempt)='integer' AND attempt>0)",
+            params![row.key, digest.as_slice(), created],
+            |entry| entry.get(0),
+        ).map_err(db)?;
+        if !attempt_matches {
+            return Err(INTEGRITY);
+        }
+
+        let next = revision.checked_add(1).ok_or(INTEGRITY)?;
+        let time = sampled_seconds
+            .and_then(|time| i64::try_from(time).ok())
+            .filter(|time| *time > 0)
+            .ok_or(Error::Invalid("clock"))?;
+        let capacity: i64 = tx
+            .query_row(
+                "SELECT count(*) FROM stream_publication_holds WHERE outcome='operator_resolved'",
+                [],
+                |entry| entry.get(0),
+            )
+            .map_err(db)?;
+        if capacity >= 4096 {
+            return Err(Error::Invalid("stream_hold_capacity"));
+        }
+        let updated = tx.execute(
+            "UPDATE stream_publication_holds
+             SET outcome='operator_resolved',revision=?2,resolved_from_revision=?3,resolved_at_unix_s=?4
+             WHERE handle=?1 AND outcome='uncertain' AND revision=?3",
+            params![handle, next, revision, time],
+        ).map_err(db)?;
+        let deleted = tx
+            .execute(
+                "DELETE FROM stream_publications WHERE group_id=?1 AND event_id=?2 AND k=?3
+             AND state='uncertain'",
+                params![row.group, row.event, row.key],
+            )
+            .map_err(db)?;
+        if updated != 1 || deleted != 1 {
+            return Err(INTEGRITY);
+        }
+        row.entry.observed_revision = next;
+        row.entry.state = HoldState::OperatorResolved;
+        row.entry.transport_owner = HoldOwnership::Clear;
+        let result = Resolution {
+            entry: row.entry,
+            from_revision: revision,
+            at_unix_s: time,
+            disposition: ResolutionDisposition::Resolved,
+        };
+        tx.commit().map_err(db)?;
+        self.stream_holds_dirty = true;
+        Ok(result)
     }
 }
 

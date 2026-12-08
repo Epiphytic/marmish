@@ -232,3 +232,97 @@ async fn stream_hold_native_retention_restart_and_cancelled_owner() {
     listener.abort();
     assert!(listener.await.unwrap_err().is_cancelled());
 }
+
+#[tokio::test]
+async fn stream_hold_resolution_ignores_late_stream_callbacks_after_reopen() {
+    use cgka_traits::app_event::AppMessageRetentionDecision;
+    use marmot_session::{FailedApplicationMessage, PublishedApplicationMessage};
+
+    let mut f = Fixture::new(2);
+    let (group, binding) = f.stream_fixture().await;
+    let event = f
+        .stream_event(
+            &group,
+            &w::Request {
+                binding,
+                sequence: 0,
+                body: w::RequestBody::Hello {
+                    codecs: vec![Codec::None],
+                },
+            },
+            None,
+        )
+        .await;
+    let GroupEvent::MessageReceived { epoch, .. } = &event else {
+        panic!("expected encrypted fixture message");
+    };
+    let epoch = *epoch;
+    let owner = &mut f.owners[1];
+    let command_room = owner
+        .journal
+        .command_room(group.as_slice())
+        .unwrap()
+        .unwrap();
+    owner.project_stream_message(event).unwrap();
+    let p = owner.journal.stream_publications().unwrap().remove(0);
+    owner
+        .journal
+        .stream_publication_state(&p.group, &p.event_id, "uncertain")
+        .unwrap();
+    let mut observed = Vec::new();
+    owner.journal.inspect_stream_holds(&mut observed).unwrap();
+    owner
+        .journal
+        .stream_resolve_test_hold(&observed[0].entry.handle, 1, Clear, Some(now().unwrap()))
+        .unwrap();
+    let callback = || AccountDeviceEffects {
+        published_app_messages: vec![PublishedApplicationMessage {
+            group_id: group.clone(),
+            app_event_id: p.event_id.clone(),
+            message_id: MessageId::new(vec![42; 32]),
+            source_epoch: epoch,
+            retention: AppMessageRetentionDecision::new(0, 0),
+            authority: None,
+        }],
+        failed_app_messages: vec![FailedApplicationMessage {
+            group_id: group.clone(),
+            app_event_id: p.event_id.clone(),
+            message_id: MessageId::new(vec![43; 32]),
+            reason: "fixture".into(),
+        }],
+        ..AccountDeviceEffects::default()
+    };
+    for reopen in [false, true] {
+        if reopen {
+            f.reopen_bob();
+        }
+        let owner = &mut f.owners[1];
+        let effects = callback();
+        let (result, events) = crate::diagnostics::capture_events(|| {
+            owner.project_stream_publication_effects(&effects)?;
+            owner.project_application_publications(&effects)
+        });
+        result.unwrap();
+        assert!(!events.contains(&("mdk_projection", "purpose_ownership_unknown")));
+        assert!(
+            !owner
+                .journal
+                .stream_publication_owned(&p.group, &p.event_id)
+                .unwrap()
+        );
+        assert!(!owner.journal.stream_records().unwrap()[0].projection_invalidated);
+        assert!(
+            owner.journal.command_room(group.as_slice()).unwrap() == Some(command_room.clone())
+        );
+        assert!(owner.command_context(&group).is_ok());
+        assert!(!owner.journal.group_rejected(group.as_slice()).unwrap());
+    }
+    let mut unknown = callback();
+    unknown.published_app_messages.clear();
+    unknown.failed_app_messages[0].app_event_id = "unowned-fixture".into();
+    let (result, events) = crate::diagnostics::capture_events(|| {
+        f.owners[1].project_application_publications(&unknown)
+    });
+    result.unwrap();
+    assert!(events.contains(&("mdk_projection", "purpose_ownership_unknown")));
+}

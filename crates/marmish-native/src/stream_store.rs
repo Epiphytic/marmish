@@ -279,6 +279,13 @@ impl Journal {
         Ok(())
     }
     pub(crate) fn stream_queue_publication(&mut self, p: &StreamPublication) -> Result<()> {
+        if let Some(key) = self.stream_resolution_key(&p.group, &p.event_id)? {
+            return if key == p.stream_key {
+                Ok(())
+            } else {
+                Err(Error::Storage("stream_hold_integrity"))
+            };
+        }
         if self.stream_publication_owned(&p.group, &p.event_id)? {
             return Ok(());
         }
@@ -601,6 +608,9 @@ impl Journal {
         timestamp_ms: u64,
     ) -> Result<Option<u64>> {
         let digest = marmish_stream::wire::request_digest(bytes);
+        if self.stream_resolution_has_digest(key, &digest)? {
+            return Ok(None);
+        }
         let publications = self.stream_publications()?;
         for publication in publications.iter().filter(|p| p.stream_key == key) {
             if let Ok(app) = cgka_traits::app_event::MarmotAppEvent::decode(&publication.payload)
@@ -717,7 +727,9 @@ impl Journal {
 
 #[cfg(test)]
 mod tests {
+    use super::super::stream_hold_store::ResolutionDisposition;
     use super::*;
+    use crate::stream_hold_inspection::{HoldOwnership, HoldState};
     use marmish_stream::{
         codec::Codec,
         wire::{Binding, Terminal, WireErrorCode},
@@ -798,6 +810,490 @@ mod tests {
             evidence: None,
             intent: None,
         }
+    }
+
+    fn held_cancel(journal: &mut Journal) -> (StreamRecord, StreamPublication, String) {
+        let record = record(3);
+        journal.stream_insert(&record).unwrap();
+        let publication = cancel_response_publication(&record);
+        let app = cgka_traits::app_event::MarmotAppEvent::decode(&publication.payload).unwrap();
+        journal
+            .stream_enqueue_attempt(&record.key(), app.content.as_bytes(), 1_000, |created| {
+                assert_eq!(created, app.created_at);
+                Ok(publication.clone())
+            })
+            .unwrap();
+        journal
+            .stream_publication_state_at(
+                &publication.group,
+                &publication.event_id,
+                "prepared",
+                1_001,
+            )
+            .unwrap();
+        journal
+            .stream_publication_state_at(
+                &publication.group,
+                &publication.event_id,
+                "uncertain",
+                1_002,
+            )
+            .unwrap();
+        let mut observed = Vec::new();
+        assert!(journal.inspect_stream_holds(&mut observed).unwrap());
+        (record, publication, observed.remove(0).entry.handle)
+    }
+
+    #[test]
+    fn stream_hold_resolution_retires_exact_work_across_reopen_and_maintenance() {
+        let (directory, mut journal) = setup();
+        let (record, publication, handle) = held_cancel(&mut journal);
+        let result = journal
+            .stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20))
+            .unwrap();
+        assert_eq!(result.disposition, ResolutionDisposition::Resolved);
+        assert_eq!(result.entry.state, HoldState::OperatorResolved);
+        assert_eq!(result.entry.observed_revision, 2);
+        assert_eq!(result.at_unix_s, 20);
+        assert!(journal.stream_holds_dirty);
+        assert!(
+            !journal
+                .stream_publication_owned(&publication.group, &publication.event_id)
+                .unwrap()
+        );
+        assert!(
+            journal
+                .stream_owns_application(&publication.group, &publication.event_id)
+                .unwrap()
+        );
+        assert!(
+            !journal
+                .stream_owns_application(&[77], &publication.event_id)
+                .unwrap()
+        );
+
+        drop(journal);
+        let mut journal = Journal::open(
+            &directory.path().join("journal.db"),
+            &[7; 32],
+            &hex::encode([2; 32]),
+        )
+        .unwrap();
+        assert!(journal.inspect_stream_holds(&mut Vec::new()).unwrap());
+        let changes = journal.conn.total_changes();
+        for owner in [
+            HoldOwnership::Clear,
+            HoldOwnership::Active,
+            HoldOwnership::Unknown,
+        ] {
+            for time in [None, Some(0), Some(u64::MAX), Some(99)] {
+                let retry = journal
+                    .stream_resolve_test_hold(&handle, 1, owner, time)
+                    .unwrap();
+                assert_eq!(retry.disposition, ResolutionDisposition::AlreadyResolved);
+                assert_eq!(retry.entry, result.entry);
+                assert_eq!(retry.at_unix_s, result.at_unix_s);
+            }
+        }
+        assert_eq!(journal.conn.total_changes(), changes);
+        assert!(!journal.stream_holds_dirty);
+        assert!(matches!(
+            journal.stream_resolve_test_hold(&handle, 2, HoldOwnership::Clear, Some(20)),
+            Err(Error::Invalid("stream_hold_stale_revision"))
+        ));
+        let app = cgka_traits::app_event::MarmotAppEvent::decode(&publication.payload).unwrap();
+        let content = app.content.as_bytes();
+        let attempt: (i64, i64, i64) = journal
+            .conn
+            .query_row(
+                "SELECT last_ms,attempt,created FROM stream_attempts WHERE k=?1",
+                [&publication.stream_key],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(attempt, (1_000, 1, 1));
+        assert_eq!(journal.stream_records().unwrap()[0].key(), record.key());
+        for remove_old_rows in [false, true] {
+            if remove_old_rows {
+                journal
+                    .conn
+                    .execute_batch("DELETE FROM stream_attempts; DELETE FROM live_streams;")
+                    .unwrap();
+            }
+            let changes = journal.conn.total_changes();
+            journal
+                .stream_enqueue_attempt(&publication.stream_key, content, 81_000, |_| {
+                    panic!("retired bytes must not build an event")
+                })
+                .unwrap();
+            journal.stream_queue_publication(&publication).unwrap();
+            assert_eq!(journal.conn.total_changes(), changes);
+        }
+        let mut other_group = record;
+        other_group.group = vec![77];
+        assert_ne!(other_group.key(), publication.stream_key);
+        journal.stream_insert(&other_group).unwrap();
+        let other_publication = StreamPublication {
+            group: other_group.group.clone(),
+            stream_key: other_group.key(),
+            ..publication.clone()
+        };
+        journal
+            .stream_enqueue_attempt(&other_group.key(), content, 81_000, |created| {
+                assert_eq!(created, 81);
+                let event = cgka_traits::app_event::MarmotAppEvent::new(
+                    hex::encode(other_group.binding.server),
+                    created,
+                    STREAM_KIND,
+                    vec![STREAM_TAG.map(str::to_owned).to_vec()],
+                    app.content.clone(),
+                );
+                Ok(StreamPublication {
+                    event_id: event.id.clone(),
+                    payload: event.encode().unwrap(),
+                    ..other_publication
+                })
+            })
+            .unwrap();
+        assert_eq!(
+            journal.stream_publications().unwrap()[0].group,
+            other_group.group
+        );
+        assert_eq!(
+            journal
+                .stream_attempt(&publication.stream_key, b"different frame", 81_000)
+                .unwrap(),
+            Some(81)
+        );
+        let (_other_directory, mut other_profile) = setup();
+        assert!(matches!(
+            other_profile.stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20)),
+            Err(Error::Invalid("stream_hold_unknown"))
+        ));
+        assert_eq!(
+            other_profile
+                .stream_attempt(&publication.stream_key, content, 81_000)
+                .unwrap(),
+            Some(81)
+        );
+    }
+
+    #[test]
+    fn stream_hold_resolution_checks_revision_ownership_attempt_and_ack() {
+        let (_directory, mut journal) = setup();
+        let (_record, publication, handle) = held_cancel(&mut journal);
+        for (argument, revision, owner, expected) in [
+            ("bad-handle", 1, HoldOwnership::Unknown, "invalid_request"),
+            (
+                handle.as_str(),
+                0,
+                HoldOwnership::Unknown,
+                "invalid_request",
+            ),
+            (
+                handle.as_str(),
+                2,
+                HoldOwnership::Unknown,
+                "stream_hold_stale_revision",
+            ),
+            (
+                handle.as_str(),
+                1,
+                HoldOwnership::Unknown,
+                "stream_hold_owner_unknown",
+            ),
+            (
+                handle.as_str(),
+                1,
+                HoldOwnership::Active,
+                "stream_hold_transport_owned",
+            ),
+        ] {
+            assert!(matches!(
+                journal.stream_resolve_test_hold(argument, revision, owner, Some(20)),
+                Err(Error::Invalid(code)) if code == expected
+            ));
+        }
+        let changes = journal.conn.total_changes();
+        for time in [None, Some(0), Some(u64::MAX)] {
+            assert!(matches!(
+                journal.stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, time),
+                Err(Error::Invalid("clock"))
+            ));
+        }
+        assert_eq!(journal.conn.total_changes(), changes);
+        assert!(!journal.stream_holds_dirty);
+        for sql in [
+            "UPDATE stream_publication_holds SET logical_digest=zeroblob(32);",
+            "UPDATE stream_publication_holds SET category='response';",
+            "UPDATE stream_attempts SET created=2;",
+            "UPDATE stream_attempts SET attempt=0;",
+            "UPDATE stream_attempts SET digest=zeroblob(32);",
+            "DELETE FROM stream_attempts;",
+            "UPDATE stream_publications SET payload=x'ff';",
+            "UPDATE stream_publications SET k='wrong';",
+            "UPDATE stream_publication_holds SET revision=9223372036854775807;",
+        ] {
+            let (_fixture, mut corrupted) = setup();
+            let (_, _, damaged_handle) = held_cancel(&mut corrupted);
+            corrupted.conn.execute_batch(sql).unwrap();
+            let revision = if sql.contains("9223372036854775807") {
+                i64::MAX
+            } else {
+                1
+            };
+            assert!(
+                matches!(
+                    corrupted.stream_resolve_test_hold(
+                        &damaged_handle,
+                        revision,
+                        HoldOwnership::Clear,
+                        Some(20)
+                    ),
+                    Err(Error::Storage("stream_hold_integrity"))
+                ),
+                "{sql}"
+            );
+            assert!(!corrupted.stream_holds_dirty);
+            match sql {
+                "UPDATE stream_attempts SET digest=zeroblob(32);"
+                | "DELETE FROM stream_attempts;" => {
+                    corrupted
+                        .stream_publication_state_at(
+                            &publication.group,
+                            &publication.event_id,
+                            "acked",
+                            21_000,
+                        )
+                        .unwrap();
+                    assert!(matches!(
+                        corrupted.stream_resolve_test_hold(
+                            &damaged_handle,
+                            1,
+                            HoldOwnership::Clear,
+                            Some(20)
+                        ),
+                        Err(Error::Invalid("stream_hold_already_acked"))
+                    ));
+                }
+                _ => {}
+            }
+        }
+        journal
+            .stream_publication_state_at(&publication.group, &publication.event_id, "acked", 21_000)
+            .unwrap();
+        assert!(matches!(
+            journal.stream_resolve_test_hold(&handle, 73, HoldOwnership::Unknown, None),
+            Err(Error::Invalid("stream_hold_already_acked"))
+        ));
+    }
+
+    #[test]
+    fn stream_hold_resolution_prepared_and_queued_recover_through_ordinary_ack() {
+        for state in ["prepared", "queued"] {
+            let (_directory, mut journal) = setup();
+            let (_, publication, handle) = held_cancel(&mut journal);
+            // Simulate a held handle with stale outbox state to exercise the
+            // refusal. Normally the journal creates a hold only on uncertainty.
+            journal
+                .conn
+                .execute("UPDATE stream_publications SET state=?1", [state])
+                .unwrap();
+            assert!(matches!(
+                journal.stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20)),
+                Err(Error::Invalid("stream_hold_not_uncertain"))
+            ));
+            // Restore the legal prepared or queued fixture before exercising
+            // the complete ordinary recovery and ACK path.
+            journal
+                .conn
+                .execute(
+                    "DELETE FROM stream_publication_holds WHERE handle=?1",
+                    [&handle],
+                )
+                .unwrap();
+            journal
+                .stream_publication_state_at(
+                    &publication.group,
+                    &publication.event_id,
+                    "uncertain",
+                    20_000,
+                )
+                .unwrap();
+            let mut observed = Vec::new();
+            journal.inspect_stream_holds(&mut observed).unwrap();
+            let recovered = &observed[0].entry.handle;
+            journal
+                .stream_publication_state_at(
+                    &publication.group,
+                    &publication.event_id,
+                    "acked",
+                    21_000,
+                )
+                .unwrap();
+            assert!(matches!(
+                journal.stream_resolve_test_hold(recovered, 1, HoldOwnership::Clear, Some(20)),
+                Err(Error::Invalid("stream_hold_already_acked"))
+            ));
+        }
+    }
+
+    #[test]
+    fn stream_hold_resolution_releases_one_slot_in_a_full_outbox() {
+        let (_directory, mut journal) = setup();
+        let (mut record, publication, handle) = held_cancel(&mut journal);
+        journal.conn.execute_batch(
+            "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<1023)
+             INSERT INTO stream_publications(group_id,event_id,k,payload,state)
+             SELECT x'63',printf('%d',n),'other',x'','unsubmitted' FROM numbers;"
+        ).unwrap();
+        record.binding.stream = [10; 16];
+        journal.stream_insert(&record).unwrap();
+        let next = cancel_response_publication(&record);
+        assert!(matches!(
+            journal.stream_queue_publication(&next),
+            Err(Error::Invalid("stream_publication_capacity"))
+        ));
+        journal
+            .stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20))
+            .unwrap();
+        assert!(
+            !journal
+                .stream_publication_owned(&publication.group, &publication.event_id)
+                .unwrap()
+        );
+        assert_eq!(journal.stream_publications().unwrap().len(), 1023);
+        journal.stream_queue_publication(&next).unwrap();
+        assert_eq!(journal.stream_publications().unwrap().len(), 1024);
+        assert!(
+            journal
+                .stream_publication_owned(&next.group, &next.event_id)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn stream_hold_resolution_retries_across_independent_profile_leases() {
+        let home = super::super::private_test_directory();
+        let lease = crate::identity::ProfileLease::acquire(home.path(), "test").unwrap();
+        let path = home.path().join("test/journal.db");
+        let account = hex::encode([2; 32]);
+        let mut journal = Journal::open(&path, &[7; 32], &account).unwrap();
+        let (_, _, handle) = held_cancel(&mut journal);
+        let result = journal
+            .stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20))
+            .unwrap();
+        assert!(matches!(
+            crate::identity::ProfileLease::acquire(home.path(), "test"),
+            Err(Error::Identity("profile_in_use"))
+        ));
+        drop(journal);
+        drop(lease);
+        for _ in 0..2 {
+            let _lease = crate::identity::ProfileLease::acquire(home.path(), "test").unwrap();
+            let mut journal = Journal::open(&path, &[7; 32], &account).unwrap();
+            let changes = journal.conn.total_changes();
+            let retry = journal
+                .stream_resolve_test_hold(&handle, 1, HoldOwnership::Unknown, None)
+                .unwrap();
+            assert_eq!(retry.disposition, ResolutionDisposition::AlreadyResolved);
+            assert_eq!(retry.entry, result.entry);
+            assert_eq!(journal.conn.total_changes(), changes);
+        }
+    }
+
+    #[test]
+    fn stream_hold_resolution_rolls_back_and_replay_never_prunes() {
+        let (_directory, mut journal) = setup();
+        let (_record, mut publication, handle) = held_cancel(&mut journal);
+        journal
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER refuse_outbox_delete BEFORE DELETE ON stream_publications
+             BEGIN SELECT RAISE(ABORT, 'fixture'); END;",
+            )
+            .unwrap();
+        assert!(
+            journal
+                .stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20))
+                .is_err()
+        );
+        assert!(!journal.stream_holds_dirty);
+        assert!(
+            journal
+                .stream_publication_owned(&publication.group, &publication.event_id)
+                .unwrap()
+        );
+        assert!(
+            journal
+                .stream_resolution_key(&publication.group, &publication.event_id)
+                .unwrap()
+                .is_none()
+        );
+        journal
+            .conn
+            .execute_batch("DROP TRIGGER refuse_outbox_delete;")
+            .unwrap();
+        journal
+            .stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20))
+            .unwrap();
+        journal.conn.execute_batch(
+            "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<992)
+             INSERT INTO stream_publications(group_id,event_id,k,payload,state)
+             SELECT x'63',printf('%d',n),'other',x'','acked' FROM numbers;"
+        ).unwrap();
+        let changes = journal.conn.total_changes();
+        journal.stream_queue_publication(&publication).unwrap();
+        publication.stream_key = "wrong".into();
+        assert!(matches!(
+            journal.stream_queue_publication(&publication),
+            Err(Error::Storage("stream_hold_integrity"))
+        ));
+        assert_eq!(journal.conn.total_changes(), changes);
+        assert_eq!(journal.stream_publications().unwrap().len(), 992);
+        for from in [2, i64::MAX] {
+            journal
+                .conn
+                .execute(
+                    "UPDATE stream_publication_holds SET resolved_from_revision=?1",
+                    [from],
+                )
+                .unwrap();
+            assert!(matches!(
+                journal.stream_resolve_test_hold(&handle, from, HoldOwnership::Unknown, None),
+                Err(Error::Storage("stream_hold_integrity"))
+            ));
+        }
+    }
+
+    #[test]
+    fn stream_hold_resolution_capacity_keeps_ack_available() {
+        let (_directory, mut journal) = setup();
+        let (_, publication, handle) = held_cancel(&mut journal);
+        journal.conn.execute_batch(
+            "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<4096)
+             INSERT INTO stream_publication_holds(group_id,event_id,handle,revision,category,
+                                                 outcome,k,evidence,resolved_from_revision,resolved_at_unix_s)
+             SELECT x'63',printf('%d',n),printf('%032x',n),2,'unknown',
+                    'operator_resolved','other','none',1,1 FROM numbers;",
+        ).unwrap();
+        assert!(matches!(
+            journal.stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20)),
+            Err(Error::Invalid("stream_hold_capacity"))
+        ));
+        assert!(!journal.stream_holds_dirty);
+        assert!(
+            journal
+                .stream_publication_owned(&publication.group, &publication.event_id)
+                .unwrap()
+        );
+        journal
+            .stream_publication_state_at(&publication.group, &publication.event_id, "acked", 22_000)
+            .unwrap();
+        assert!(matches!(
+            journal.stream_resolve_test_hold(&handle, 1, HoldOwnership::Clear, Some(20)),
+            Err(Error::Invalid("stream_hold_already_acked"))
+        ));
     }
 
     #[test]
@@ -950,6 +1446,37 @@ mod tests {
     #[test]
     fn stream_hold_upgrade_keeps_legacy_unknowns_and_stable_handles() {
         let (directory, mut journal) = setup();
+        let check_format = |journal: &Journal| {
+            let version: i64 = journal
+                .conn
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap();
+            assert_eq!(version, 8);
+            for (name, columns, outcome) in [
+                (
+                    "stream_hold_resolved_digest",
+                    "(k,logical_digest)",
+                    "operator_resolved",
+                ),
+                (
+                    "stream_hold_ack_history",
+                    "(ack_order,handle)",
+                    "transport_acked",
+                ),
+            ] {
+                let sql: String = journal
+                    .conn
+                    .query_row(
+                        "SELECT sql FROM sqlite_master WHERE type='index' AND name=?1",
+                        [name],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert!(sql.contains(columns));
+                assert!(sql.ends_with(&format!("WHERE outcome='{outcome}'")));
+            }
+        };
+        check_format(&journal);
         let r = record(4);
         journal.stream_insert(&r).unwrap();
         let good = cancel_response_publication(&r);
@@ -982,11 +1509,7 @@ mod tests {
         };
         let account = hex::encode([2; 32]);
         let journal = Journal::open(&path, &[7; 32], &account).unwrap();
-        let stored_version: i64 = journal
-            .conn
-            .pragma_query_value(None, "user_version", |row| row.get(0))
-            .unwrap();
-        assert_eq!(stored_version, 8);
+        check_format(&journal);
         let rows = read_rows(&journal);
         assert_eq!(rows.len(), 2);
         assert_ne!(rows[0].0, rows[1].0);
@@ -994,6 +1517,7 @@ mod tests {
         assert_eq!((rows[1].1, rows[1].2.as_str()), (None, "unknown"));
         drop(journal);
         let journal = Journal::open(&path, &[7; 32], &account).unwrap();
+        check_format(&journal);
         assert_eq!(read_rows(&journal), rows);
     }
 
@@ -1034,6 +1558,10 @@ mod tests {
     #[test]
     fn stream_hold_ack_history_prunes_the_oldest_commit() {
         let (_directory, mut journal) = setup();
+        let (_, retired_pub, retired_handle) = held_cancel(&mut journal);
+        let retired = journal
+            .stream_resolve_test_hold(&retired_handle, 1, HoldOwnership::Clear, Some(20))
+            .unwrap();
         let r = record(5);
         journal.stream_insert(&r).unwrap();
         let p = cancel_response_publication(&r);
@@ -1055,6 +1583,21 @@ mod tests {
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).unwrap();
         assert_eq!((count, first, last), (1024, 2, 1025));
+        let operator_rows: i64 = journal.conn.query_row(
+            "SELECT count(*) FROM stream_publication_holds WHERE outcome='operator_resolved' AND handle=?1",
+            [&retired.entry.handle],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(operator_rows, 1);
+        let exact_rows: i64 = journal
+            .conn
+            .query_row(
+                "SELECT count(*) FROM stream_publication_holds WHERE group_id=?1 AND event_id=?2",
+                params![retired_pub.group, retired_pub.event_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(exact_rows, 1);
     }
 
     #[test]

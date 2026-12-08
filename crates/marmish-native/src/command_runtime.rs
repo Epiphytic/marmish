@@ -614,7 +614,7 @@ impl MdkOwner {
         for published in &effects.published_app_messages {
             if self
                 .journal
-                .stream_publication_owned(published.group_id.as_slice(), &published.app_event_id)?
+                .stream_owns_application(published.group_id.as_slice(), &published.app_event_id)?
             {
                 continue;
             }
@@ -652,7 +652,7 @@ impl MdkOwner {
         for failed in &effects.failed_app_messages {
             if self
                 .journal
-                .stream_publication_owned(failed.group_id.as_slice(), &failed.app_event_id)?
+                .stream_owns_application(failed.group_id.as_slice(), &failed.app_event_id)?
             {
                 continue;
             }
