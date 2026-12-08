@@ -1,4 +1,7 @@
 //! Local checked attachment primitives for the future authenticated supervisor.
+#[cfg(all(test, target_os = "linux"))]
+#[path = "terminal_existing_owner.rs"]
+mod existing_owner;
 #[path = "terminal_backend_os.rs"]
 mod os;
 #[path = "terminal_backend_paths.rs"]
@@ -53,6 +56,16 @@ impl CheckedLaunch {
     }
 
     pub fn launch(&self, generation: u64, rows: u16, cols: u16) -> Result<Attachment> {
+        self.launch_with(generation, rows, cols, drop)
+    }
+
+    fn launch_with(
+        &self,
+        generation: u64,
+        rows: u16,
+        cols: u16,
+        failed: impl FnOnce(Attachment),
+    ) -> Result<Attachment> {
         if generation == 0 {
             return Err(STALE);
         }
@@ -87,10 +100,17 @@ impl CheckedLaunch {
             child: Some(ChildState::new(child)),
             reaper,
         };
-        let child = attachment.child.as_mut().ok_or(LAUNCH)?;
-        await_status(reader, child, Instant::now() + STATUS_DEADLINE)?;
-        exec_grace(child, Instant::now() + EXEC_GRACE)?;
-        Ok(attachment)
+        let status = attachment.child.as_mut().ok_or(LAUNCH).and_then(|child| {
+            await_status(reader, child, Instant::now() + STATUS_DEADLINE)
+                .and_then(|()| exec_grace(child, Instant::now() + EXEC_GRACE))
+        });
+        match status {
+            Ok(()) => Ok(attachment),
+            Err(error) => {
+                failed(attachment);
+                Err(error)
+            }
+        }
     }
 }
 
