@@ -7,6 +7,19 @@ and encrypted per-peer status. The proposed shell grant is separate from
 command policy. Discovery suggests keys for confirmation and never modifies
 existing grants on its own. The roadmap describes future behavior.
 
+The terminal integration branch includes local PTY attachment to an existing
+tmux session owned by the daemon's unprivileged Unix account. The private
+worker validates the executable and socket paths, matches the exact session
+name, fences writes and resizes by attachment generation, and retains
+ownership until the attachment child is reaped. Detaching preserves the pane.
+Worker launch checks the initial exec handshake and a short observation window.
+A later tmux refusal is reported through child exit and PTY hangup.
+The worker has no Marmot transport or remote admission path. The
+[local tmux evidence](validation/terminal-local-worker.md) covers Linux AMD64.
+Installed Linux ARM64 and macOS qualification are pending. On macOS,
+qualification must verify how shutdown handles group signal errors when
+the session leader is waitable and the attachment still owns cleanup.
+
 **CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
 do not launch GitHub-hosted qualification as an implicit fallback. The
 [self-hosted migration plan](phases/self-hosted-ci.md) preserves the earlier

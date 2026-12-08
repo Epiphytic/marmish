@@ -1004,6 +1004,15 @@ pub fn main(daemon_binary: bool) -> ExitCode {
     let raw = std::env::args_os().collect::<Vec<_>>();
     if raw
         .get(1)
+        .is_some_and(|arg| arg == OsStr::new(crate::terminal_backend::WORKER_ENTRYPOINT))
+    {
+        if daemon_binary {
+            crate::terminal_backend::worker_entry(&raw[2..])
+        }
+        return ExitCode::from(125);
+    }
+    if raw
+        .get(1)
         .is_some_and(|arg| arg == OsStr::new(marmish_stream::copy_protocol::HELPER_ENTRYPOINT))
     {
         return copy_helper(&raw);
