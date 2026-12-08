@@ -213,7 +213,7 @@
 {"path":"crates/marmish-native/src/stream_service.rs","language":"rust","mode":"100644","sha256":"da071465b9728058e5a42d1d7a05114988d658221a50c19cf27e399096730360","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/stream_session.rs","language":"rust","mode":"100644","sha256":"285445fca5d56a6ae4bb0037c3817b128d3d8a4b1842999292799d3d547a6543","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/stream_store.rs","language":"rust","mode":"100644","sha256":"4e42e7c7f5a170dbfdad75b321bf6f1e2e58e2c301347dec2717af7f014d7423","parse_status":"parsed"}
-{"path":"crates/marmish-native/src/transport.rs","language":"rust","mode":"100644","sha256":"5490e5d39761df1fc386249c3e901a920c4343257836908a6f46746a22c06800","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/transport.rs","language":"rust","mode":"100644","sha256":"97c8da225d712c1f57ceccf584c99821a21138067f499cafd42d6073b0583428","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/worker_entry.rs","language":"rust","mode":"100644","sha256":"5eb71e616fbddbb55b98d2bf61c0284405d0cd4d9e1b5f1bcb64ed0beae3fce5","parse_status":"parsed"}
 {"path":"crates/marmish-native/tests/process_limits.rs","language":"rust","mode":"100644","sha256":"47a5d6d6fc37526a3a0d6ec825d99c1c5a13aa8cdc93479db673d88f6e727057","parse_status":"parsed"}
 {"path":"crates/marmish-prototype/Cargo.toml","language":"inventory","mode":"100644","sha256":"7c34b6353950fb24db84c27c1191d8ea628f21e0320820131315ca7b497c9ca9","parse_status":"inventory"}

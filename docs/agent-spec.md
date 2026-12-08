@@ -619,6 +619,11 @@ Tor auto routes ordinary relays directly and onion relays through Arti; always
 uses Arti for every relay, and off refuses onion endpoints. Route failure never
 changes the selected route. Mixed auto sets intentionally permit direct traffic.
 
+The native WebSocket writer leaves the close path available to the SDK after
+a local frame-limit or cancellation refusal. A relay connection holds its
+configured connection slot until both halves are dropped. See the
+[native WebSocket shutdown validation](validation/native-websocket-shutdown.md).
+
 Relay publication confirms relay acceptance, not peer decryption, command
 admission, output consumption or process completion. Native source ACKs and
 frozen outgoing-event obligations are tracked independently of application TTL.

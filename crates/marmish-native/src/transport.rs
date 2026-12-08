@@ -6,7 +6,7 @@
 use crate::{Error, Result};
 use arti_client::{BootstrapBehavior, TorClient, config::TorClientConfigBuilder};
 use async_wsocket::Message;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, StreamExt, stream::SplitSink};
 use nostr::types::Url;
 use nostr_sdk::prelude::SignerAuthenticator;
 use nostr_sdk::transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport};
@@ -16,9 +16,11 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{Mutex, Semaphore};
@@ -583,23 +585,12 @@ impl RelayConnector {
                 .map_err(|_| Error::Transport("websocket_handshake"))?;
         crate::diagnostics::event("websocket_handshake", "ready");
         let (sink, stream) = socket.split();
-        let sink_permit = permit.clone();
-        let cancelled = self.0.cancelled.clone();
-        let sink =
-            sink.sink_map_err(|_| sdk_error("websocket_write"))
-                .with(move |message: Message| {
-                    let _permit = sink_permit.clone();
-                    let cancelled = cancelled.clone();
-                    async move {
-                        if cancelled.is_cancelled() {
-                            return Err(sdk_error("shutdown"));
-                        }
-                        if message.len() > max {
-                            return Err(sdk_error("frame_limit"));
-                        }
-                        Ok::<NativeMessage, nostr_sdk::error::Error>(message.into())
-                    }
-                });
+        let sink = RelaySink {
+            sink,
+            _permit: permit.clone(),
+            cancelled: self.0.cancelled.clone(),
+            max,
+        };
         let stream = stream
             .take_until(self.0.cancelled.clone().cancelled_owned())
             .map(move |message| {
@@ -614,6 +605,59 @@ impl RelayConnector {
 
 trait NetworkStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> NetworkStream for T {}
+
+struct RelaySink {
+    sink: SplitSink<tokio_tungstenite::WebSocketStream<Box<dyn NetworkStream>>, NativeMessage>,
+    _permit: Arc<tokio::sync::OwnedSemaphorePermit>,
+    cancelled: CancellationToken,
+    max: usize,
+}
+
+impl Sink<Message> for RelaySink {
+    type Error = nostr_sdk::error::Error;
+
+    fn poll_ready(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<std::result::Result<(), Self::Error>> {
+        Pin::new(&mut self.get_mut().sink)
+            .poll_ready(cx)
+            .map_err(|_| sdk_error("websocket_write"))
+    }
+
+    fn start_send(self: Pin<&mut Self>, message: Message) -> std::result::Result<(), Self::Error> {
+        let this = self.get_mut();
+        // Validate before the native sink takes ownership. Flush and close must
+        // still reach that sink after a refusal or local shutdown.
+        if this.cancelled.is_cancelled() {
+            return Err(sdk_error("shutdown"));
+        }
+        if message.len() > this.max {
+            return Err(sdk_error("frame_limit"));
+        }
+        Pin::new(&mut this.sink)
+            .start_send(message.into())
+            .map_err(|_| sdk_error("websocket_write"))
+    }
+
+    fn poll_flush(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<std::result::Result<(), Self::Error>> {
+        Pin::new(&mut self.get_mut().sink)
+            .poll_flush(cx)
+            .map_err(|_| sdk_error("websocket_write"))
+    }
+
+    fn poll_close(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<std::result::Result<(), Self::Error>> {
+        Pin::new(&mut self.get_mut().sink)
+            .poll_close(cx)
+            .map_err(|_| sdk_error("websocket_write"))
+    }
+}
 
 async fn tls_stream(stream: Box<dyn NetworkStream>, host: &str) -> Result<Box<dyn NetworkStream>> {
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -727,6 +771,7 @@ impl WebSocketTransport for RelayConnector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::SinkExt;
 
     #[test]
     fn white_noise_defaults_are_canonical_and_follow_route_policy() {
@@ -1213,5 +1258,51 @@ mod tests {
             Message::Binary(bytes)
         );
         assert!(sink.send(Message::Binary(vec![0; 1025])).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn close_after_local_frame_limit_refusal() {
+        assert_writer_closes_after_refusal(false, 1025, "frame_limit").await;
+    }
+
+    #[tokio::test]
+    async fn close_after_local_connector_shutdown_refusal() {
+        assert_writer_closes_after_refusal(true, 16, "shutdown").await;
+    }
+
+    async fn assert_writer_closes_after_refusal(shutdown: bool, size: usize, reason: &str) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        timeout_at(deadline, async {
+            let (connector, mut sink, mut stream, mut peer) = memory_socket(1024).await;
+            if shutdown {
+                connector.shutdown(deadline).await.unwrap();
+                assert!(stream.next().await.is_none());
+            }
+            let error = sink.send(Message::Binary(vec![0; size])).await.unwrap_err();
+            assert_eq!(error.kind(), nostr_sdk::error::ErrorKind::Transport);
+            assert_eq!(
+                std::error::Error::source(&error).unwrap().to_string(),
+                reason
+            );
+
+            let (closed, frame) = tokio::join!(sink.close(), peer.next());
+            closed.unwrap();
+            assert!(matches!(frame, Some(Ok(NativeMessage::Close(_)))));
+
+            let slot = &connector.0.slots[0];
+            assert_eq!(slot.available_permits(), 0);
+            if shutdown {
+                drop(stream);
+                assert_eq!(slot.available_permits(), 0);
+                drop(sink);
+            } else {
+                drop(sink);
+                assert_eq!(slot.available_permits(), 0);
+                drop(stream);
+            }
+            assert_eq!(slot.available_permits(), 1);
+        })
+        .await
+        .expect("local WebSocket teardown exceeded its deadline");
     }
 }
