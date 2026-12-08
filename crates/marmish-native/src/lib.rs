@@ -91,3 +91,6 @@ pub mod worker_entry;
 
 #[cfg(test)]
 mod peer_offer_wire;
+
+#[cfg(all(test, target_os = "linux"))]
+mod peer_pending_native_probe;
