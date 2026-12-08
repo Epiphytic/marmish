@@ -1,4 +1,5 @@
 pub mod assembly;
+mod copy;
 mod handlers;
 use crate::command_cli::{self, Action, Context, Selection, Selector, StdinMode};
 use crate::command_config::CommandConfig;
@@ -557,7 +558,7 @@ async fn dispatch_stream(
             )
             .await
         }
-        Some(FrontendCommand::Put(copy) | FrontendCommand::Get(copy)) => {
+        Some(command @ (FrontendCommand::Put(copy) | FrontendCommand::Get(copy))) => {
             let target = stream_preparation(
                 &mut signals,
                 resolve_target(config, args, Some(&copy.remote)),
@@ -567,26 +568,16 @@ async fn dispatch_stream(
                 context,
                 target.remote,
                 target.relays,
-                crate::copy_cli::Options {
-                    direction: if matches!(args.command, Some(FrontendCommand::Put(_))) {
+                copy.options(
+                    if matches!(command, FrontendCommand::Put(_)) {
                         marmish_stream::copy_protocol::Direction::Put
                     } else {
                         marmish_stream::copy_protocol::Direction::Get
                     },
-                    source: copy.source.clone(),
-                    destination: copy.target.clone(),
-                    resume: copy.resume.clone(),
-                    overwrite: copy.overwrite,
-                    preserve_mode: copy.preserve_mode,
-                    preserve_mtime: copy.preserve_mtime,
-                    compress: copy.compress,
-                    idle: Duration::from_secs(copy.idle_seconds),
-                    keepalive: Duration::from_secs(copy.keepalive_seconds),
-                    probe: Duration::from_secs(copy.probe_seconds),
-                    retention: config.limits().copy_receipt_retention.as_secs(),
-                    new_session: args.new_session,
-                    signals: signals.take().ok_or(Error::Invalid("stream_signal"))?,
-                },
+                    config.limits().copy_receipt_retention,
+                    args.new_session,
+                    signals.take().ok_or(Error::Invalid("stream_signal"))?,
+                ),
             )
             .await
         }
@@ -594,31 +585,7 @@ async fn dispatch_stream(
             forget,
             revision,
             acknowledge_retained_state,
-        }) => {
-            if let Some(namespace) = forget {
-                if !acknowledge_retained_state {
-                    return Err(Error::Invalid("copy_forget_acknowledgement"));
-                }
-                crate::copy_local_gc::forget(
-                    &context,
-                    namespace.clone(),
-                    revision.ok_or(Error::Invalid("copy_forget_revision"))?,
-                )
-                .await?;
-                use std::io::Write;
-                let _ = writeln!(
-                    std::io::stderr().lock(),
-                    "marmish copy: index record forgotten; retained files were not removed and require manual inspection"
-                );
-            } else {
-                println!(
-                    "{}",
-                    serde_json::to_string(&crate::copy_local_gc::inspect(&context).await?)
-                        .map_err(|_| Error::Invalid("report_encoding"))?
-                );
-            }
-            Ok(0)
-        }
+        }) => copy::receipts(&context, forget, *revision, *acknowledge_retained_state).await,
         Some(FrontendCommand::Streams { destination }) => {
             let remote = target_filter(config, args, destination.as_deref()).await?;
             crate::stream_cli::list(&context, remote).await

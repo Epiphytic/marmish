@@ -92,10 +92,11 @@
 {"path":"crates/marmish-native/src/bin/marmish-worker.rs","language":"rust","mode":"100644","sha256":"e45cc13e105725abee423761bd94079ef90e772e44ed181fcd133e31184dfbbb","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/bin/marmish.rs","language":"rust","mode":"100644","sha256":"ba9a7103998ae8b981ca18fcd31da8e022b865d27afbcda3669dcd31f8b232cd","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/bin/marmishd.rs","language":"rust","mode":"100644","sha256":"3281ade5af8c2aebed6e44a6b6c99480bea9103111c1bba1bff28b9b44b42901","parse_status":"parsed"}
-{"path":"crates/marmish-native/src/cli.rs","language":"rust","mode":"100644","sha256":"9bf71982a9987e222186be5a06507f74761d841e64665dbe2421f1b216b8db49","parse_status":"recovered"}
+{"path":"crates/marmish-native/src/cli.rs","language":"rust","mode":"100644","sha256":"40ba76ab0cb3c0f01e112d92558df51a937d957ef7aa0e8705ba80160ac090c3","parse_status":"recovered"}
 {"path":"crates/marmish-native/src/cli/assembly.rs","language":"rust","mode":"100644","sha256":"f1deb70b96c8eec25207ac61054f2815afe373040ec089299544e60a92d09af4","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/cli/assembly/commands.rs","language":"rust","mode":"100644","sha256":"048e5f54180ba065ac8f335e783df538fb92343d9c1675e5690db7fefd7f4ebb","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/cli/assembly_tests.rs","language":"rust","mode":"100644","sha256":"b266ec3a809683049a88f34f2df9a06e90e750bc3da0a7d7417f2a7f274bac1e","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/cli/copy.rs","language":"rust","mode":"100644","sha256":"4ab51674444ac8f0520a5413f4ccd7ab8b4b327042e6a6035f1d109732e713dd","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/cli/handlers.rs","language":"rust","mode":"100644","sha256":"0ddbcf0e99041af6473e72a4853b08ff9c602951b2be05bc8ca612a74a9ec3c5","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/command_adapter.rs","language":"rust","mode":"100644","sha256":"6362737a28d9041cb2a85439dcefb3bf0eb16effc43be1a81310b58a36c9c8b3","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/command_check.rs","language":"rust","mode":"100644","sha256":"1da7b2db386df72b5cf02a7fd2b1e5e7502ba2e7db7473adcb38873a0d4b41e5","parse_status":"parsed"}
