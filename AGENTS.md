@@ -18,7 +18,7 @@ on-disk compatibility because there is no installed base. Use fresh v0.2 formats
 do not add legacy storage migration work to preserve experimental state.
 
 The user explicitly authorized building and publishing the new v0.2 release.
-The phased Claude-review, Beads, validation and dual-mirror rules still apply.
+The phased review, Beads, validation and dual-mirror rules still apply.
 Do not resume cancelled v0.1 work or publish its cancelled experimental.3
 candidate while implementing the replacement.
 
@@ -29,8 +29,8 @@ known limits. Consult [the build plan](docs/build-plan.md) for phase boundaries,
 
 ## Phased build workflow
 
-The user has authorized phased implementation using agents, independent Claude
-reviews, and committing and pushing each completed, reviewed phase or increment.
+The user has authorized phased implementation using agents, independent reviews
+with `agy`, and committing and pushing each completed, reviewed phase or increment.
 Continue through implementation and validation; a plan alone does not complete
 an implementation request. Existing authorization carries across turns unless
 the user changes it.
@@ -40,14 +40,18 @@ the user changes it.
    `bd prime` when context is missing. Keep durable project memory in Beads;
    do not create parallel Markdown task lists or ad hoc memory files.
 2. **Review the overall plan.** For a new initiative or material change in scope,
-   write or update the high-level phased build plan and review it with Claude.
-   Define phase deliverables, dependencies, boundaries and exit criteria.
+   write or update the high-level phased build plan. Define phase deliverables,
+   dependencies, boundaries and exit criteria. Start an independent review
+   from the repository worktree with `agy --mode plan --print "<prompt>"`.
+   Give the reviewer the plan path and ask for an explicit verdict and any
+   blocking findings.
 3. **Design each phase before coding.** At the start of each phase, write its
    detailed plan under `docs/phases/`. Specify interfaces, authenticated trust
    boundaries, persistence/recovery behavior, limits, test cases and acceptance
    criteria. Inspect the actual code and dependency contracts rather than
-   assuming support. Obtain Claude's independent design review, incorporate
-   useful findings and repeat until blocking design findings are resolved.
+   assuming support. Use the same `agy` plan command for independent design
+   review. Incorporate useful findings and repeat until blocking design
+   findings are resolved.
    Record the approval before implementation starts.
 4. **Implement with agents.** Delegate bounded components to agents with explicit
    interfaces and disjoint file ownership. Coordinate integration centrally;
@@ -61,17 +65,18 @@ the user changes it.
    checks. Use disposable keys, explicit relay selection and bounded workloads;
    clean up owned test processes and private state. Keep sanitized evidence
    under `docs/validation/` and report failures and limitations honestly.
-6. **Review the completed code with Claude.** Use Claude Code in
-   `--permission-mode auto`, permitting repository inspection and local tests.
+6. **Review the completed code with `agy`.** From the integration worktree, use
+   `agy --mode auto --print "<prompt>"` to permit repository inspection and local
+   tests.
    The review must inspect the integrated result, including new files and tests,
    against the approved design. Give the reviewer precise scope and prevent
    conflicting live tests or unrelated edits. Store review evidence under
    `docs/reviews/`, including reviewer/model, reviewed scope, verdict, findings
    and validation. Incorporate useful changes, run affected checks and obtain
    another review after substantive fixes. No phase closes with unresolved
-   blocking findings. If Claude or a required dependency is unavailable, record
-   the specific blocker rather than inventing approval or silently substituting
-   another reviewer.
+   blocking findings. If `agy` or a required dependency is unavailable,
+   record the specific blocker. Resume only after an independent `agy` review
+   or explicit authorization to use another reviewer.
 7. **Publish each completed phase or increment.** Update specifications and usage
    to match the implementation. Audit `.gitignore` and the exact staged diff;
    exclude identities, keys, runtime databases, command journals, output,
