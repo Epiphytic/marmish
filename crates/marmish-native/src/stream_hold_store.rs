@@ -98,10 +98,10 @@ pub(crate) enum ResolutionDisposition {
 #[cfg(test)]
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Resolution {
-    pub(super) entry: HoldEntry,
-    pub(super) from_revision: i64,
-    pub(super) at_unix_s: i64,
-    pub(super) disposition: ResolutionDisposition,
+    pub(crate) entry: HoldEntry,
+    pub(crate) from_revision: i64,
+    pub(crate) at_unix_s: i64,
+    pub(crate) disposition: ResolutionDisposition,
 }
 
 #[cfg(test)]
@@ -116,6 +116,274 @@ struct HoldResolutionRow {
 }
 
 #[cfg(test)]
+const INTEGRITY: Error = Error::Storage("stream_hold_integrity");
+#[cfg(test)]
+const STALE: Error = Error::Invalid("stream_hold_stale_revision");
+
+#[cfg(test)]
+fn validate_hold_request(handle: &str, revision: i64) -> Result<()> {
+    if !valid_handle(handle) || revision <= 0 {
+        return Err(Error::Invalid("invalid_request"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+fn read_hold(connection: &Connection, handle: &str) -> Result<HoldResolutionRow> {
+    let mut query = connection
+        .prepare(
+            "SELECT handle,revision,outcome,category,hold_since_unix_s,evidence,NULL,NULL,NULL,NULL,
+                    group_id,event_id,k,logical_digest,resolved_from_revision,resolved_at_unix_s
+             FROM stream_publication_holds WHERE handle=?1",
+        )
+        .map_err(db)?;
+    let mut rows = query.query([handle]).map_err(db)?;
+    let row = rows
+        .next()
+        .map_err(db)?
+        .ok_or(Error::Invalid("stream_hold_unknown"))?;
+    Ok(HoldResolutionRow {
+        entry: observation(row)?.entry,
+        group: row.get(10).map_err(db)?,
+        event: row.get(11).map_err(db)?,
+        key: row.get(12).map_err(db)?,
+        digest: row.get(13).map_err(db)?,
+        from_revision: row.get(14).map_err(|_| INTEGRITY)?,
+        resolved_at: row.get(15).map_err(|_| INTEGRITY)?,
+    })
+}
+
+#[cfg(test)]
+fn terminal_disposition(row: &HoldResolutionRow, revision: i64) -> Result<Option<Resolution>> {
+    match row.entry.state {
+        HoldState::OperatorResolved => {
+            let original = row
+                .from_revision
+                .filter(|from| *from > 0 && *from < row.entry.observed_revision)
+                .ok_or(INTEGRITY)?;
+            let resolved_at = row.resolved_at.filter(|time| *time > 0).ok_or(INTEGRITY)?;
+            if revision != original {
+                return Err(STALE);
+            }
+            return Ok(Some(Resolution {
+                entry: row.entry.clone(),
+                from_revision: original,
+                at_unix_s: resolved_at,
+                disposition: ResolutionDisposition::AlreadyResolved,
+            }));
+        }
+        HoldState::TransportAcked => return Err(Error::Invalid("stream_hold_already_acked")),
+        HoldState::Uncertain => {}
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+struct LiveHoldFrame {
+    payload: Vec<u8>,
+    record: Option<Vec<u8>>,
+    account: String,
+}
+
+#[cfg(test)]
+fn read_live_frame(
+    connection: &Connection,
+    row: &HoldResolutionRow,
+    revision: i64,
+) -> Result<LiveHoldFrame> {
+    let (live_key, state, payload, record, account) = connection
+        .query_row(
+            "SELECT p.k,p.state,p.payload,s.record,(SELECT account FROM binding)
+             FROM stream_publications p LEFT JOIN live_streams s ON s.k=p.k
+             WHERE p.group_id=?1 AND p.event_id=?2",
+            params![row.group, row.event],
+            |entry| {
+                Ok((
+                    entry.get::<_, String>(0)?,
+                    entry.get::<_, String>(1)?,
+                    entry.get::<_, Vec<u8>>(2)?,
+                    entry.get::<_, Option<Vec<u8>>>(3)?,
+                    entry.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or(INTEGRITY)?;
+    if live_key != row.key {
+        return Err(INTEGRITY);
+    }
+    if state != "uncertain" {
+        return Err(Error::Invalid("stream_hold_not_uncertain"));
+    }
+    if row.entry.observed_revision != revision {
+        return Err(STALE);
+    }
+
+    Ok(LiveHoldFrame {
+        payload,
+        record,
+        account,
+    })
+}
+
+#[cfg(test)]
+fn validate_hold_frame(
+    connection: &Connection,
+    row: &HoldResolutionRow,
+    LiveHoldFrame {
+        payload,
+        record,
+        account,
+    }: LiveHoldFrame,
+) -> Result<(sw::Digest, i64, i64)> {
+    let app = MarmotAppEvent::decode(&payload).map_err(|_| INTEGRITY)?;
+    if app.id != row.event || app.pubkey != account {
+        return Err(INTEGRITY);
+    }
+    let (category, digest) = validated_frame(
+        &row.group,
+        &row.key,
+        &app,
+        record.as_deref().ok_or(INTEGRITY)?,
+    )
+    .ok_or(INTEGRITY)?;
+    if HoldCategory::from_journal(category) != Some(row.entry.category)
+        || row.digest.as_deref() != Some(digest.as_slice())
+    {
+        return Err(INTEGRITY);
+    }
+    let created = i64::try_from(app.created_at)
+        .ok()
+        .filter(|time| *time > 0)
+        .ok_or(INTEGRITY)?;
+    let attempt = connection
+        .query_row(
+            "SELECT attempt FROM stream_attempts WHERE k=?1 AND digest=?2
+             AND typeof(created)='integer' AND created=?3 AND typeof(attempt)='integer' AND attempt>0",
+            params![row.key, digest.as_slice(), created],
+            |entry| entry.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or(INTEGRITY)?;
+
+    Ok((digest, created, attempt))
+}
+
+#[cfg(test)]
+fn next_hold_revision(revision: i64) -> Result<i64> {
+    revision.checked_add(1).ok_or(INTEGRITY)
+}
+
+#[cfg(test)]
+pub(crate) enum CheckedHoldTurn {
+    Resolved(Resolution),
+    Live(Box<CheckedLiveHold>),
+}
+
+#[cfg(test)]
+#[derive(Eq, PartialEq)]
+pub(crate) struct CheckedLiveHold {
+    pub entry: HoldEntry,
+    pub binding: HoldBinding,
+    stream_key: String,
+    digest: sw::Digest,
+    created: i64,
+    attempt: i64,
+    pub evidence: Option<crate::command_evidence::PublishedEvidence>,
+}
+
+#[cfg(test)]
+impl Journal {
+    pub(crate) fn fixture_hold_revision(&self, handle: &str, revision: i64) -> Result<()> {
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE stream_publication_holds SET revision=?2 WHERE handle=?1",
+                params![handle, revision],
+            )
+            .map_err(db)?;
+        if changed != 1 {
+            return Err(INTEGRITY);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn fixture_fill_resolved_holds(&self) -> Result<()> {
+        self.conn
+            .execute_batch(
+                "WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<4096)
+             INSERT INTO stream_publication_holds(
+                 group_id,event_id,handle,revision,category,outcome,
+                 resolved_from_revision,resolved_at_unix_s,k,evidence)
+             SELECT X'ee',printf('fixture-%d',n),printf('%032x',n),2,'negotiation',
+                    'operator_resolved',1,1,'unrelated-fixture','none' FROM ids",
+            )
+            .map_err(db)
+    }
+
+    pub(crate) fn check_stream_hold_turn(
+        &self,
+        handle: &str,
+        revision: i64,
+    ) -> Result<CheckedHoldTurn> {
+        validate_hold_request(handle, revision)?;
+        let row = read_hold(&self.conn, handle)?;
+        if let Some(resolution) = terminal_disposition(&row, revision)? {
+            return Ok(CheckedHoldTurn::Resolved(resolution));
+        }
+        let frame = read_live_frame(&self.conn, &row, revision)?;
+        let (digest, created, attempt) = validate_hold_frame(&self.conn, &row, frame)?;
+        next_hold_revision(revision)?;
+        let (intent, native, evidence) = self.conn
+            .query_row(
+                "SELECT intent,native_id,evidence FROM stream_publications WHERE group_id=?1 AND event_id=?2",
+                params![row.group, row.event],
+                |entry| Ok((
+                    entry.get::<_, Option<Vec<u8>>>(0)?,
+                    entry.get::<_, Option<Vec<u8>>>(1)?,
+                    entry.get::<_, Option<Vec<u8>>>(2)?,
+                )),
+            )
+            .map_err(db)?;
+        let evidence = match (native.as_ref(), evidence.as_deref()) {
+            (None, None) if row.entry.evidence == HoldEvidence::None => None,
+            (Some(native), Some(bytes))
+                if !native.is_empty()
+                    && matches!(
+                        row.entry.evidence,
+                        HoldEvidence::None | HoldEvidence::NativePublicationObserved
+                    ) =>
+            {
+                Some(
+                    crate::command_evidence::PublishedEvidence::decode(bytes)
+                        .map_err(|_| INTEGRITY)?,
+                )
+            }
+            _ => return Err(INTEGRITY),
+        };
+        if row.group.is_empty() || intent.as_ref().is_some_and(Vec::is_empty) {
+            return Err(INTEGRITY);
+        }
+        Ok(CheckedHoldTurn::Live(Box::new(CheckedLiveHold {
+            entry: row.entry,
+            binding: HoldBinding {
+                group: row.group,
+                event: row.event,
+                intent,
+                native,
+            },
+            stream_key: row.key,
+            digest,
+            created,
+            attempt,
+            evidence,
+        })))
+    }
+}
+
+#[cfg(test)]
 impl Journal {
     pub(crate) fn stream_resolve_test_hold(
         &mut self,
@@ -124,120 +392,21 @@ impl Journal {
         ownership: HoldOwnership,
         sampled_seconds: Option<u64>,
     ) -> Result<Resolution> {
-        const INTEGRITY: Error = Error::Storage("stream_hold_integrity");
-        const STALE: Error = Error::Invalid("stream_hold_stale_revision");
-        if !valid_handle(handle) || revision <= 0 {
-            return Err(Error::Invalid("invalid_request"));
-        }
-
+        // Preserve the journal-only caller's established refusal order.
+        validate_hold_request(handle, revision)?;
         let tx = self.conn.transaction().map_err(db)?;
-        let mut row = {
-            let mut query = tx.prepare(
-                "SELECT handle,revision,outcome,category,hold_since_unix_s,evidence,NULL,NULL,NULL,NULL,
-                        group_id,event_id,k,logical_digest,resolved_from_revision,resolved_at_unix_s
-                 FROM stream_publication_holds WHERE handle=?1",
-            ).map_err(db)?;
-            let mut rows = query.query([handle]).map_err(db)?;
-            let row = rows
-                .next()
-                .map_err(db)?
-                .ok_or(Error::Invalid("stream_hold_unknown"))?;
-            HoldResolutionRow {
-                entry: observation(row)?.entry,
-                group: row.get(10).map_err(db)?,
-                event: row.get(11).map_err(db)?,
-                key: row.get(12).map_err(db)?,
-                digest: row.get(13).map_err(db)?,
-                from_revision: row.get(14).map_err(|_| INTEGRITY)?,
-                resolved_at: row.get(15).map_err(|_| INTEGRITY)?,
-            }
-        };
-
-        match row.entry.state {
-            HoldState::OperatorResolved => {
-                let original = row
-                    .from_revision
-                    .filter(|from| *from > 0 && *from < row.entry.observed_revision)
-                    .ok_or(INTEGRITY)?;
-                let resolved_at = row.resolved_at.filter(|time| *time > 0).ok_or(INTEGRITY)?;
-                if revision != original {
-                    return Err(STALE);
-                }
-                return Ok(Resolution {
-                    entry: row.entry,
-                    from_revision: original,
-                    at_unix_s: resolved_at,
-                    disposition: ResolutionDisposition::AlreadyResolved,
-                });
-            }
-            HoldState::TransportAcked => return Err(Error::Invalid("stream_hold_already_acked")),
-            HoldState::Uncertain => {}
+        let mut row = read_hold(&tx, handle)?;
+        if let Some(resolution) = terminal_disposition(&row, revision)? {
+            return Ok(resolution);
         }
-
-        let (live_key, state, payload, record, account) = tx
-            .query_row(
-                "SELECT p.k,p.state,p.payload,s.record,(SELECT account FROM binding)
-             FROM stream_publications p LEFT JOIN live_streams s ON s.k=p.k
-             WHERE p.group_id=?1 AND p.event_id=?2",
-                params![row.group, row.event],
-                |entry| {
-                    Ok((
-                        entry.get::<_, String>(0)?,
-                        entry.get::<_, String>(1)?,
-                        entry.get::<_, Vec<u8>>(2)?,
-                        entry.get::<_, Option<Vec<u8>>>(3)?,
-                        entry.get::<_, String>(4)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(db)?
-            .ok_or(INTEGRITY)?;
-        if live_key != row.key {
-            return Err(INTEGRITY);
-        }
-        if state != "uncertain" {
-            return Err(Error::Invalid("stream_hold_not_uncertain"));
-        }
-        if row.entry.observed_revision != revision {
-            return Err(STALE);
-        }
+        let frame = read_live_frame(&tx, &row, revision)?;
         match ownership {
             HoldOwnership::Active => return Err(Error::Invalid("stream_hold_transport_owned")),
             HoldOwnership::Unknown => return Err(Error::Invalid("stream_hold_owner_unknown")),
             HoldOwnership::Clear => {}
         }
-        let app = MarmotAppEvent::decode(&payload).map_err(|_| INTEGRITY)?;
-        if app.id != row.event || app.pubkey != account {
-            return Err(INTEGRITY);
-        }
-        let (category, digest) = validated_frame(
-            &row.group,
-            &row.key,
-            &app,
-            record.as_deref().ok_or(INTEGRITY)?,
-        )
-        .ok_or(INTEGRITY)?;
-        if HoldCategory::from_journal(category) != Some(row.entry.category)
-            || row.digest.as_deref() != Some(digest.as_slice())
-        {
-            return Err(INTEGRITY);
-        }
-        let created = i64::try_from(app.created_at)
-            .ok()
-            .filter(|time| *time > 0)
-            .ok_or(INTEGRITY)?;
-        let attempt_matches: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM stream_attempts WHERE k=?1 AND digest=?2
-             AND typeof(created)='integer' AND created=?3 AND typeof(attempt)='integer' AND attempt>0)",
-            params![row.key, digest.as_slice(), created],
-            |entry| entry.get(0),
-        ).map_err(db)?;
-        if !attempt_matches {
-            return Err(INTEGRITY);
-        }
-
-        let next = revision.checked_add(1).ok_or(INTEGRITY)?;
+        validate_hold_frame(&tx, &row, frame)?;
+        let next = next_hold_revision(revision)?;
         let time = sampled_seconds
             .and_then(|time| i64::try_from(time).ok())
             .filter(|time| *time > 0)

@@ -503,6 +503,8 @@ struct PublicationGate {
     baseline: Arc<RwLock<Option<NostrNotificationLoss>>>,
     hold_cancellations: Arc<PublicationCancellations>,
     #[cfg(test)]
+    test_publish_attempts: Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(test)]
     stall: Arc<std::sync::Mutex<Option<Arc<PublicationStall>>>>,
 }
 impl PublicationGate {
@@ -547,6 +549,8 @@ impl TransportAdapter for PublicationGate {
         &self,
         request: TransportPublishRequest,
     ) -> std::result::Result<TransportPublishReport, TransportAdapterError> {
+        #[cfg(test)]
+        self.test_publish_attempts.fetch_add(1, Ordering::Relaxed);
         if self.blocked() {
             let failed = request
                 .target
@@ -890,6 +894,8 @@ pub struct MdkOwner {
     commands: Option<crate::command_service::CommandService>,
     streams: crate::stream_service::StreamState,
     stream_hold_monitor: Option<HoldMonitor>,
+    #[cfg(test)]
+    stream_hold_witnesses: HashMap<String, Box<crate::journal::CheckedLiveHold>>,
     command_probe: Option<command_adapter::CommandProbe>,
     command_source_cursor: Option<crate::journal::SourceCursor>,
     command_invalidation_cursor: Option<crate::journal::SourceKey>,
@@ -1011,6 +1017,8 @@ impl MdkOwner {
             baseline: Arc::new(RwLock::new(notification_loss.borrow().clone())),
             hold_cancellations: Arc::default(),
             #[cfg(test)]
+            test_publish_attempts: Arc::default(),
+            #[cfg(test)]
             stall: Arc::default(),
         };
         let runtime = mdk(AccountDeviceRuntime::open(config, || {
@@ -1056,6 +1064,8 @@ impl MdkOwner {
             commands: None,
             streams: crate::stream_service::StreamState::default(),
             stream_hold_monitor: None,
+            #[cfg(test)]
+            stream_hold_witnesses: HashMap::new(),
             command_probe: None,
             command_source_cursor: None,
             command_invalidation_cursor: None,

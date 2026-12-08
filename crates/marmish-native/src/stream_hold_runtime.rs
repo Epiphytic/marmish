@@ -7,12 +7,20 @@ use crate::Result;
 use crate::stream_hold_inspection::{
     HoldBinding, HoldIndex, HoldOwnership, HoldWatch, ObservedHold,
 };
-use cgka_traits::{GroupId, OutboundFanout, storage::QueuedOutboundIntent};
+use cgka_traits::{
+    GroupId, OutboundFanout, engine::GroupHydrationQuarantineReason, storage::QueuedOutboundIntent,
+};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 use tokio::sync::watch;
+
+#[cfg(test)]
+#[path = "stream_hold_turn.rs"]
+mod turn;
+#[cfg(test)]
+pub(super) use turn::{HoldAckFixture, HoldTurn};
 
 /// Cancelling the wrapping future aborts MDK's SDK workers without joining
 /// them, and a persistent relay can outlive them. Keep those groups uncertain
@@ -40,7 +48,7 @@ impl PublicationCancellations {
         }
     }
 
-    fn may_survive(&self, group: &GroupId) -> bool {
+    pub(super) fn may_survive(&self, group: &GroupId) -> bool {
         self.0.lock().map_or(true, |groups| match &*groups {
             CancelledGroups::None => false,
             CancelledGroups::Selected(groups) => groups.contains(group),
@@ -175,8 +183,11 @@ fn replace_owner(hold: &mut ObservedHold, replacement: HoldOwnership) -> bool {
     changed
 }
 
-fn match_fanout(binding: &HoldBinding, matching_event: &[&OutboundFanout]) -> Result<bool> {
-    let mut owned = false;
+fn match_fanout<'a>(
+    binding: &HoldBinding,
+    matching_event: &[&'a OutboundFanout],
+) -> Result<Option<&'a OutboundFanout>> {
+    let mut owned = None;
     for fanout in matching_event {
         let group_matches = fanout.group_id().is_some_and(|group| {
             group.as_slice() == binding.group
@@ -191,12 +202,75 @@ fn match_fanout(binding: &HoldBinding, matching_event: &[&OutboundFanout]) -> Re
                 .as_slice()
                 == native
         });
-        if owned || !group_matches || !native_matches {
+        if owned.is_some() || !group_matches || !native_matches {
             return Err(crate::Error::Storage("stream_hold_integrity"));
         }
-        owned = true;
+        owned = Some(*fanout);
     }
     Ok(owned)
+}
+
+pub(super) fn published_stream_fanout(
+    fanout: &OutboundFanout,
+) -> Option<marmot_session::PublishedApplicationMessage> {
+    let app = fanout.application_message()?;
+    Some(marmot_session::PublishedApplicationMessage {
+        group_id: app.group_id.clone(),
+        app_event_id: app.app_event_id.clone(),
+        message_id: fanout
+            .published_message_id()
+            .unwrap_or_else(|| fanout.message_id())
+            .clone(),
+        source_epoch: app.source_epoch,
+        retention: app.retention,
+        authority: app.authority,
+    })
+}
+
+struct BindingObservation<'fanout, 'queue> {
+    retained: Option<&'fanout OutboundFanout>,
+    queue: &'queue [QueuedOutboundIntent],
+    intent: Option<&'queue [u8]>,
+}
+
+impl BindingObservation<'_, '_> {
+    fn queued(&self) -> bool {
+        match self.intent {
+            Some(id) => self.queue.iter().any(|entry| entry.id.as_slice() == id),
+            None => !self.queue.is_empty(),
+        }
+    }
+
+    fn ownership(&self, allow_clear: impl FnOnce() -> bool) -> HoldOwnership {
+        if self.retained.is_some() || self.queued() {
+            HoldOwnership::Active
+        } else if allow_clear() {
+            HoldOwnership::Clear
+        } else {
+            HoldOwnership::Unknown
+        }
+    }
+}
+
+fn observe_binding<'fanout, 'queue>(
+    binding: &'queue HoldBinding,
+    fanouts: &[&'fanout OutboundFanout],
+    queue: &'queue [QueuedOutboundIntent],
+) -> Result<BindingObservation<'fanout, 'queue>> {
+    Ok(BindingObservation {
+        retained: match_fanout(binding, fanouts)?,
+        queue,
+        intent: binding.intent.as_deref(),
+    })
+}
+
+fn healthy_group(
+    group: &GroupId,
+    recovery: bool,
+    unhydrated: &[GroupId],
+    quarantined: &[(GroupId, GroupHydrationQuarantineReason)],
+) -> bool {
+    !recovery && !unhydrated.contains(group) && !quarantined.iter().any(|(id, _)| id == group)
 }
 
 fn classify(
@@ -206,23 +280,16 @@ fn classify(
     deadline: Instant,
     allow_clear: impl FnOnce() -> bool,
 ) -> HoldOwnership {
-    let (Ok(retained), Some(intents)) = (match_fanout(binding, fanouts), queue) else {
+    let Some(queue) = queue else {
+        return HoldOwnership::Unknown;
+    };
+    let Ok(observation) = observe_binding(binding, fanouts, queue) else {
         return HoldOwnership::Unknown;
     };
     if Instant::now() >= deadline {
         return HoldOwnership::Unknown;
     }
-    let queued = match &binding.intent {
-        Some(id) => intents.iter().any(|entry| entry.id.as_slice() == id),
-        None => !intents.is_empty(),
-    };
-    if retained || queued {
-        HoldOwnership::Active
-    } else if allow_clear() {
-        HoldOwnership::Clear
-    } else {
-        HoldOwnership::Unknown
-    }
+    observation.ownership(allow_clear)
 }
 
 impl MdkOwner {
@@ -311,10 +378,8 @@ impl MdkOwner {
                     .map_or(&[][..], Vec::as_slice);
                 classify(binding, app, queue.as_deref(), deadline, || {
                     allow_clear
-                        && !self.recovery
                         && !self.publication.hold_cancellations.may_survive(&group)
-                        && !unhydrated.contains(&group)
-                        && !quarantined.iter().any(|(g, _)| g == &group)
+                        && healthy_group(&group, self.recovery, &unhydrated, &quarantined)
                 })
             } else {
                 HoldOwnership::Unknown

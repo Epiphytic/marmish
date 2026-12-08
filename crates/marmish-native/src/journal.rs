@@ -27,8 +27,16 @@ use std::fs::{self, OpenOptions};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::Duration;
+#[cfg(test)]
+pub(crate) use stream_hold_store::{CheckedHoldTurn, CheckedLiveHold, Resolution};
 pub(crate) use stream_store::*;
 use zeroize::Zeroizing;
+
+#[cfg(test)]
+pub(crate) enum StreamHoldJournalFault {
+    Evidence,
+    Ack,
+}
 
 pub(crate) const JOURNAL_FORMAT: i64 = 8;
 pub(crate) const JOURNAL_SUPPORTED_FORMATS: &[i64] = &[0, 3, 4, 5, 6, 7, 8];

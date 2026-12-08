@@ -368,6 +368,40 @@ impl Journal {
             .map_err(|_| Error::Invalid("clock"))?;
         self.stream_publication_state_at(group, event, state, timestamp_ms)
     }
+    #[cfg(test)]
+    pub(crate) fn stream_test_hold_acked_at(
+        &mut self,
+        group: &[u8],
+        event: &str,
+        timestamp_ms: u64,
+    ) -> Result<()> {
+        self.stream_publication_state_at(group, event, "acked", timestamp_ms)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stream_test_hold_journal_fault(
+        &self,
+        stage: Option<super::StreamHoldJournalFault>,
+    ) -> Result<()> {
+        self.conn
+            .execute_batch(
+                "DROP TRIGGER IF EXISTS temp.fixture_hold_evidence;
+                                 DROP TRIGGER IF EXISTS temp.fixture_hold_journal_ack;",
+            )
+            .map_err(db)?;
+        let sql = match stage {
+            Some(super::StreamHoldJournalFault::Evidence) =>
+                "CREATE TEMP TRIGGER fixture_hold_evidence BEFORE UPDATE OF evidence ON stream_publications
+                 WHEN NEW.evidence IS NOT NULL BEGIN SELECT RAISE(ABORT, 'fixture_hold_evidence'); END",
+            Some(super::StreamHoldJournalFault::Ack) =>
+                "CREATE TEMP TRIGGER fixture_hold_journal_ack BEFORE UPDATE OF state ON stream_publications
+                 WHEN OLD.state='uncertain' AND NEW.state='acked'
+                 BEGIN SELECT RAISE(ABORT, 'fixture_hold_journal_ack'); END",
+            None => return Ok(()),
+        };
+        self.conn.execute_batch(sql).map_err(db)
+    }
+
     fn stream_publication_state_at(
         &mut self,
         group: &[u8],

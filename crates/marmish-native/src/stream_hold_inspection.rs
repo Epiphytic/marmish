@@ -78,6 +78,7 @@ pub(crate) struct ObservedHold {
     pub(crate) binding: Option<HoldBinding>,
 }
 
+#[cfg_attr(test, derive(Eq, PartialEq))]
 pub(crate) struct HoldBinding {
     pub(crate) group: Vec<u8>,
     pub(crate) event: String,

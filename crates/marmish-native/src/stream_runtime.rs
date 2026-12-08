@@ -1735,19 +1735,8 @@ impl MdkOwner {
                     && f.application_message()
                         .is_some_and(|app| app.app_event_id == p.event_id)
             })
-            && let Some(app) = fanout.application_message()
+            && let Some(published) = super::stream_hold_runtime::published_stream_fanout(fanout)
         {
-            let published = marmot_session::PublishedApplicationMessage {
-                group_id: app.group_id.clone(),
-                app_event_id: app.app_event_id.clone(),
-                message_id: fanout
-                    .published_message_id()
-                    .unwrap_or_else(|| fanout.message_id())
-                    .clone(),
-                source_epoch: app.source_epoch,
-                retention: app.retention,
-                authority: app.authority,
-            };
             self.journal.stream_publication_published(&published)?;
             p.native_id = Some(published.message_id.as_slice().to_vec());
             p.evidence =
