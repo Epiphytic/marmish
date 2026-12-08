@@ -128,6 +128,9 @@ async fn dispatch(
     rooms: &mut crate::command_local::RoomIntents,
     request: Request,
 ) -> Result<Response> {
+    if matches!(&request, Request::StreamHoldList { .. }) {
+        return Err(Error::Invalid("invalid_request"));
+    }
     if let Request::Stream { request } = request {
         let result = owner.stream_request_local(request).unwrap_or_else(|error| {
             crate::stream_service::StreamLocalResult::Failure {
@@ -268,11 +271,17 @@ async fn serve_owner(
         .and_then(|v| v.to_str())
         .ok_or(Error::Invalid("identity_name"))?;
     let mut room_intents = crate::command_local::RoomIntents::default();
+    let holds = owner.watch_stream_holds();
     let listener = ipc::bind(&socket)?;
     let (queue, mut receive) = mpsc::channel::<Pending>(64);
     let (status, snapshots) =
         watch::channel(Response::success(serde_json::json!({"state":"activating"})));
-    let server = tokio::spawn(ipc::serve(listener, queue, snapshots));
+    let server = tokio::spawn(ipc::serve_with_holds(
+        listener,
+        queue,
+        snapshots,
+        Some(holds),
+    ));
     let shutdown_signal = async {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {},

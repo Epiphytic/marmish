@@ -1,7 +1,11 @@
 //! Durable audit records for uncertain stream publications.
 
 use super::stream_store::{STREAM_KIND, STREAM_TAG, response_is_cancel};
-use super::{JOURNAL_FORMAT, db};
+use super::{JOURNAL_FORMAT, Journal, db, sql_optional_u64};
+use crate::stream_hold_inspection::{
+    HoldBinding, HoldCategory, HoldEntry, HoldEvidence, HoldOwnership, HoldState, ObservedHold,
+    valid_handle,
+};
 use crate::stream_service::StreamRecord;
 use crate::{Error, Result};
 use cgka_traits::app_event::MarmotAppEvent;
@@ -10,6 +14,79 @@ use rusqlite::{Connection, Transaction, params};
 
 const LIVE_HOLD_LIMIT: i64 = 1024;
 const ACK_HISTORY_LIMIT: i64 = 1024;
+const HOLD_INDEX_LIMIT: usize = 6144;
+
+impl Journal {
+    pub(crate) fn inspect_stream_holds(
+        &mut self,
+        observed: &mut Vec<ObservedHold>,
+    ) -> Result<bool> {
+        if !self.stream_holds_dirty {
+            return Ok(false);
+        }
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT h.handle,h.revision,h.outcome,h.category,h.hold_since_unix_s,h.evidence,
+                    p.group_id,p.event_id,p.intent,p.native_id
+             FROM stream_publication_holds h
+             LEFT JOIN stream_publications p
+                 ON h.outcome='uncertain' AND p.group_id=h.group_id AND p.event_id=h.event_id
+                 AND p.k=h.k AND p.state='uncertain'
+             ORDER BY h.handle LIMIT ?1",
+            )
+            .map_err(db)?;
+        let mut rows = query.query([HOLD_INDEX_LIMIT as i64 + 1]).map_err(db)?;
+        let mut replacement = Vec::new();
+        while let Some(row) = rows.next().map_err(db)? {
+            if replacement.len() == HOLD_INDEX_LIMIT {
+                return Err(Error::Storage("stream_hold_integrity"));
+            }
+            replacement.push(observation(row)?);
+        }
+        *observed = replacement;
+        self.stream_holds_dirty = false;
+        Ok(true)
+    }
+}
+
+fn observation(row: &rusqlite::Row<'_>) -> Result<ObservedHold> {
+    let integrity = Error::Storage("stream_hold_integrity");
+    let handle: String = row.get(0).map_err(db)?;
+    let observed_revision = row.get(1).map_err(db)?;
+    if !valid_handle(&handle) || observed_revision <= 0 {
+        return Err(integrity);
+    }
+    let state = HoldState::from_journal(&row.get::<_, String>(2).map_err(db)?)
+        .ok_or(Error::Storage("stream_hold_integrity"))?;
+    let binding = match (row.get(6).map_err(db)?, row.get(7).map_err(db)?) {
+        (Some(group), Some(event)) => Some(HoldBinding {
+            group,
+            event,
+            intent: row.get(8).map_err(db)?,
+            native: row.get(9).map_err(db)?,
+        }),
+        _ => None,
+    };
+    Ok(ObservedHold {
+        entry: HoldEntry {
+            handle,
+            observed_revision,
+            state,
+            category: HoldCategory::from_journal(&row.get::<_, String>(3).map_err(db)?)
+                .ok_or(Error::Storage("stream_hold_integrity"))?,
+            hold_since_unix_s: sql_optional_u64(row, 4).map_err(db)?,
+            transport_owner: if state == HoldState::Uncertain {
+                HoldOwnership::Unknown
+            } else {
+                HoldOwnership::Clear
+            },
+            evidence: HoldEvidence::from_journal(&row.get::<_, String>(5).map_err(db)?)
+                .ok_or(Error::Storage("stream_hold_integrity"))?,
+        },
+        binding,
+    })
+}
 
 pub(super) fn upgrade(conn: &mut Connection, format: i64) -> Result<()> {
     if format == JOURNAL_FORMAT {

@@ -1200,7 +1200,14 @@ mod tests {
             ],
         )
         .unwrap();
-        (Journal { conn }, expected, bytes)
+        (
+            Journal {
+                conn,
+                stream_holds_dirty: true,
+            },
+            expected,
+            bytes,
+        )
     }
     type LegacyRow = (String, Vec<u8>, bool, bool, Vec<u8>);
     fn legacy_rows(journal: &Journal) -> Vec<LegacyRow> {

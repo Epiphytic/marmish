@@ -382,6 +382,7 @@ impl Journal {
                 stream_hold_store::record_uncertain(&tx, group, event, Some(timestamp_ms / 1000))?;
             }
             tx.commit().map_err(db)?;
+            self.stream_holds_dirty |= changed == 1;
         } else if matches!(state, "acked" | "retired_failed") {
             self.stream_publication_retire(group, event, state, timestamp_ms)?;
         } else {
@@ -411,11 +412,11 @@ impl Journal {
             )
             .optional()
             .map_err(db)?;
-        if state == "acked"
+        let hold_acked = state == "acked"
             && previous
                 .as_ref()
-                .is_some_and(|(_, _, state)| state == "uncertain")
-        {
+                .is_some_and(|(_, _, state)| state == "uncertain");
+        if hold_acked {
             stream_hold_store::record_transport_ack(&tx, group, event)?;
         }
         if let Some((key, payload, previous_state)) = previous
@@ -438,7 +439,9 @@ impl Journal {
             params![group, event, state],
         )
         .map_err(db)?;
-        tx.commit().map_err(db)
+        tx.commit().map_err(db)?;
+        self.stream_holds_dirty |= hold_acked;
+        Ok(())
     }
     pub(crate) fn stream_publication_queued(
         &mut self,
@@ -453,7 +456,16 @@ impl Journal {
         &mut self,
         p: &marmot_session::PublishedApplicationMessage,
     ) -> Result<()> {
-        self.conn.execute("UPDATE stream_publications SET state=CASE WHEN state IN ('failed','retired_failed') THEN 'failed' WHEN state='uncertain' THEN state ELSE 'published' END,native_id=?3,evidence=?4 WHERE group_id=?1 AND event_id=?2 AND state NOT IN ('acked','retired_failed')",params![p.group_id.as_slice(),p.app_event_id,p.message_id.as_slice(),PublishedEvidence::from_native(p).encode()?]).map_err(db)?;
+        let state: Option<String> = self.conn.query_row(
+            "UPDATE stream_publications
+             SET state=CASE WHEN state='failed' THEN 'failed' WHEN state='uncertain' THEN state ELSE 'published' END,
+                 native_id=?3,evidence=?4
+             WHERE group_id=?1 AND event_id=?2 AND state NOT IN ('acked','retired_failed')
+             RETURNING state",
+            params![p.group_id.as_slice(), p.app_event_id, p.message_id.as_slice(), PublishedEvidence::from_native(p).encode()?],
+            |row| row.get(0),
+        ).optional().map_err(db)?;
+        self.stream_holds_dirty |= state.as_deref() == Some("uncertain");
         Ok(())
     }
     pub(crate) fn stream_publication_refused(&mut self, group: &[u8], intent: &[u8]) -> Result<()> {
@@ -786,6 +798,49 @@ mod tests {
             evidence: None,
             intent: None,
         }
+    }
+
+    #[test]
+    fn stream_hold_projection_excludes_private_columns_and_does_not_write() {
+        const SENTINEL: &str = "fixture-private-projection-sentinel";
+        let (_directory, mut journal) = setup();
+        let record = record(3);
+        journal.stream_insert(&record).unwrap();
+        let mut publication = cancel_response_publication(&record);
+        publication.event_id = SENTINEL.into();
+        journal.stream_queue_publication(&publication).unwrap();
+        journal
+            .stream_publication_state(&publication.group, &publication.event_id, "prepared")
+            .unwrap();
+        journal
+            .stream_publication_queued(
+                &publication.group,
+                &publication.event_id,
+                SENTINEL.as_bytes(),
+            )
+            .unwrap();
+        journal
+            .stream_publication_state(&publication.group, &publication.event_id, "uncertain")
+            .unwrap();
+        journal
+            .conn
+            .execute(
+                "UPDATE stream_publications SET payload=?1,native_id=?1,evidence=?1",
+                [SENTINEL.as_bytes()],
+            )
+            .unwrap();
+        let changes = journal.conn.total_changes();
+        let mut observed = Vec::new();
+        assert!(journal.inspect_stream_holds(&mut observed).unwrap());
+        assert!(!journal.inspect_stream_holds(&mut observed).unwrap());
+        let binding = observed[0].binding.as_ref().unwrap();
+        assert_eq!(binding.event, SENTINEL);
+        let index = crate::stream_hold_inspection::HoldIndex::new(
+            observed.into_iter().map(|hold| hold.entry).collect(),
+        );
+        let page = serde_json::to_string(&index.page(None, None).unwrap()).unwrap();
+        assert!(!page.contains(SENTINEL));
+        assert_eq!(journal.conn.total_changes(), changes);
     }
 
     #[test]

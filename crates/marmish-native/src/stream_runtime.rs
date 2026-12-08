@@ -1528,6 +1528,7 @@ impl MdkOwner {
     pub(crate) async fn stream_stop_progress(&mut self, deadline: Instant) -> Result<()> {
         self.progress_streams()?;
         if self.active && Instant::now() < deadline {
+            self.before_stream_hold_transport(super::HoldScope::AccountDrain);
             let effects = tokio::time::timeout_at(deadline, self.runtime.drain())
                 .await
                 .map_err(|_| Error::Timeout)?;
@@ -1664,6 +1665,10 @@ impl MdkOwner {
             }
             self.journal
                 .stream_publication_state(&p.group, &p.event_id, "prepared")?;
+            self.before_stream_hold_transport(super::HoldScope::Publication {
+                group: &p.group,
+                event: &p.event_id,
+            });
             let effects = match tokio::time::timeout_at(
                 deadline,
                 self.runtime.send(SendIntent::AppMessage {
@@ -1678,6 +1683,7 @@ impl MdkOwner {
                 _ => {
                     self.journal
                         .stream_publication_state(&p.group, &p.event_id, "uncertain")?;
+                    self.refresh_stream_hold_journal();
                     self.stream_publication_failed(&p.stream_key)?;
                     continue;
                 }
@@ -1768,6 +1774,7 @@ impl MdkOwner {
                 if !retained {
                     self.journal
                         .stream_publication_state(&p.group, &p.event_id, "acked")?;
+                    self.refresh_stream_hold_journal();
                 }
             }
             return Ok(true);
@@ -1781,6 +1788,7 @@ impl MdkOwner {
             if !retained && mdk(self.storage.list_queued_outbound_intents(&group))?.is_empty() {
                 self.journal
                     .stream_publication_state(&p.group, &p.event_id, "uncertain")?;
+                self.refresh_stream_hold_journal();
                 self.stream_publication_failed(&p.stream_key)?;
             }
             return Ok(true);

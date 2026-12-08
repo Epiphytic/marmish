@@ -63,6 +63,7 @@ pub(crate) struct Prepared {
 }
 pub(crate) struct Journal {
     conn: Connection,
+    stream_holds_dirty: bool,
 }
 fn sql_u64(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<u64> {
     let value: i64 = row.get(column)?;
@@ -181,7 +182,10 @@ impl Journal {
             }
             _ => {}
         }
-        let mut journal = Self { conn };
+        let mut journal = Self {
+            conn,
+            stream_holds_dirty: true,
+        };
         journal.command_init()?;
         journal.stream_schema_init()?;
         journal.copy_init(schema)?;

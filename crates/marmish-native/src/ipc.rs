@@ -1,5 +1,8 @@
 //! Bounded same-user IPC. Network operations remain in the single MDK owner.
-use crate::{Error, Result};
+use crate::{
+    Error, Result,
+    stream_hold_inspection::{HoldPage, HoldWatch, page_limit},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt},
@@ -20,6 +23,10 @@ const IO_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) enum Request {
     Stream {
         request: crate::stream_service::StreamLocalRequest,
+    },
+    StreamHoldList {
+        after: Option<String>,
+        limit: Option<usize>,
     },
     Status {},
     OpenConversation {
@@ -99,6 +106,7 @@ impl Request {
         !matches!(
             self,
             Self::Status {}
+                | Self::StreamHoldList { .. }
                 | Self::OpenConversation { .. }
                 | Self::Send { .. }
                 | Self::Received { .. }
@@ -106,7 +114,7 @@ impl Request {
     }
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Response {
     pub ok: bool,
@@ -116,6 +124,8 @@ pub struct Response {
     pub(crate) command: Option<crate::command_local::LocalResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) stream: Option<crate::stream_service::StreamLocalResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stream_hold_page: Option<HoldPage>,
 }
 
 impl Response {
@@ -124,9 +134,7 @@ impl Response {
             Ok(value) => Self {
                 ok: true,
                 result: Some(value),
-                error: None,
-                command: None,
-                stream: None,
+                ..Self::default()
             },
             Err(_) => Self::failure("response_encoding"),
         }
@@ -134,30 +142,29 @@ impl Response {
 
     pub fn failure(category: &str) -> Self {
         Self {
-            ok: false,
-            result: None,
             error: Some(category.to_owned()),
-            command: None,
-            stream: None,
+            ..Self::default()
         }
     }
+    fn accepted(set_result: impl FnOnce(&mut Self)) -> Self {
+        let mut response = Self {
+            ok: true,
+            ..Self::default()
+        };
+        set_result(&mut response);
+        response
+    }
+
     pub(crate) fn command(result: crate::command_local::LocalResult) -> Self {
-        Self {
-            ok: true,
-            result: None,
-            error: None,
-            command: Some(result),
-            stream: None,
-        }
+        Self::accepted(|response| response.command = Some(result))
     }
+
     pub(crate) fn stream(result: crate::stream_service::StreamLocalResult) -> Self {
-        Self {
-            ok: true,
-            result: None,
-            error: None,
-            command: None,
-            stream: Some(result),
-        }
+        Self::accepted(|response| response.stream = Some(result))
+    }
+
+    fn stream_hold_page(page: HoldPage) -> Self {
+        Self::accepted(|response| response.stream_hold_page = Some(page))
     }
 }
 
@@ -226,7 +233,20 @@ async fn write_frame(stream: &mut UnixStream, value: &impl Serialize) -> Result<
 }
 
 pub(crate) async fn request(path: &Path, request: &Request) -> Result<Response> {
-    tokio::time::timeout(Duration::from_secs(180), async {
+    if let Request::StreamHoldList { after, limit } = request {
+        return stream_hold_list(path, after.as_deref(), *limit)
+            .await
+            .map(Response::stream_hold_page);
+    }
+    let response = exchange(path, request, Duration::from_secs(180)).await?;
+    if response.stream_hold_page.is_some() {
+        return Err(Error::Invalid("ipc_response"));
+    }
+    Ok(response)
+}
+
+async fn exchange(path: &Path, request: &Request, budget: Duration) -> Result<Response> {
+    tokio::time::timeout(budget, async {
         let mut stream = UnixStream::connect(path).await?;
         verify_peer(&stream)?;
         write_frame(&mut stream, request).await?;
@@ -245,32 +265,25 @@ pub(crate) async fn command_request(
     if !request.is_command() {
         return Err(Error::Invalid("command_local_operation"));
     }
-    tokio::time::timeout(IO_TIMEOUT, async {
-        let mut stream = UnixStream::connect(path).await?;
-        verify_peer(&stream)?;
-        write_frame(&mut stream, request).await?;
-        let response: Response = read_frame(&mut stream).await?;
-        if let Some(result) = response.command {
-            if !response.ok
-                || response.result.is_some()
-                || response.error.is_some()
-                || response.stream.is_some()
-            {
-                return Err(Error::Invalid("command_local_response"));
-            }
-            return Ok(result);
-        }
-        if response.ok || response.result.is_some() || response.stream.is_some() {
+    let response = exchange(path, request, IO_TIMEOUT).await?;
+    if response.result.is_some() || response.stream.is_some() || response.stream_hold_page.is_some()
+    {
+        return Err(Error::Invalid("command_local_response"));
+    }
+    if let Some(result) = response.command {
+        if !response.ok || response.error.is_some() {
             return Err(Error::Invalid("command_local_response"));
         }
-        match response.error.as_deref() {
-            Some("busy") => Ok(crate::command_local::LocalResult::LocalBusy),
-            Some("operation_uncertain") => Err(Error::Timeout),
-            _ => Err(Error::Invalid("command_local_response")),
-        }
-    })
-    .await
-    .map_err(|_| Error::Timeout)?
+        return Ok(result);
+    }
+    if response.ok {
+        return Err(Error::Invalid("command_local_response"));
+    }
+    match response.error.as_deref() {
+        Some("busy") => Ok(crate::command_local::LocalResult::LocalBusy),
+        Some("operation_uncertain") => Err(Error::Timeout),
+        _ => Err(Error::Invalid("command_local_response")),
+    }
 }
 
 /// A bounded same-UID stream operation. Pending remote work never holds IPC open.
@@ -278,30 +291,61 @@ pub(crate) async fn stream_request(
     path: &Path,
     request: crate::stream_service::StreamLocalRequest,
 ) -> Result<crate::stream_service::StreamLocalResult> {
-    tokio::time::timeout(IO_TIMEOUT, async {
-        let mut stream = UnixStream::connect(path).await?;
-        verify_peer(&stream)?;
-        write_frame(&mut stream, &Request::Stream { request }).await?;
-        let response: Response = read_frame(&mut stream).await?;
-        if response.result.is_some() || response.command.is_some() {
-            return Err(Error::Invalid("stream_local_response"));
+    let response = exchange(path, &Request::Stream { request }, IO_TIMEOUT).await?;
+    if response.result.is_some()
+        || response.command.is_some()
+        || response.stream_hold_page.is_some()
+    {
+        return Err(Error::Invalid("stream_local_response"));
+    }
+    if !response.ok && response.stream.is_none() {
+        return stream_failure(response.error.as_deref().unwrap_or_default());
+    }
+    if !response.ok || response.error.is_some() {
+        return Err(Error::Invalid("stream_local_response"));
+    }
+    let result = response
+        .stream
+        .ok_or(Error::Invalid("stream_local_response"))?;
+    if let crate::stream_service::StreamLocalResult::Failure { category } = &result {
+        return stream_failure(category);
+    }
+    Ok(result)
+}
+
+/// Fetches one typed redacted page from the selected profile's local daemon.
+pub(crate) async fn stream_hold_list(
+    path: &Path,
+    after: Option<&str>,
+    limit: Option<usize>,
+) -> Result<HoldPage> {
+    let request = Request::StreamHoldList {
+        after: after.map(str::to_owned),
+        limit,
+    };
+    let response = exchange(path, &request, IO_TIMEOUT).await?;
+    let invalid = Error::Invalid("stream_hold_local_response");
+    if response.result.is_some() || response.command.is_some() || response.stream.is_some() {
+        return Err(invalid);
+    }
+    match (
+        response.ok,
+        response.stream_hold_page,
+        response.error.as_deref(),
+    ) {
+        (true, Some(page), None) => {
+            page.validate(after, limit).map_err(|_| invalid)?;
+            Ok(page)
         }
-        if !response.ok && response.stream.is_none() {
-            return stream_failure(response.error.as_deref().unwrap_or_default());
+        (false, None, Some("invalid_request")) => Err(Error::Invalid("invalid_request")),
+        (false, None, Some("stream_hold_invalid_cursor")) => {
+            Err(Error::Invalid("stream_hold_invalid_cursor"))
         }
-        if !response.ok || response.error.is_some() {
-            return Err(Error::Invalid("stream_local_response"));
+        (false, None, Some("stream_hold_not_ready")) => {
+            Err(Error::Invalid("stream_hold_not_ready"))
         }
-        let result = response
-            .stream
-            .ok_or(Error::Invalid("stream_local_response"))?;
-        if let crate::stream_service::StreamLocalResult::Failure { category } = &result {
-            return stream_failure(category);
-        }
-        Ok(result)
-    })
-    .await
-    .map_err(|_| Error::Timeout)?
+        _ => Err(invalid),
+    }
 }
 
 fn stream_failure(category: &str) -> Result<crate::stream_service::StreamLocalResult> {
@@ -321,12 +365,38 @@ fn stream_failure(category: &str) -> Result<crate::stream_service::StreamLocalRe
     Err(Error::Invalid("stream_local_failure"))
 }
 
+fn hold_list_response(
+    holds: Option<&HoldWatch>,
+    after: Option<&str>,
+    limit: Option<usize>,
+) -> Response {
+    let snapshot = holds.and_then(|watch| watch.borrow().clone());
+    let page = match snapshot {
+        Some(snapshot) => snapshot.page(after, limit),
+        None => page_limit(after, limit).and(Err("stream_hold_not_ready")),
+    };
+    match page {
+        Ok(page) => Response::stream_hold_page(page),
+        Err(category) => Response::failure(category),
+    }
+}
+
 /// The caller owns the listener task and cancels/joins it on shutdown. At most
 /// 64 clients may hold connections; a full owner queue returns busy immediately.
+#[cfg(test)]
 pub(crate) async fn serve(
     listener: UnixListener,
     queue: mpsc::Sender<Pending>,
     status: watch::Receiver<Response>,
+) -> Result<()> {
+    serve_with_holds(listener, queue, status, None).await
+}
+
+pub(crate) async fn serve_with_holds(
+    listener: UnixListener,
+    queue: mpsc::Sender<Pending>,
+    status: watch::Receiver<Response>,
+    holds: Option<HoldWatch>,
 ) -> Result<()> {
     let clients = std::sync::Arc::new(tokio::sync::Semaphore::new(64));
     let mut tasks = tokio::task::JoinSet::new();
@@ -345,13 +415,17 @@ pub(crate) async fn serve(
                 let Ok(permit) = clients.clone().try_acquire_owned() else { continue };
                 let queue = queue.clone();
                 let status = status.clone();
+                let holds = holds.clone();
                 tasks.spawn(async move {
                     let _permit = permit;
                     let exchange_deadline = tokio::time::Instant::now() + IO_TIMEOUT;
-                    let result = tokio::time::timeout(IO_TIMEOUT, read_frame::<Request>(&mut stream)).await;
-                    let command = matches!(&result,Ok(Ok(request)) if request.is_command());
+                    let result = tokio::time::timeout_at(exchange_deadline, read_frame::<Request>(&mut stream)).await;
+                    let bounded = matches!(&result, Ok(Ok(request)) if request.is_command()
+                        || matches!(request, Request::StreamHoldList { .. }));
                     let response = match result {
                         Ok(Ok(Request::Status {})) => status.borrow().clone(),
+                        Ok(Ok(Request::StreamHoldList { after, limit })) =>
+                            hold_list_response(holds.as_ref(), after.as_deref(), limit),
                         Ok(Ok(request)) => {
                             let command = request.is_command();
                             let deadline = if command {exchange_deadline - Duration::from_millis(100)} else {tokio::time::Instant::now() + Duration::from_secs(150)};
@@ -367,7 +441,7 @@ pub(crate) async fn serve(
                         }
                         _ => Response::failure("invalid_request"),
                     };
-                    let write_deadline = if command {exchange_deadline} else {tokio::time::Instant::now() + IO_TIMEOUT};
+                    let write_deadline = if bounded {exchange_deadline} else {tokio::time::Instant::now() + IO_TIMEOUT};
                     let _ = tokio::time::timeout_at(write_deadline, write_frame(&mut stream, &response)).await;
                 });
             }
@@ -375,6 +449,10 @@ pub(crate) async fn serve(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "ipc_hold_tests.rs"]
+mod hold_tests;
 
 #[cfg(test)]
 mod tests {

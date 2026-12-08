@@ -10,6 +10,8 @@ mod command_runtime;
 #[cfg(feature = "installed-checks")]
 #[path = "installed_check.rs"]
 pub(crate) mod installed_check;
+#[path = "stream_hold_runtime.rs"]
+mod stream_hold_runtime;
 #[path = "stream_runtime.rs"]
 mod stream_runtime;
 use crate::foundation::{self, Body, Envelope};
@@ -57,6 +59,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage_sqlite::{SqlCipherKey, SqliteAccountStorage};
+use stream_hold_runtime::{HoldMonitor, HoldScope, PublicationCancellations};
 use tokio::time::Instant;
 use transport_nostr_adapter::{
     NostrKeyPackagePublication, NostrKeyPackagePublisher, NostrNotificationLoss, NostrRelayClient,
@@ -482,6 +485,14 @@ fn recover_relay(relay: &nostr_sdk::relay::Relay) -> Result<bool> {
     }
 }
 
+#[cfg(test)]
+#[derive(Default)]
+struct PublicationStall {
+    begin: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+    acknowledge: bool,
+}
+
 /// Fence every native publication, including replay-driven frozen fanouts.
 /// Returning a typed retryable failure preserves the exact native obligation.
 #[derive(Clone)]
@@ -490,6 +501,9 @@ struct PublicationGate {
     paused: Arc<AtomicBool>,
     loss: tokio::sync::watch::Receiver<Option<NostrNotificationLoss>>,
     baseline: Arc<RwLock<Option<NostrNotificationLoss>>>,
+    hold_cancellations: Arc<PublicationCancellations>,
+    #[cfg(test)]
+    stall: Arc<std::sync::Mutex<Option<Arc<PublicationStall>>>>,
 }
 impl PublicationGate {
     fn pause(&self) {
@@ -550,7 +564,38 @@ impl TransportAdapter for PublicationGate {
                 TransportPublishFailure::with_endpoint_failures("recovery_paused", failed),
             ));
         }
-        self.inner.publish(request).await
+        let observation = self.hold_cancellations.observe(&request.target);
+        #[cfg(test)]
+        {
+            let stall = self.stall.lock().unwrap().take();
+            if let Some(stall) = stall {
+                stall.begin.notify_one();
+                stall.release.notified().await;
+                observation.completed();
+                if !stall.acknowledge {
+                    return Err(TransportAdapterError::Closed);
+                }
+                return Ok(TransportPublishReport {
+                    message_id: request.message.id,
+                    accepted: request
+                        .target
+                        .endpoints()
+                        .iter()
+                        .cloned()
+                        .map(|endpoint| cgka_traits::TransportEndpointReceipt {
+                            endpoint,
+                            accepted_at: None,
+                            ack_kind: None,
+                        })
+                        .collect(),
+                    failed: Vec::new(),
+                    required_acks: request.required_acks,
+                });
+            }
+        }
+        let outcome = self.inner.publish(request).await;
+        observation.completed();
+        outcome
     }
 }
 
@@ -844,6 +889,7 @@ pub struct MdkOwner {
     pending_budget: usize,
     commands: Option<crate::command_service::CommandService>,
     streams: crate::stream_service::StreamState,
+    stream_hold_monitor: Option<HoldMonitor>,
     command_probe: Option<command_adapter::CommandProbe>,
     command_source_cursor: Option<crate::journal::SourceCursor>,
     command_invalidation_cursor: Option<crate::journal::SourceKey>,
@@ -963,6 +1009,9 @@ impl MdkOwner {
             paused: Arc::new(AtomicBool::new(false)),
             loss: notification_loss.clone(),
             baseline: Arc::new(RwLock::new(notification_loss.borrow().clone())),
+            hold_cancellations: Arc::default(),
+            #[cfg(test)]
+            stall: Arc::default(),
         };
         let runtime = mdk(AccountDeviceRuntime::open(config, || {
             Ok::<_, marmot_session::SessionError>((
@@ -1006,6 +1055,7 @@ impl MdkOwner {
             pending_budget: 64,
             commands: None,
             streams: crate::stream_service::StreamState::default(),
+            stream_hold_monitor: None,
             command_probe: None,
             command_source_cursor: None,
             command_invalidation_cursor: None,
@@ -1433,6 +1483,8 @@ impl MdkOwner {
         // Drain may publish. All transport admission and Arti bootstrap above
         // must therefore finish first. Reconcile retained pending work before
         // accepting a fresh command from IPC.
+        self.settle_stream_hold_observations(deadline, false);
+        self.before_stream_hold_transport(HoldScope::AccountDrain);
         let effects = tokio::time::timeout_at(deadline, self.runtime.drain())
             .await
             .map_err(|_| Error::Timeout)?;
@@ -1441,6 +1493,7 @@ impl MdkOwner {
         self.submit_unsubmitted(deadline).await?;
         self.ensure_ingress()?;
         self.active = true;
+        self.settle_stream_hold_observations(deadline, true);
         Ok(())
     }
     async fn discover(&self, peer: &str, deadline: Instant) -> Result<KeyPackage> {
@@ -1628,6 +1681,7 @@ impl MdkOwner {
             }],
             initial_admins: vec![],
         };
+        self.before_stream_hold_transport(HoldScope::Account);
         let (group, effects) =
             tokio::time::timeout_at(deadline, self.runtime.create_group(request))
                 .await
@@ -1710,6 +1764,7 @@ impl MdkOwner {
             now()?,
         )?;
         self.journal.mark(group.as_slice(), &event.id, "prepared")?;
+        self.before_stream_hold_transport(HoldScope::Group(group.as_slice()));
         let effects = tokio::time::timeout_at(
             deadline,
             self.runtime.send(SendIntent::AppMessage {
@@ -2175,6 +2230,7 @@ impl MdkOwner {
             // Commit the ambiguity boundary BEFORE crossing into MDK. A crash
             // after this point must never regenerate ciphertext without proof.
             self.journal.mark(&p.group, &p.event_id, "prepared")?;
+            self.before_stream_hold_transport(HoldScope::Group(group.as_slice()));
             let effects = tokio::time::timeout_at(
                 deadline,
                 self.runtime.send(SendIntent::AppMessage {
@@ -2250,6 +2306,7 @@ impl MdkOwner {
                     (attempt + 1) % 3,
                 ),
             );
+            self.before_stream_hold_transport(HoldScope::Group(group.as_slice()));
             let effects =
                 tokio::time::timeout_at(deadline, self.runtime.redeliver_welcome(&message.id))
                     .await
@@ -2332,6 +2389,7 @@ impl MdkOwner {
                 return Err(Error::Transport("relay_reconnect"));
             }
             self.loss_baseline = self.notification_loss.borrow().clone();
+            self.before_stream_hold_transport(HoldScope::Account);
             tokio::time::timeout_at(deadline, self.runtime.activate_transport(None))
                 .await
                 .map_err(|_| Error::Timeout)?
@@ -2351,6 +2409,7 @@ impl MdkOwner {
                         TransportEnvelope::GroupMessage { .. } => "group_message",
                     },
                 );
+                self.before_stream_hold_transport(HoldScope::Account);
                 let effects =
                     tokio::time::timeout_at(deadline, self.runtime.ingest_delivery(&delivery))
                         .await
@@ -2391,9 +2450,12 @@ impl MdkOwner {
     }
     pub async fn tick(&mut self, deadline: Instant) -> Result<()> {
         self.pending_budget = 64;
-        self.tick_inner(deadline)
+        let result = self
+            .tick_inner(deadline)
             .await
-            .map_err(Self::classify_backpressure)
+            .map_err(Self::classify_backpressure);
+        self.settle_stream_hold_observations(deadline, result.is_ok());
+        result
     }
     fn classify_backpressure(error: Error) -> Error {
         match error {
@@ -2445,6 +2507,7 @@ impl MdkOwner {
             .await
             .map_err(|_| Error::Timeout)?
             .map_err(|_| Error::Transport("subscription_sync"))?;
+        self.before_stream_hold_transport(HoldScope::AccountDrain);
         let effects = tokio::time::timeout_at(deadline, self.runtime.drain())
             .await
             .map_err(|_| Error::Timeout)?;

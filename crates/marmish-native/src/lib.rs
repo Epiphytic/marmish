@@ -23,6 +23,7 @@ pub mod journal;
 pub mod mdk_adapter;
 mod rsync_cli;
 mod stream_cli;
+mod stream_hold_inspection;
 mod stream_runner;
 mod stream_service;
 pub mod transport;

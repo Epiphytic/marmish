@@ -470,6 +470,11 @@ publication and retains nonterminal Open/running state beyond the seven-day fres
 admission window. Lost, UnknownLaunch and uncertain publication holds do not age
 out; room invalidation cannot convert them into confirmed cleanup or release their
 quota. Explicit local reconciliation acknowledges possible surviving children.
+The daemon’s same-UID profile socket supports a paginated `stream_hold_list`
+request for uncertain native publications and bounded ACK history. It returns a
+redacted snapshot while the owner is busy. Transport ownership observations can
+be active, clear or unknown and reset on restart. See the [inspection design](phases/stream-hold-inspection.md)
+for the IPC contract and verification scope.
 
 Known charged streams receive typed Capacity/Closed admission refusals. A fresh
 Hello refused at retained capacity or while stopping is dropped without a durable

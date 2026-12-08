@@ -311,6 +311,7 @@ impl MdkOwner {
             }
             request
         };
+        self.before_stream_hold_transport(super::HoldScope::Account);
         let (group, effects) =
             tokio::time::timeout_at(deadline, self.runtime.create_group(request))
                 .await
@@ -407,6 +408,7 @@ impl MdkOwner {
             else {
                 continue;
             };
+            self.before_stream_hold_transport(super::HoldScope::Group(group.as_slice()));
             let effects = tokio::time::timeout_at(
                 deadline,
                 self.runtime.send(SendIntent::AppMessage {
@@ -802,6 +804,7 @@ impl MdkOwner {
             || mdk(self.runtime.has_queued_outbound_intents(group))?
         {
             self.ensure_application_group(group)?;
+            self.before_stream_hold_transport(super::HoldScope::GroupDrain(group.as_slice()));
             let effects =
                 tokio::time::timeout_at(deadline, self.runtime.advance_convergence(group))
                     .await

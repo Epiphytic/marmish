@@ -4712,3 +4712,6 @@ async fn copy_actor_changed_get_destination_refuses_before_fresh_open() {
     }
     assert_eq!(f.copy_journal_snapshot(0, "copy_local_receivers"), retained);
 }
+
+#[path = "stream_hold_owner_tests.rs"]
+mod hold_owner_tests;
