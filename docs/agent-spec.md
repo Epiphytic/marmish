@@ -11,8 +11,12 @@ The [offline Peer V2 test](validation/peer-v2-exact-consent-delivery.md)
 authenticates Offer, Consent and Delivery with a real locked-MDK KeyPackage
 and Welcome. It checks the founder's exact package and routing inputs,
 then peels the Welcome in memory while the recipient stage stays closed and
-unchanged. Installed Peer enrollment, recipient ingress and custody remain
-separate phases.
+unchanged. A [separate Linux fixture](validation/peer-v2-stage-bound-ingress.md)
+uses an acknowledged SQLCipher journal commit to admit one real native
+ingress and verify the unconfirmed Pending state. When the commit reply is
+withheld, inspection reopens the charged journal and observes zero native
+ingress calls. Installed Peer enrollment, activation and retirement still
+require separate qualification.
 
 **CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
 do not launch GitHub-hosted qualification as an implicit fallback. The

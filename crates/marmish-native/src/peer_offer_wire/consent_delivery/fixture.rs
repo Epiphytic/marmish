@@ -1,11 +1,12 @@
 //! Independent fixture writer and cold MDK recipient witness.
 
+mod stage_bound;
+
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cgka_traits::Timestamp;
 use cgka_traits::app_components::{AppComponentData, NostrRoutingV1, encode_nostr_routing_v1};
 use cgka_traits::engine::CreateGroupRequest;
 use cgka_traits::maintenance::{
@@ -13,6 +14,7 @@ use cgka_traits::maintenance::{
     TransportFanoutAttemptState, TransportFanoutTarget, WallClock,
 };
 use cgka_traits::transport::{TransportEnvelope, TransportMessage};
+use cgka_traits::{GroupId, Timestamp, peeler::TransportPeeler};
 use marmot_session::{
     AccountDeviceSession, AccountIdentityProofRequest, AccountIdentityProofSigner, PublishWork,
     SessionConfig,
@@ -266,6 +268,17 @@ impl Stage {
     }
 
     fn open(&self, at: Timestamp) -> (SqliteAccountStorage, AccountDeviceSession) {
+        self.open_with_peeler(
+            at,
+            Box::new(NostrMlsPeeler::new().with_welcome_signer_arc(self.signer.clone())),
+        )
+    }
+
+    fn open_with_peeler(
+        &self,
+        at: Timestamp,
+        peeler: Box<dyn TransportPeeler>,
+    ) -> (SqliteAccountStorage, AccountDeviceSession) {
         let storage = SqliteAccountStorage::open_encrypted_with_options(
             self.path(),
             &self.key,
@@ -280,7 +293,7 @@ impl Stage {
             storage.clone(),
             Duration::ZERO,
             self.account().as_slice().to_vec(),
-            Box::new(NostrMlsPeeler::new().with_welcome_signer_arc(self.signer.clone())),
+            peeler,
         )
         .protocol_profile(ProtocolProfile::Current)
         .account_identity_proof_signer(Arc::new(ProofSigner(self.signer.clone())))
@@ -507,7 +520,7 @@ async fn create_welcome(
     consent: &Consent<'_>,
     prepared: &Prepared,
     at: Timestamp,
-) -> TransportMessage {
+) -> (GroupId, TransportMessage) {
     let (storage, mut session) = founder.open(at);
     let offer = consent.offer;
     let route = NostrRoutingV1::new(offer.transport_group_id, offer.relays.clone()).unwrap();
@@ -565,7 +578,7 @@ async fn create_welcome(
     assert_eq!(welcome.id.as_slice(), event.id.to_bytes());
     drop(session);
     storage.close().unwrap();
-    welcome.clone()
+    (creation.group_id, welcome.clone())
 }
 
 struct Fixture<'a> {
@@ -1380,7 +1393,7 @@ async fn run_transcript() {
     check_time_and_caps(&fixture, &consent);
     tokio::task::yield_now().await;
 
-    let welcome = create_welcome(&founder, &invitee, &consent, &prepared, at).await;
+    let (_, welcome) = create_welcome(&founder, &invitee, &consent, &prepared, at).await;
     tokio::task::yield_now().await;
     let delivery = DeliveryClaim {
         package: claim,
