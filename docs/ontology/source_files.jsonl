@@ -31,7 +31,7 @@
 {"path":".github/workflows/v02-version-lifecycle.yml","language":"inventory","mode":"100644","sha256":"8d216158ceba2503b2c3868b45cdf8d75e09bd7bfdd1580fbb5ca5fc90182789","parse_status":"inventory"}
 {"path":".gitignore","language":"inventory","mode":"100644","sha256":"2b9e7422e57c25efde324ce830466993e4361f7c70401298e76c3dcc9ad71027","parse_status":"inventory"}
 {"path":"AGENTS.md","language":"inventory","mode":"100644","sha256":"9f2772c963c0f2e93fa1a640dabca8511a7b5de1415d9d2b1ddcb1dde0287424","parse_status":"inventory"}
-{"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"9c5f7dde5c0f7d340e22dbefaa8a1c6ddb94c119011ba3e49ac8044c9b4cb0b3","parse_status":"inventory"}
+{"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"50a42228f507b793163fb8ec4c0cd322a018246f014fabdf26079b4085503a21","parse_status":"inventory"}
 {"path":"Cargo.toml","language":"inventory","mode":"100644","sha256":"bf726da78321c6f465902f679bbd05557374091458208fe5531be8b3cc2e4f53","parse_status":"inventory"}
 {"path":"LICENSE","language":"inventory","mode":"100644","sha256":"ddc153151fc1785d01da48d4ef2adbe64de83d047158eef538c8434d3c6175dc","parse_status":"inventory"}
 {"path":"README.md","language":"inventory","mode":"100644","sha256":"54bb7fbded6e8523d0feb37bc2088bf3d550f6b30b977bffdb835c5239b496b7","parse_status":"inventory"}
@@ -85,7 +85,7 @@
 {"path":"crates/marmish-mdk/examples/probe.rs","language":"rust","mode":"100644","sha256":"e621c0894c498c1dec41265a2341284d01aedebb19e2ad51fe13dcc7e87f77ca","parse_status":"parsed"}
 {"path":"crates/marmish-mdk/src/lib.rs","language":"rust","mode":"100644","sha256":"ee29c34649843ee04b21dc92605a2056659bb487ed0ac993915df32a5baa1794","parse_status":"parsed"}
 {"path":"crates/marmish-mdk/src/tests.rs","language":"rust","mode":"100644","sha256":"5c854f93f076395a430a52cf38e7a6167e7a8b7df62dcf61d08edda5ee6ca0f0","parse_status":"parsed"}
-{"path":"crates/marmish-native/Cargo.toml","language":"inventory","mode":"100644","sha256":"f92cdde82b3e4cf077294a7296117af4dcc28dba55bf1c9d694d7a4b273f539f","parse_status":"inventory"}
+{"path":"crates/marmish-native/Cargo.toml","language":"inventory","mode":"100644","sha256":"c84172f6791a9b3fc929882eeb729426b9cf2a2f7213eb03393ec03f642e4350","parse_status":"inventory"}
 {"path":"crates/marmish-native/build.rs","language":"rust","mode":"100644","sha256":"53fb1040a17b74ce41cc2a2e8ad34be1d2e0e7db642a1054c48c414d0d7c9887","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/bin/marmish-installed-check.rs","language":"rust","mode":"100644","sha256":"ce4f84e048c5ac5f99df7167110e43f2cbb29650e4fbb3554f118b70c72d1a8f","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/bin/marmish-installed-fixture.rs","language":"rust","mode":"100644","sha256":"0e974700e1623a744c3cbac46f769921d20122e862dade363716bbbc3736d796","parse_status":"parsed"}
