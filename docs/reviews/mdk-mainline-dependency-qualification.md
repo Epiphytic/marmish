@@ -1,0 +1,5 @@
+# MDK mainline dependency qualification review
+
+Claude Code Opus 5.5 reviewed the staged evidence in auto mode, session `8cff066e-cbfb-49be-9493-e9b762038f8d`. Agy Neon High headless could not obtain command permission. The first pass found a missing direct inverse dependency in the RSA inventory. The final pass approved tree `4f72b08f513f42fbe0bd40d0cc42ad31a51de855` on `57400d6ed2792fdc4ae952f04395e86a03ee6b6c` after confirming the corrected three-edge inventory across all 12 RSA inverse graphs. The qualification report also dropped a provenance sentence for which the reviewer found no recorded receipt.
+
+Review covered canonical fetch records, candidate inputs and lock hashes, all 156 locked dependency commands, compiler diagnostics, SQLite provider consistency and migration registry boundaries. The native adapter compile failed as documented. The reviewed [validation report](../validation/mdk-mainline-dependency-qualification.md) covers the historical upstream snapshot `f8903e00d370816355b658e96301c124f66b8efe`. Runtime and cross-platform qualification remain open, and a fresh resolved graph is required for a newer upstream master.
