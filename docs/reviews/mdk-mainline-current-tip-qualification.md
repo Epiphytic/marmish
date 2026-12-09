@@ -1,0 +1,7 @@
+# MDK master current-tip qualification review
+
+Claude Code Opus 5.5 approved the staged report and phase design, tree `57a5d3c965d7c91be21cc4be0afb666a283d4e47`, in auto session `a8e23127-64e6-4248-b60e-6aea0b6d4328`. Agy Neon High headless could not obtain command permission, and this account did not offer auto mode. Opus approved the R2 plan SHA-256 `d15bdd19d79b4e753980d351100eddd91a4a64d1c650d99e8e9dd71816785683` in session `bf81b28d-ec71-4528-9266-baae867a297c`.
+
+The reviewer checked the exact isolated dependency candidate `ca44b96e345e33c7393fa01a53a462ac41343330` on Marmish `3a9429b08929610dfd28b9d0489cc3b6f81d6fef`. The reviewer reproduced the graph audit and compiler diagnostic comparison from receipts. Linux AMD64 native compilation still fails, and the other two platform results cover dependency graphs. The reviewed branch has the same production root lock as the candidate's baseline. It adds evidence and leaves adoption open.
+
+The two preliminary upstream observation times are file timestamps. The final observation has its own UTC receipt. The reviewer did not independently verify the Git configuration flags from those receipts or the upstream tag from the candidate's bare store. The review also did not rerun the candidate ontology generation. See the [qualification report](../validation/mdk-mainline-current-tip-qualification.md) for the original commands' scope and remaining gates.
