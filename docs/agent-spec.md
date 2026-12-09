@@ -7,6 +7,13 @@ and encrypted per-peer status. The proposed shell grant is separate from
 command policy. Discovery suggests keys for confirmation and never modifies
 existing grants on its own. The roadmap describes future behavior.
 
+The [offline Peer V2 test](validation/peer-v2-exact-consent-delivery.md)
+authenticates Offer, Consent and Delivery with a real locked-MDK KeyPackage
+and Welcome. It checks the founder's exact package and routing inputs,
+then peels the Welcome in memory while the recipient stage stays closed and
+unchanged. Installed Peer enrollment, recipient ingress and custody remain
+separate phases.
+
 **CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
 do not launch GitHub-hosted qualification as an implicit fallback. The
 [self-hosted migration plan](phases/self-hosted-ci.md) preserves the earlier

@@ -1,5 +1,7 @@
 //! Offline validation of the historical Peer V2 Offer wire format.
 
+#[cfg(all(test, target_os = "linux"))]
+mod consent_delivery;
 mod seal;
 mod tests;
 
