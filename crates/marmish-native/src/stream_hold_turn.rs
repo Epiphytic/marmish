@@ -29,14 +29,13 @@ pub(in crate::mdk_adapter) enum HoldAckFixture {
     NoDeletion,
 }
 
-fn turn_time(deadline: Instant, sample_wall_ms: impl FnOnce() -> Result<u64>) -> Result<u64> {
-    let ms = sample_wall_ms()?;
+fn turn_time(sample: Result<u64>, can_admit: impl FnOnce() -> bool) -> Result<u64> {
+    if !can_admit() {
+        return Err(UNKNOWN);
+    }
+    let ms = sample?;
     if !(1000..=i64::MAX as u64).contains(&ms) {
         return Err(Error::Invalid("clock"));
-    }
-    // This is the final gate. Admitted local work finishes synchronously.
-    if Instant::now() >= deadline {
-        return Err(UNKNOWN);
     }
     Ok(ms)
 }
@@ -83,6 +82,21 @@ impl MdkOwner {
         revision: i64,
         deadline: Instant,
         sample_wall_ms: impl FnOnce() -> Result<u64>,
+        ack: HoldAckFixture,
+    ) -> Result<HoldTurn> {
+        self.stream_hold_turn(
+            handle,
+            revision,
+            || turn_time(sample_wall_ms(), || Instant::now() < deadline),
+            ack,
+        )
+    }
+
+    fn stream_hold_turn(
+        &mut self,
+        handle: &str,
+        revision: i64,
+        admit: impl FnOnce() -> Result<u64>,
         ack: HoldAckFixture,
     ) -> Result<HoldTurn> {
         let checked = self.journal.check_stream_hold_turn(handle, revision);
@@ -159,7 +173,7 @@ impl MdkOwner {
                 return Err(INTEGRITY);
             }
             self.prune_stream_hold_witnesses()?;
-            let ms = turn_time(deadline, sample_wall_ms)?;
+            let ms = admit()?;
             if hold.evidence.is_none() {
                 self.journal.stream_publication_published(&published)?;
                 hold.binding.native = Some(published.message_id.as_slice().to_vec());
@@ -189,7 +203,7 @@ impl MdkOwner {
             if self.stream_hold_witnesses.get(handle) != Some(&hold) {
                 return Err(UNKNOWN);
             }
-            return self.finish_stream_hold_ack(handle, turn_time(deadline, sample_wall_ms)?);
+            return self.finish_stream_hold_ack(handle, admit()?);
         }
 
         if observation.ownership(|| !self.publication.hold_cancellations.may_survive(&group))
@@ -197,7 +211,7 @@ impl MdkOwner {
         {
             return Err(UNKNOWN);
         }
-        let ms = turn_time(deadline, sample_wall_ms)?;
+        let ms = admit()?;
         let result = self.journal.stream_resolve_test_hold(
             handle,
             revision,
@@ -239,4 +253,90 @@ impl MdkOwner {
         self.refresh_stream_hold_journal();
         Ok(HoldTurn::TransportAcked)
     }
+}
+
+#[cfg(target_os = "linux")]
+enum Admission {
+    BeforeMutation,
+    Abandoned,
+    Admitted,
+}
+
+#[cfg(target_os = "linux")]
+impl Admission {
+    fn response(self, result: Result<HoldTurn>) -> Option<crate::ipc::Response> {
+        use crate::ipc::{Response, hold_resolution};
+
+        match (self, result) {
+            (Self::Abandoned, _) => None,
+            (_, Ok(HoldTurn::Operator(resolution))) => Some(hold_resolution::resolved(resolution)),
+            (_, Ok(HoldTurn::TransportAcked)) => {
+                Some(Response::failure("stream_hold_already_acked"))
+            }
+            (Self::Admitted, Err(_)) => Some(Response::failure("operation_uncertain")),
+            (Self::BeforeMutation, Err(error)) => Some(hold_resolution::refusal(error)),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl MdkOwner {
+    pub(in crate::mdk_adapter) fn stream_hold_ipc_turn(
+        &mut self,
+        pending: &crate::ipc::Pending,
+        sample_wall_ms: impl FnOnce() -> Result<u64>,
+        ack: HoldAckFixture,
+    ) -> Option<crate::ipc::Response> {
+        use crate::ipc::{Request, Response};
+
+        let Request::StreamHoldResolve {
+            ref handle,
+            observed_revision,
+            ..
+        } = pending.request
+        else {
+            return Some(Response::failure("invalid_request"));
+        };
+        if pending.expired_or_abandoned() {
+            return None;
+        }
+
+        // Keep the effect boundary independent of overlapping owner errors.
+        let mut admission = Admission::BeforeMutation;
+        let result = self.stream_hold_turn(
+            handle,
+            observed_revision,
+            || {
+                let time = turn_time(sample_wall_ms(), || {
+                    if pending.expired_or_abandoned() {
+                        admission = Admission::Abandoned;
+                        return false;
+                    }
+                    true
+                })?;
+                admission = Admission::Admitted;
+                Ok(time)
+            },
+            ack,
+        );
+
+        admission.response(result)
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn stream_hold_ipc_distinguishes_clock_errors_by_admission() {
+    for (admission, expected) in [
+        (Admission::BeforeMutation, "stream_hold_clock"),
+        (Admission::Admitted, "operation_uncertain"),
+    ] {
+        let response = admission.response(Err(Error::Invalid("clock"))).unwrap();
+        assert_eq!(response.error.as_deref(), Some(expected));
+    }
+    assert!(
+        Admission::Abandoned
+            .response(Err(Error::Invalid("clock")))
+            .is_none()
+    );
 }

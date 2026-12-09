@@ -327,6 +327,10 @@ async fn stream_hold_resolution_ignores_late_stream_callbacks_after_reopen() {
     assert!(events.contains(&("mdk_projection", "purpose_ownership_unknown")));
 }
 
+#[cfg(target_os = "linux")]
+#[path = "stream_hold_ipc_owner_tests.rs"]
+mod owner_ipc;
+
 mod owner_turn {
     use super::*;
     use crate::journal::{StreamHoldJournalFault, StreamPublication};
@@ -336,18 +340,18 @@ mod owner_turn {
     use crate::stream_hold_inspection::{HoldEntry, HoldEvidence, HoldWatch};
     use cgka_traits::{OutboundFanout, PendingStateRef};
 
-    const MS: u64 = 1_800_000_000_123;
+    pub(super) const MS: u64 = 1_800_000_000_123;
 
-    struct HeldStream {
-        fixture: Fixture,
-        group: GroupId,
-        publication: StreamPublication,
-        watch: HoldWatch,
-        hold: HoldEntry,
+    pub(super) struct HeldStream {
+        pub(super) fixture: Fixture,
+        pub(super) group: GroupId,
+        pub(super) publication: StreamPublication,
+        pub(super) watch: HoldWatch,
+        pub(super) hold: HoldEntry,
     }
 
     impl HeldStream {
-        async fn new() -> Self {
+        pub(super) async fn new() -> Self {
             tokio::time::timeout(Duration::from_secs(25), async {
                 let mut fixture = Fixture::new(2);
                 let (group, binding) = fixture.stream_fixture().await;
@@ -390,11 +394,11 @@ mod owner_turn {
             .unwrap()
         }
 
-        fn owner(&mut self) -> &mut MdkOwner {
+        pub(super) fn owner(&mut self) -> &mut MdkOwner {
             &mut self.fixture.owners[1]
         }
 
-        fn reopen(&mut self) {
+        pub(super) fn reopen(&mut self) {
             self.fixture.reopen_bob();
             self.watch = self.owner().watch_stream_holds();
         }
@@ -407,7 +411,7 @@ mod owner_turn {
             }
         }
 
-        async fn retain(&mut self) -> OutboundFanout {
+        pub(super) async fn retain(&mut self) -> OutboundFanout {
             let intent = self.send();
             tokio::time::timeout_at(deadline(), self.owner().runtime.send(intent))
                 .await
@@ -445,7 +449,7 @@ mod owner_turn {
             ));
         }
 
-        fn row(&mut self) -> Option<StreamPublication> {
+        pub(super) fn row(&mut self) -> Option<StreamPublication> {
             let p = self.publication.clone();
             self.owner()
                 .journal
@@ -453,7 +457,7 @@ mod owner_turn {
                 .unwrap()
         }
 
-        fn queue(&mut self, group: GroupId) -> QueuedOutboundIntent {
+        pub(super) fn queue(&mut self, group: GroupId) -> QueuedOutboundIntent {
             let intent = QueuedOutboundIntent {
                 id: MessageId::new(vec![0xc3; 32]),
                 group_id: group.clone(),
@@ -473,7 +477,7 @@ mod owner_turn {
         }
     }
 
-    fn first_hold(watch: &HoldWatch) -> HoldEntry {
+    pub(super) fn first_hold(watch: &HoldWatch) -> HoldEntry {
         watch
             .borrow()
             .as_ref()
@@ -488,20 +492,20 @@ mod owner_turn {
         Instant::now() + Duration::from_secs(12)
     }
 
-    fn fanouts(owner: &MdkOwner) -> Vec<OutboundFanout> {
+    pub(super) fn fanouts(owner: &MdkOwner) -> Vec<OutboundFanout> {
         let mut fanouts = owner.storage.list_outbound_fanouts().unwrap();
         fanouts.sort_unstable_by(|a, b| a.message_id().as_slice().cmp(b.message_id().as_slice()));
         fanouts
     }
 
-    fn publish_attempts(owner: &MdkOwner) -> usize {
+    pub(super) fn publish_attempts(owner: &MdkOwner) -> usize {
         owner
             .publication
             .test_publish_attempts
             .load(Ordering::Relaxed)
     }
 
-    fn complete(owner: &MdkOwner, mut f: OutboundFanout) -> OutboundFanout {
+    pub(super) fn complete(owner: &MdkOwner, mut f: OutboundFanout) -> OutboundFanout {
         for index in 0..f.target_statuses().len() {
             f.mark_attempt_started(index).unwrap();
         }
@@ -513,7 +517,7 @@ mod owner_turn {
         f
     }
 
-    fn extra_fanout(
+    pub(super) fn extra_fanout(
         base: &OutboundFanout,
         storage_id: u8,
         application_event: Option<&str>,

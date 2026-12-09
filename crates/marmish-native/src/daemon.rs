@@ -128,6 +128,10 @@ async fn dispatch(
     rooms: &mut crate::command_local::RoomIntents,
     request: Request,
 ) -> Result<Response> {
+    #[cfg(all(test, target_os = "linux"))]
+    if matches!(&request, Request::StreamHoldResolve { .. }) {
+        return Err(Error::Invalid("invalid_request"));
+    }
     if matches!(&request, Request::StreamHoldList { .. }) {
         return Err(Error::Invalid("invalid_request"));
     }
@@ -314,7 +318,7 @@ async fn serve_owner(
                 _ = &mut expired => break,
                 pending = receive.recv() => {
                     let Some(pending) = pending else { break };
-                    if pending.request.is_command() && (pending.deadline<=Instant::now() || pending.respond.is_closed()) {continue;}
+                    if pending.request.is_command() && pending.expired_or_abandoned() {continue;}
                     let response = tokio::select! {
                         _ = &mut shutdown_signal => break,
                         _ = &mut expired => break,

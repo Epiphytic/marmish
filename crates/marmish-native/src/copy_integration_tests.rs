@@ -652,16 +652,9 @@ impl Bridge {
                                 cache = Some((digest, encoded.clone()));
                                 encoded
                             };
-                            let response = ipc::Response {
-                                ok: true,
-                                result: None,
-                                error: None,
-                                command: None,
-                                stream: Some(StreamLocalResult::Frame {
+                            let response = ipc::Response::stream(StreamLocalResult::Frame {
                                     frame_base64: STANDARD.encode(response),
-                                }),
-                                stream_hold_page: None,
-                            };
+                            });
                             let bytes = serde_json::to_vec(&response).unwrap();
                             if post_receipt && observed.lock().unwrap().gated {
                                 observed.lock().unwrap().parked = true;

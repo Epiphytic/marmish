@@ -17,6 +17,17 @@ const ACK_HISTORY_LIMIT: i64 = 1024;
 const HOLD_INDEX_LIMIT: usize = 6144;
 
 impl Journal {
+    #[cfg(test)]
+    pub(crate) fn stream_test_fill_ack_history(&self) -> Result<()> {
+        self.conn.execute(
+            "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<?1)
+             INSERT INTO stream_publication_holds(group_id,event_id,handle,revision,category,outcome,k,evidence,ack_order)
+             SELECT X'06',printf('%d',n),printf('%032x',n),2,'unknown','transport_acked','legacy','native_ack_observed',n FROM seq",
+            [ACK_HISTORY_LIMIT],
+        ).map_err(db)?;
+        Ok(())
+    }
+
     pub(crate) fn stream_resolution_key(
         &self,
         group: &[u8],

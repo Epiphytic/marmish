@@ -27,6 +27,8 @@ use std::fs::{self, OpenOptions};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::Duration;
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) use stream_hold_store::ResolutionDisposition;
 #[cfg(test)]
 pub(crate) use stream_hold_store::{CheckedHoldTurn, CheckedLiveHold, Resolution};
 pub(crate) use stream_store::*;

@@ -28,6 +28,12 @@ pub(crate) enum Request {
         after: Option<String>,
         limit: Option<usize>,
     },
+    #[cfg(all(test, target_os = "linux"))]
+    StreamHoldResolve {
+        handle: String,
+        observed_revision: i64,
+        acknowledge_possible_execution: bool,
+    },
     Status {},
     OpenConversation {
         peer: String,
@@ -102,15 +108,24 @@ pub(crate) enum Request {
 }
 
 impl Request {
+    fn is_hold_resolve(&self) -> bool {
+        #[cfg(all(test, target_os = "linux"))]
+        if matches!(self, Self::StreamHoldResolve { .. }) {
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn is_command(&self) -> bool {
-        !matches!(
-            self,
-            Self::Status {}
-                | Self::StreamHoldList { .. }
-                | Self::OpenConversation { .. }
-                | Self::Send { .. }
-                | Self::Received { .. }
-        )
+        !self.is_hold_resolve()
+            && !matches!(
+                self,
+                Self::Status {}
+                    | Self::StreamHoldList { .. }
+                    | Self::OpenConversation { .. }
+                    | Self::Send { .. }
+                    | Self::Received { .. }
+            )
     }
 }
 
@@ -126,9 +141,20 @@ pub struct Response {
     pub(crate) stream: Option<crate::stream_service::StreamLocalResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) stream_hold_page: Option<HoldPage>,
+    #[cfg(all(test, target_os = "linux"))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stream_hold_resolution: Option<hold_resolution::Receipt>,
 }
 
 impl Response {
+    fn has_hold_resolution(&self) -> bool {
+        #[cfg(all(test, target_os = "linux"))]
+        if self.stream_hold_resolution.is_some() {
+            return true;
+        }
+        false
+    }
+
     pub fn success(value: impl Serialize) -> Self {
         match serde_json::to_value(value) {
             Ok(value) => Self {
@@ -172,6 +198,12 @@ pub(crate) struct Pending {
     pub request: Request,
     pub respond: oneshot::Sender<Response>,
     pub deadline: tokio::time::Instant,
+}
+
+impl Pending {
+    pub(crate) fn expired_or_abandoned(&self) -> bool {
+        self.deadline <= tokio::time::Instant::now() || self.respond.is_closed()
+    }
 }
 
 /// Binds only inside a private directory owned by this user. The profile lease
@@ -239,7 +271,7 @@ pub(crate) async fn request(path: &Path, request: &Request) -> Result<Response> 
             .map(Response::stream_hold_page);
     }
     let response = exchange(path, request, Duration::from_secs(180)).await?;
-    if response.stream_hold_page.is_some() {
+    if response.stream_hold_page.is_some() || response.has_hold_resolution() {
         return Err(Error::Invalid("ipc_response"));
     }
     Ok(response)
@@ -266,7 +298,10 @@ pub(crate) async fn command_request(
         return Err(Error::Invalid("command_local_operation"));
     }
     let response = exchange(path, request, IO_TIMEOUT).await?;
-    if response.result.is_some() || response.stream.is_some() || response.stream_hold_page.is_some()
+    if response.result.is_some()
+        || response.stream.is_some()
+        || response.stream_hold_page.is_some()
+        || response.has_hold_resolution()
     {
         return Err(Error::Invalid("command_local_response"));
     }
@@ -295,6 +330,7 @@ pub(crate) async fn stream_request(
     if response.result.is_some()
         || response.command.is_some()
         || response.stream_hold_page.is_some()
+        || response.has_hold_resolution()
     {
         return Err(Error::Invalid("stream_local_response"));
     }
@@ -325,7 +361,11 @@ pub(crate) async fn stream_hold_list(
     };
     let response = exchange(path, &request, IO_TIMEOUT).await?;
     let invalid = Error::Invalid("stream_hold_local_response");
-    if response.result.is_some() || response.command.is_some() || response.stream.is_some() {
+    if response.result.is_some()
+        || response.command.is_some()
+        || response.stream.is_some()
+        || response.has_hold_resolution()
+    {
         return Err(invalid);
     }
     match (
@@ -398,6 +438,26 @@ pub(crate) async fn serve_with_holds(
     status: watch::Receiver<Response>,
     holds: Option<HoldWatch>,
 ) -> Result<()> {
+    serve_local(listener, queue, status, holds, false).await
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) async fn serve_hold_resolution_fixture(
+    listener: UnixListener,
+    queue: mpsc::Sender<Pending>,
+    holds: HoldWatch,
+) -> Result<()> {
+    let (_status, status) = watch::channel(Response::success("test"));
+    serve_local(listener, queue, status, Some(holds), true).await
+}
+
+async fn serve_local(
+    listener: UnixListener,
+    queue: mpsc::Sender<Pending>,
+    status: watch::Receiver<Response>,
+    holds: Option<HoldWatch>,
+    allow_hold_resolve: bool,
+) -> Result<()> {
     let clients = std::sync::Arc::new(tokio::sync::Semaphore::new(64));
     let mut tasks = tokio::task::JoinSet::new();
     loop {
@@ -421,14 +481,18 @@ pub(crate) async fn serve_with_holds(
                     let exchange_deadline = tokio::time::Instant::now() + IO_TIMEOUT;
                     let result = tokio::time::timeout_at(exchange_deadline, read_frame::<Request>(&mut stream)).await;
                     let bounded = matches!(&result, Ok(Ok(request)) if request.is_command()
-                        || matches!(request, Request::StreamHoldList { .. }));
+                        || request.is_hold_resolve() || matches!(request, Request::StreamHoldList { .. }));
                     let response = match result {
                         Ok(Ok(Request::Status {})) => status.borrow().clone(),
                         Ok(Ok(Request::StreamHoldList { after, limit })) =>
                             hold_list_response(holds.as_ref(), after.as_deref(), limit),
+                        #[cfg(all(test, target_os = "linux"))]
+                        Ok(Ok(Request::StreamHoldResolve { ref handle, observed_revision, acknowledge_possible_execution }))
+                            if !allow_hold_resolve || !hold_resolution::valid_request(handle, observed_revision, acknowledge_possible_execution) =>
+                                Response::failure("invalid_request"),
                         Ok(Ok(request)) => {
-                            let command = request.is_command();
-                            let deadline = if command {exchange_deadline - Duration::from_millis(100)} else {tokio::time::Instant::now() + Duration::from_secs(150)};
+                            let owner_bounded = request.is_command() || (allow_hold_resolve && request.is_hold_resolve());
+                            let deadline = if owner_bounded {exchange_deadline - Duration::from_millis(100)} else {tokio::time::Instant::now() + Duration::from_secs(150)};
                             let (respond, receiver) = oneshot::channel();
                             if queue.try_send(Pending { request, respond, deadline }).is_err() {
                                 Response::failure("busy")
@@ -449,6 +513,10 @@ pub(crate) async fn serve_with_holds(
         }
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "ipc_hold_resolution.rs"]
+pub(crate) mod hold_resolution;
 
 #[cfg(test)]
 #[path = "ipc_hold_tests.rs"]

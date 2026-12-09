@@ -1603,11 +1603,7 @@ mod tests {
         journal
             .stream_publication_state_at(&p.group, &p.event_id, "uncertain", 10_000)
             .unwrap();
-        journal.conn.execute_batch(
-            "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1024)
-             INSERT INTO stream_publication_holds(group_id,event_id,handle,revision,category,outcome,k,evidence,ack_order)
-             SELECT X'06',printf('%d',n),printf('%032x',n),2,'unknown','transport_acked','legacy','native_ack_observed',n FROM seq;"
-        ).unwrap();
+        journal.stream_test_fill_ack_history().unwrap();
         journal
             .stream_publication_state_at(&p.group, &p.event_id, "acked", 9_000)
             .unwrap();
