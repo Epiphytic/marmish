@@ -4,7 +4,7 @@ use crate::native_setup::{SetupOptions, SetupRole};
 use nostr::key::Keys;
 use nostr::nips::nip19::ToBech32;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
 const WAIT: Duration = Duration::from_secs(8);
 
@@ -989,5 +989,489 @@ async fn existing_owner_constructor_pending_keeps_lease_until_real_close() {
             }
             _ => panic!("profile remained locked after bounded deferred close"),
         }
+    }
+}
+
+struct DeparturePause {
+    reached: Receiver<DepartureReached>,
+    release: SyncSender<()>,
+}
+
+impl DeparturePause {
+    fn install(owner: &Owner, boundary: DepartureBoundary) -> Self {
+        let (reached, notice) = sync_channel(1);
+        let (release, proceed) = sync_channel(1);
+        *owner.scope.departure_gate.lock().unwrap() = Some(DepartureGate {
+            boundary,
+            reached: Some(reached),
+            proceed,
+        });
+        Self {
+            reached: notice,
+            release,
+        }
+    }
+
+    fn reached(&self) -> (Instant, DepartureReached) {
+        let reached = self.reached.recv_timeout(WAIT).unwrap();
+        let now = Instant::now();
+        assert!(reached.deadline.saturating_duration_since(now) >= Duration::from_secs(6));
+        (reached.observed, reached)
+    }
+
+    fn release(self, reached: Instant) {
+        assert!(reached.elapsed() < Duration::from_secs(3));
+        let _ = self.release.try_send(());
+    }
+}
+
+struct ResumeProbeReap(Arc<Scope>);
+
+impl ResumeProbeReap {
+    fn pause(scope: &Arc<Scope>) -> Self {
+        scope.pause_probe_reap.store(true, Ordering::Release);
+        Self(scope.clone())
+    }
+}
+
+impl Drop for ResumeProbeReap {
+    fn drop(&mut self) {
+        self.0.pause_probe_reap.store(false, Ordering::Release);
+    }
+}
+
+fn wait_for_detach(owner: &Owner) {
+    let until = Instant::now() + Duration::from_secs(3);
+    while owner.scope.completed_detaches.load(Ordering::Acquire) == 0 {
+        assert!(Instant::now() < until);
+        thread::sleep(TICK);
+    }
+    assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 1);
+}
+
+fn assert_quarantined(fixture: &Fixture, id: SlotId, rows: usize) {
+    let (lease, material) = fixture.identity();
+    let registry = Registry::open(&lease, &material, paths::checked_uid().unwrap()).unwrap();
+    let slots = registry.slots().unwrap();
+    assert_eq!(slots.len(), rows);
+    assert!(
+        slots
+            .iter()
+            .any(|slot| slot.id == id && slot.state == State::Quarantined)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_allows_management_and_io_between_commands() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut departed = owner.adapter(fixture.accounts[0]).unwrap();
+    let mut live = owner.adapter(fixture.accounts[1]).unwrap();
+    let first = owner.provision(&departed, true).unwrap();
+    let second = owner.provision(&live, true).unwrap();
+    let spare = owner.provision(&live, false).unwrap();
+    let claim = start(&mut departed, Selection::Existing(first)).unwrap();
+    round_trip(
+        &departed,
+        claim,
+        b"MTO_DEPARTURE=kept; printf 'PANE_%s\\n' ready\r",
+        b"PANE_ready",
+    );
+    let live_claim = start(&mut live, Selection::Existing(second)).unwrap();
+    let pause = DeparturePause::install(&owner, DepartureBoundary::AfterFirst);
+    drop(departed);
+
+    let (parked, reached) = pause.reached();
+    assert!(reached.child.is_none());
+    let launches = owner.native_launches.load(Ordering::Acquire);
+    let parked_steps = owner.scope.departure_steps.load(Ordering::Acquire);
+    let registered_at = Instant::now();
+    let mut other_account = owner.adapter(fixture.accounts[1]).unwrap();
+    let registration = registered_at.elapsed();
+    let mut same_account = owner.adapter(fixture.accounts[0]).unwrap();
+    let io = round_trip(
+        &live,
+        live_claim,
+        b"printf 'LIVE_%s\\n' progresses\r",
+        b"LIVE_progresses",
+    );
+    assert!(matches!(
+        start(&mut same_account, Selection::Existing(first)),
+        Err(Error::Invalid("terminal_owner_busy"))
+    ));
+    assert!(matches!(
+        start(&mut other_account, Selection::Existing(spare)),
+        Err(Error::Invalid("terminal_owner_unavailable"))
+    ));
+    assert!(matches!(
+        start(&mut other_account, Selection::Existing([0; 16])),
+        Err(Error::Invalid("terminal_owner_missing"))
+    ));
+    assert!(matches!(
+        owner.provision(&other_account, false),
+        Err(Error::Invalid("terminal_owner_unavailable"))
+    ));
+    assert_eq!(owner.native_launches.load(Ordering::Acquire), launches);
+    assert_eq!(
+        owner.scope.departure_steps.load(Ordering::Acquire),
+        parked_steps
+    );
+    assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 2);
+    assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
+
+    pause.release(parked);
+    let released = Instant::now();
+    wait_for_detach(&owner);
+    let detach = released.elapsed();
+    let steps = owner.scope.departure_steps.load(Ordering::Acquire);
+    assert!(parked_steps >= 4 && steps >= parked_steps + 7);
+    let reopened = start(&mut same_account, Selection::Existing(first)).unwrap();
+    assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 3);
+    round_trip(
+        &same_account,
+        reopened,
+        b"printf 'PANE_%s\\n' \"$MTO_DEPARTURE\"\r",
+        b"PANE_kept",
+    );
+    assert!(owner.stop(STOP_OBSERVATION));
+    let (lease, material) = fixture.identity();
+    let registry = Registry::open(&lease, &material, paths::checked_uid().unwrap()).unwrap();
+    assert_eq!(registry.slots().unwrap().len(), 3);
+    eprintln!(
+        "departure fixture probe_steps={} verified_detaches=1 registration_ms={} pty_round_trip_ms={} release_to_detach_ms={}",
+        steps,
+        registration.as_millis(),
+        io.as_millis(),
+        detach.as_millis()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_stop_keeps_lease_until_observation_settles() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut adapter = owner.adapter(fixture.accounts[0]).unwrap();
+    let slot = owner.provision(&adapter, true).unwrap();
+    let claim = start(&mut adapter, Selection::Existing(slot)).unwrap();
+    round_trip(
+        &adapter,
+        claim,
+        b"MTO_STOP=same; printf 'KEEPER_%s\\n' ready\r",
+        b"KEEPER_ready",
+    );
+    let pause = DeparturePause::install(&owner, DepartureBoundary::AfterFirst);
+    drop(adapter);
+    let (parked, reached) = pause.reached();
+    assert!(reached.child.is_none());
+
+    let stop_started = Instant::now();
+    assert!(!owner.stop(Duration::from_millis(100)));
+    let pending = stop_started.elapsed();
+    assert!(matches!(
+        ProfileLease::acquire(fixture.base.path(), "t"),
+        Err(Error::Identity("profile_in_use"))
+    ));
+    pause.release(parked);
+    assert!(owner.stop(STOP_OBSERVATION));
+    assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 1);
+
+    let successor = fixture.owner();
+    let mut adapter = successor.adapter(fixture.accounts[0]).unwrap();
+    let claim = start(&mut adapter, Selection::Existing(slot)).unwrap();
+    round_trip(
+        &adapter,
+        claim,
+        b"printf 'KEEPER_%s\\n' \"$MTO_STOP\"\r",
+        b"KEEPER_same",
+    );
+    assert!(successor.stop(STOP_OBSERVATION));
+    eprintln!("departure fixture pending_stop_ms={}", pending.as_millis());
+}
+
+fn child_is_owned(pid: u32) -> bool {
+    // SAFETY: waitid uses an exact fixture child PID with a writable siginfo.
+    // WNOWAIT observes kernel custody without taking the exit status from its owner.
+    unsafe {
+        let mut info = std::mem::zeroed::<libc::siginfo_t>();
+        let result = libc::waitid(
+            libc::P_PID,
+            pid,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        );
+        if result == 0 {
+            true
+        } else {
+            assert_eq!(
+                io::Error::last_os_error().raw_os_error(),
+                Some(libc::ECHILD)
+            );
+            false
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_deadline_reaps_a_real_parked_probe() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut departing = owner.adapter(fixture.accounts[0]).unwrap();
+    let mut rival = owner.adapter(fixture.accounts[0]).unwrap();
+    let slot = owner.provision(&departing, true).unwrap();
+    start(&mut departing, Selection::Existing(slot)).unwrap();
+    let pause = DeparturePause::install(&owner, DepartureBoundary::FirstChild);
+    let reap = ResumeProbeReap::pause(&owner.scope);
+    drop(departing);
+
+    let (parked, reached) = pause.reached();
+    let (pid, command_deadline) = reached.child.unwrap();
+    assert!(child_is_owned(pid));
+    assert!(command_deadline > parked);
+    let launches = owner.native_launches.load(Ordering::Acquire);
+    let observed_until = command_deadline + Duration::from_secs(1);
+    loop {
+        match start(&mut rival, Selection::Existing(slot)) {
+            Err(Error::Invalid("terminal_owner_missing")) => break,
+            Err(Error::Invalid("terminal_owner_busy")) => (),
+            other => panic!("unexpected active departure admission: {other:?}"),
+        }
+        assert!(Instant::now() < observed_until);
+        thread::sleep(TICK);
+    }
+    let expiry = parked.elapsed();
+    assert!(Instant::now() >= command_deadline);
+    assert!(child_is_owned(pid));
+    assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
+    assert_eq!(owner.native_launches.load(Ordering::Acquire), launches);
+
+    drop(reap);
+    let reaped_by = Instant::now() + Duration::from_secs(1);
+    while child_is_owned(pid) {
+        assert!(Instant::now() < reaped_by);
+        thread::sleep(TICK);
+    }
+    pause.release(parked);
+    assert!(matches!(
+        start(&mut rival, Selection::Existing(slot)),
+        Err(Error::Invalid("terminal_owner_missing"))
+    ));
+    assert_eq!(owner.native_launches.load(Ordering::Acquire), launches);
+    assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 1);
+    assert!(owner.stop(STOP_OBSERVATION));
+    assert_quarantined(&fixture, slot, 1);
+    eprintln!(
+        "departure fixture parked_command_expiry_ms={}",
+        expiry.as_millis()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equality() {
+    let fixture = Fixture::new().await;
+    let (lease, material) = fixture.identity();
+    let accounts = [fixture.accounts[0], fixture.accounts[1]];
+    let owner = Owner::new_with_initialization(
+        lease,
+        &material,
+        &fixture.daemon,
+        &fixture.tmux,
+        fixture.servers.clone(),
+        WAIT,
+        move |control| {
+            let mut slots = Vec::new();
+            for account in accounts {
+                let slot = control
+                    .registry
+                    .prepare(random()?, account, random()?, true)?;
+                let witness = control
+                    .checked
+                    .provision_fixture(slot, Instant::now() + WAIT)?;
+                let slot = control
+                    .registry
+                    .transition(slot, State::Provisioned, Some(witness))?;
+                slots.push(
+                    control
+                        .registry
+                        .transition(slot, State::Ready, Some(witness))?,
+                );
+                control.charged.insert(slot.id, account);
+            }
+            let [first, second]: [Slot; 2] = slots.try_into().ok().unwrap();
+            let reap = ResumeProbeReap::pause(&control.scope);
+            let base = Instant::now() + Duration::from_millis(250);
+            let second_recorded = base + TICK;
+            for (slot, instant) in [(first, base), (second, second_recorded)] {
+                control.record_departure(
+                    Departure {
+                        slot,
+                        quarantine: false,
+                    },
+                    instant,
+                );
+            }
+            assert_eq!(control.waiting_departures[0].deadline, base + NATIVE_BUDGET);
+            assert_eq!(
+                control.waiting_departures[1].deadline,
+                second_recorded + NATIVE_BUDGET
+            );
+            let baseline = control.checked.launches.load(Ordering::Acquire);
+            control.advance_departures(base);
+            assert_eq!(
+                control
+                    .active_departure
+                    .as_ref()
+                    .unwrap()
+                    .recorded
+                    .event
+                    .slot
+                    .id,
+                first.id
+            );
+            for offset in [
+                Duration::ZERO,
+                Duration::from_millis(1),
+                TICK - Duration::from_nanos(1),
+            ] {
+                control.advance_departures(base + offset);
+                assert_eq!(control.checked.launches.load(Ordering::Acquire), baseline);
+            }
+            control.advance_departures(base + TICK);
+            let (pid, deadline) = control.checked.departure_child().unwrap();
+            assert_eq!(
+                control.checked.launches.load(Ordering::Acquire),
+                baseline + 1
+            );
+            assert!(child_is_owned(pid));
+
+            // Timeout the active command without reading its pipe. The separate
+            // pause flag holds the failed child in Native throughout queued expiry.
+            control.advance_departures(deadline);
+            assert!(control.active_departure.is_none());
+            let second_deadline = second_recorded + NATIVE_BUDGET;
+            control.advance_departures(second_deadline - Duration::from_nanos(1));
+            assert_eq!(control.waiting_departures.len(), 1);
+            let state = |control: &Control, id: SlotId| {
+                control
+                    .registry
+                    .slots()
+                    .unwrap()
+                    .into_iter()
+                    .find(|slot| slot.id == id)
+                    .unwrap()
+                    .state
+            };
+            assert_eq!(state(control, first.id), State::Quarantined);
+            assert_eq!(state(control, second.id), State::Ready);
+            control.advance_departures(second_deadline);
+            assert!(control.waiting_departures.is_empty());
+            assert_eq!(state(control, second.id), State::Quarantined);
+            assert!(child_is_owned(pid));
+            assert_eq!(control.charged.len(), 2);
+
+            control.advance_departures(second_deadline + TICK);
+            assert_eq!(state(control, second.id), State::Quarantined);
+            assert!(control.pending_quarantines.is_empty());
+            assert!(control.waiting_departures.is_empty());
+            assert_eq!(
+                control.checked.launches.load(Ordering::Acquire),
+                baseline + 1
+            );
+            assert_eq!(control.charged.len(), 2);
+            assert_eq!(control.scope.completed_detaches.load(Ordering::Acquire), 0);
+            drop(reap);
+            let until = Instant::now() + Duration::from_secs(1);
+            let mut next_tick = second_deadline + 2 * TICK;
+            while control.checked.probe_pending() {
+                assert!(Instant::now() < until);
+                control.advance_departures(next_tick);
+                next_tick += TICK;
+                thread::sleep(TICK);
+            }
+            assert!(!child_is_owned(pid));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(owner.stop(STOP_OBSERVATION));
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_quarantines_changed_marker_and_replaced_slot_node() {
+    for change_marker in [true, false] {
+        let fixture = Fixture::new().await;
+        let root = {
+            let (lease, _) = fixture.identity();
+            lease.root().to_owned()
+        };
+        let owner = fixture.owner();
+        let mut departing = owner.adapter(fixture.accounts[0]).unwrap();
+        let mut rival = owner.adapter(fixture.accounts[0]).unwrap();
+        let slot = owner.provision(&departing, true).unwrap();
+        start(&mut departing, Selection::Existing(slot)).unwrap();
+        let boundary = if change_marker {
+            DepartureBoundary::BeforeFirst
+        } else {
+            DepartureBoundary::AfterFirst
+        };
+        let pause = DeparturePause::install(&owner, boundary);
+        drop(departing);
+        let (parked, reached) = pause.reached();
+        assert!(reached.child.is_none());
+        let launches = owner.native_launches.load(Ordering::Acquire);
+
+        // The real socket was generated by fixture provisioning in the profile.
+        let directory = root.join("t").join(hex::encode(slot));
+        let moved = directory.with_extension("moved");
+        if change_marker {
+            let result = std::process::Command::new(&fixture.tmux)
+                .arg("-N")
+                .arg("-S")
+                .arg(directory.join("s"))
+                .args([
+                    "set-option",
+                    "-t",
+                    "shell",
+                    "@marmish-owner-marker",
+                    "fixture-changed",
+                ])
+                .env_clear()
+                .output()
+                .unwrap();
+            assert!(result.status.success());
+        } else {
+            fs::rename(&directory, &moved).unwrap();
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&directory)
+                .unwrap();
+        }
+        pause.release(parked);
+        let until = Instant::now() + Duration::from_secs(2);
+        loop {
+            match start(&mut rival, Selection::Existing(slot)) {
+                Err(Error::Invalid("terminal_owner_missing")) => break,
+                Err(Error::Invalid("terminal_owner_busy")) => (),
+                other => panic!("unexpected witness-change admission: {other:?}"),
+            }
+            assert!(Instant::now() < until);
+            thread::sleep(TICK);
+        }
+        assert_eq!(
+            owner.native_launches.load(Ordering::Acquire),
+            launches + usize::from(change_marker)
+        );
+        assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 1);
+        assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
+        if !change_marker {
+            fs::remove_dir(&directory).unwrap();
+            fs::rename(&moved, &directory).unwrap();
+        }
+        assert!(owner.stop(STOP_OBSERVATION));
+        assert_quarantined(&fixture, slot, 1);
     }
 }

@@ -11,7 +11,7 @@ use std::os::unix::{
     fs::{DirBuilderExt, FileTypeExt, MetadataExt},
 };
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -30,8 +30,102 @@ pub(super) struct Native {
     namespace: (u64, u64),
     pub launches: Arc<AtomicUsize>,
     pub(super) fail_next_probe: AtomicBool,
-    failed_probe: Mutex<Option<(ChildState, Reap)>>,
+    probe: Mutex<ProbeReservation>,
     servers: Arc<FixtureServers>,
+}
+
+const INVENTORY: [&[&str]; 3] = [
+    &[
+        "list-sessions",
+        "-F",
+        "#{session_name}|#{session_id}|#{session_created}|#{@marmish-owner-marker}|#{pid}|#{session_windows}",
+    ],
+    &[
+        "list-panes",
+        "-a",
+        "-F",
+        "#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}|#{window_panes}",
+    ],
+    &[
+        "list-clients",
+        "-F",
+        "#{session_id}|#{client_pid}|#{client_tty}",
+    ],
+];
+
+#[derive(Default)]
+struct ProbeReservation {
+    departure: bool,
+    child: Option<ProbeChild>,
+}
+
+struct ProbeChild {
+    child: ChildState,
+    pipe: Option<ChildStdout>,
+    output: Vec<u8>,
+    deadline: Instant,
+    failed: bool,
+    reap: Reap,
+}
+
+impl ProbeChild {
+    fn advance(&mut self, now: Instant) -> Option<Result<Vec<u8>>> {
+        if now.max(Instant::now()) >= self.deadline {
+            self.fail();
+            return Some(Err(UNAVAILABLE));
+        }
+        if let Some(pipe) = self.pipe.as_mut() {
+            let mut chunk = [0; 1024];
+            match pipe.read(&mut chunk) {
+                Ok(0) => self.pipe = None,
+                Ok(count) if self.output.len() + count <= MAX_OUTPUT => {
+                    self.output.extend_from_slice(&chunk[..count]);
+                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
+                    ) => {}
+                _ => {
+                    self.fail();
+                    return Some(Err(UNAVAILABLE));
+                }
+            }
+            return None;
+        }
+        match self.child.child.try_wait() {
+            Ok(Some(status)) if status.success() => Some(Ok(std::mem::take(&mut self.output))),
+            Ok(Some(_)) => Some(Err(UNAVAILABLE)),
+            Ok(None) => None,
+            Err(error) => {
+                self.reap.on_error(&error);
+                self.fail();
+                Some(Err(UNAVAILABLE))
+            }
+        }
+    }
+
+    fn fail(&mut self) {
+        self.pipe = None;
+        self.failed = true;
+    }
+}
+
+pub(super) struct DepartureInventory {
+    slot: Slot,
+    expected: Witness,
+    socket: PathBuf,
+    rows: Vec<Vec<u8>>,
+}
+
+impl DepartureInventory {
+    pub(super) fn before_first(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    pub(super) fn first_command_done(&self) -> bool {
+        self.rows.len() == 1
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -119,7 +213,7 @@ impl Native {
             namespace: (namespace.dev(), namespace.ino()),
             launches: Arc::new(AtomicUsize::new(0)),
             fail_next_probe: AtomicBool::new(false),
-            failed_probe: Mutex::new(None),
+            probe: Mutex::new(ProbeReservation::default()),
             servers,
         })
     }
@@ -207,43 +301,37 @@ impl Native {
         self.check_credentials()?;
         let socket = self.socket(slot)?;
         let (directory, socket_node) = self.nodes(&socket)?;
-        let sessions = self.read_if_live(&socket, &[
-            "list-sessions", "-F", "#{session_name}|#{session_id}|#{session_created}|#{@marmish-owner-marker}|#{pid}|#{session_windows}",
-        ], deadline, &live)?;
-        let [name, session, created, marker, server, windows] = single_row::<6>(&sessions)?;
-        if name != "shell" || marker != hex::encode(slot.marker) || windows != "1" {
+        let sessions = self.read_if_live(&socket, INVENTORY[0], deadline, &live)?;
+        session_row(slot, &sessions)?;
+        let panes = self.read_if_live(&socket, INVENTORY[1], deadline, &live)?;
+        pane_row(&sessions, &panes)?;
+        let clients = self.read_if_live(&socket, INVENTORY[2], deadline, &live)?;
+        let witness = self.inventory_witness(
+            slot,
+            client,
+            (directory, socket_node),
+            [&sessions, &panes, &clients],
+        )?;
+        if self.nodes(&socket)? != (directory, socket_node) || !live() || Instant::now() >= deadline
+        {
             return Err(UNAVAILABLE);
         }
-        let session_id = native_id(session, '$')?;
-        let panes = self.read_if_live(
-            &socket,
-            &[
-                "list-panes",
-                "-a",
-                "-F",
-                "#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}|#{window_panes}",
-            ],
-            deadline,
-            &live,
-        )?;
-        let [pane_session, window, pane, pane_process, pane_count] = single_row::<5>(&panes)?;
-        if pane_session != session || pane_count != "1" {
-            return Err(UNAVAILABLE);
-        }
-        let clients = self.read_if_live(
-            &socket,
-            &[
-                "list-clients",
-                "-F",
-                "#{session_id}|#{client_pid}|#{client_tty}",
-            ],
-            deadline,
-            &live,
-        )?;
+        Ok(witness)
+    }
+
+    fn inventory_witness(
+        &self,
+        slot: Slot,
+        client: Client<'_>,
+        (directory, socket): ((u64, u64), (u64, u64)),
+        [sessions, panes, clients]: [&[u8]; 3],
+    ) -> Result<Witness> {
+        let [_, session, created, _, server, _] = session_row(slot, sessions)?;
+        let [_, window, pane, pane_process, _] = pane_row(sessions, panes)?;
         match client {
             Client::None if clients.is_empty() => (),
             Client::Worker(worker) => {
-                let [client_session, pid, tty] = single_row::<3>(&clients)?;
+                let [client_session, pid, tty] = single_row::<3>(clients)?;
                 if client_session != session
                     || pid.parse::<i32>().ok() != Some(worker.pid)
                     || worker.tty != tty.as_bytes()
@@ -253,18 +341,14 @@ impl Native {
             }
             _ => return Err(UNAVAILABLE),
         }
-        if self.nodes(&socket)? != (directory, socket_node) || !live() || Instant::now() >= deadline
-        {
-            return Err(UNAVAILABLE);
-        }
         let witness = Witness {
             boot: self.boot,
             namespace: self.namespace,
             directory,
-            socket: socket_node,
+            socket,
             server: self.process(server)?,
             pane: self.process(pane_process)?,
-            session: session_id,
+            session: native_id(session, '$')?,
             created: created.parse().map_err(|_| UNAVAILABLE)?,
             window: native_id(window, '@')?,
             pane_id: native_id(pane, '%')?,
@@ -273,6 +357,101 @@ impl Native {
             return Err(UNAVAILABLE);
         }
         Ok(witness)
+    }
+
+    pub(super) fn reserve_departure(&self, slot: Slot) -> Result<DepartureInventory> {
+        let expected = slot.witness.ok_or(UNAVAILABLE)?;
+        let socket = self.socket(slot)?;
+        let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
+        if probe.departure || probe.child.is_some() {
+            return Err(UNAVAILABLE);
+        }
+        probe.departure = true;
+        Ok(DepartureInventory {
+            slot,
+            expected,
+            socket,
+            rows: Vec::with_capacity(INVENTORY.len()),
+        })
+    }
+
+    pub(super) fn departure_child(&self) -> Option<(u32, Instant)> {
+        let probe = self.probe.lock().ok()?;
+        let child = probe.child.as_ref()?;
+        Some((child.child.child.id(), child.deadline))
+    }
+
+    pub(super) fn advance_departure(
+        &self,
+        inventory: &mut DepartureInventory,
+        now: Instant,
+        deadline: Instant,
+    ) -> Result<bool> {
+        let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
+        if now >= deadline || !probe.departure {
+            return Err(UNAVAILABLE);
+        }
+        let stage = inventory.rows.len();
+        let nodes = (inventory.expected.directory, inventory.expected.socket);
+        if probe.child.is_none() {
+            self.check_credentials()?;
+            if self.nodes(&inventory.socket)? != nodes {
+                return Err(UNAVAILABLE);
+            }
+            let mut command = self.command(&inventory.socket, true)?;
+            command.args(INVENTORY[stage]);
+            let now = now.max(Instant::now());
+            if now >= deadline {
+                return Err(UNAVAILABLE);
+            }
+            self.spawn_probe(
+                &mut probe,
+                command,
+                Stdio::null(),
+                (now + PROBE).min(deadline),
+            )?;
+            return Ok(false);
+        }
+        let Some(output) = Self::advance_probe(&mut probe, now) else {
+            return Ok(false);
+        };
+        inventory.rows.push(output?);
+        match stage {
+            0 => {
+                session_row(inventory.slot, &inventory.rows[0])?;
+            }
+            1 => {
+                pane_row(&inventory.rows[0], &inventory.rows[1])?;
+            }
+            _ => {
+                self.check_credentials()?;
+                if self.nodes(&inventory.socket)? != nodes {
+                    return Err(UNAVAILABLE);
+                }
+                self.inventory_witness(
+                    inventory.slot,
+                    Client::None,
+                    nodes,
+                    [&inventory.rows[0], &inventory.rows[1], &inventory.rows[2]],
+                )?;
+                if now.max(Instant::now()) >= deadline {
+                    return Err(UNAVAILABLE);
+                }
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(super) fn release_departure(&self) {
+        let mut probe = self
+            .probe
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        probe.departure = false;
+        if let Some(child) = probe.child.as_mut() {
+            child.fail();
+        }
     }
 
     pub fn kill_verified(&self, slot: Slot, deadline: Instant) -> Result<()> {
@@ -409,71 +588,84 @@ impl Native {
         if Instant::now() >= deadline {
             return Err(UNAVAILABLE);
         }
-        // Keep the single reservation locked until this child is exactly reaped
-        // or placed into deferred cleanup. The owner never starts a second probe
-        // over a failed child's still-occupied reservation.
-        let mut reserved = self.failed_probe.lock().map_err(|_| UNAVAILABLE)?;
-        if reserved.is_some() {
+        let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
+        if probe.departure || probe.child.is_some() {
             return Err(UNAVAILABLE);
         }
+        let mut command = self.command(socket, no_start)?;
+        command.args(arguments);
+        self.spawn_probe(&mut probe, command, Stdio::null(), deadline)?;
+        loop {
+            if let Some(result) = Self::advance_probe(&mut probe, Instant::now()) {
+                return result;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn spawn_probe(
+        &self,
+        probe: &mut ProbeReservation,
+        mut command: Command,
+        stdin: Stdio,
+        deadline: Instant,
+    ) -> Result<()> {
         let child = ChildState::new(
-            self.command(socket, no_start)?
-                .args(arguments)
-                .stdin(Stdio::null())
+            command
+                .stdin(stdin)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()?,
         );
-        let (child, reap) = reserved.insert((child, Reap::default()));
+        let running = probe.child.insert(ProbeChild {
+            child,
+            pipe: None,
+            output: Vec::with_capacity(MAX_OUTPUT),
+            deadline,
+            failed: true,
+            reap: Reap::default(),
+        });
         self.launches.fetch_add(1, Ordering::Relaxed);
+        let stdout = running.child.child.stdout.take().ok_or(UNAVAILABLE)?;
         if self.fail_next_probe.swap(false, Ordering::AcqRel) {
-            child.child.stdout.take();
             return Err(UNAVAILABLE);
         }
-        let output = child
-            .child
-            .stdout
-            .take()
-            .ok_or(UNAVAILABLE)
-            .and_then(|stdout| bounded_output(stdout, deadline));
-        if output.is_ok() {
-            while Instant::now() < deadline {
-                match child.child.try_wait() {
-                    Ok(Some(status)) => {
-                        reserved.take();
-                        return if status.success() {
-                            output
-                        } else {
-                            Err(UNAVAILABLE)
-                        };
-                    }
-                    Ok(None) => std::thread::sleep(Duration::from_millis(2)),
-                    Err(error) => {
-                        reap.on_error(&error);
-                        break;
-                    }
-                }
-            }
+        // SAFETY: fd belongs to the owned child stdout pipe.
+        if unsafe { libc::fcntl(stdout.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } < 0 {
+            return Err(UNAVAILABLE);
         }
-        Err(UNAVAILABLE)
+        running.pipe = Some(stdout);
+        running.failed = false;
+        Ok(())
+    }
+
+    fn advance_probe(probe: &mut ProbeReservation, now: Instant) -> Option<Result<Vec<u8>>> {
+        let child = probe.child.as_mut()?;
+        let result = child.advance(now)?;
+        if !child.failed {
+            probe.child.take();
+        }
+        Some(result)
     }
 
     pub(super) fn probe_pending(&self) -> bool {
-        self.failed_probe
+        let probe = self
+            .probe
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_some()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        probe.departure || probe.child.is_some()
     }
 
     pub(super) fn reap_probe(&self) {
-        let mut pending = self
-            .failed_probe
+        let mut probe = self
+            .probe
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((child, reap)) = pending.as_mut()
-            && reap.step(|| child.shutdown_step())
+        if let Some(child) = probe.child.as_mut()
+            && child.failed
+            && child.reap.step(|| child.child.shutdown_step())
         {
-            pending.take();
+            probe.child.take();
         }
     }
 
@@ -510,29 +702,23 @@ fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-fn bounded_output(mut stdout: impl Read + AsRawFd, deadline: Instant) -> Result<Vec<u8>> {
-    let fd = stdout.as_raw_fd();
-    // SAFETY: fd is the open, private child stdout pipe.
-    if unsafe { libc::fcntl(fd, libc::F_SETFL, libc::O_NONBLOCK) } < 0 {
+fn session_row(slot: Slot, input: &[u8]) -> Result<[&str; 6]> {
+    let row = single_row::<6>(input)?;
+    let [name, session, _, marker, _, windows] = row;
+    if name != "shell" || marker != hex::encode(slot.marker) || windows != "1" {
         return Err(UNAVAILABLE);
     }
-    let mut output = Vec::new();
-    let mut chunk = [0; 1024];
-    while Instant::now() < deadline {
-        match stdout.read(&mut chunk) {
-            Ok(0) => return Ok(output),
-            Ok(count) if output.len() + count <= MAX_OUTPUT => {
-                output.extend_from_slice(&chunk[..count])
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                let mut ready = super::super::poll_descriptor(fd, libc::POLLIN);
-                super::super::poll_fds(std::slice::from_mut(&mut ready), deadline)?;
-            }
-            _ => return Err(UNAVAILABLE),
-        }
+    native_id(session, '$')?;
+    Ok(row)
+}
+
+fn pane_row<'a>(sessions: &[u8], panes: &'a [u8]) -> Result<[&'a str; 5]> {
+    let row = single_row::<5>(panes)?;
+    let [session, _, _, _, count] = row;
+    if session != single_row::<6>(sessions)?[1] || count != "1" {
+        return Err(UNAVAILABLE);
     }
-    Err(UNAVAILABLE)
+    Ok(row)
 }
 
 fn single_row<const N: usize>(input: &[u8]) -> Result<[&str; N]> {
@@ -603,4 +789,118 @@ fn socket_refused(path: &Path) -> Result<bool> {
         )
     };
     Ok(outcome == -1 && io::Error::last_os_error().kind() == io::ErrorKind::ConnectionRefused)
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+    use std::os::unix::process::CommandExt;
+
+    #[derive(Clone, Copy)]
+    enum Case {
+        Exact,
+        Excess,
+        Nonzero,
+        Unfinished,
+    }
+
+    fn fixture_command(case: Case) -> Result<(Command, Stdio)> {
+        let shell = fs::canonicalize("/bin/sh")?;
+        let metadata = fs::symlink_metadata(&shell)?;
+        if !shell.is_absolute()
+            || !metadata.is_file()
+            || metadata.uid() != 0
+            || metadata.mode() & 0o022 != 0
+        {
+            return Err(UNAVAILABLE);
+        }
+        let (program, stdin) = match case {
+            Case::Exact => ("printf '%4096s' ''", Stdio::null()),
+            Case::Excess => ("printf '%4097s' ''", Stdio::null()),
+            Case::Nonzero => ("exit 7", Stdio::null()),
+            Case::Unfinished => ("read -r line", Stdio::piped()),
+        };
+        let mut command = Command::new(shell);
+        command.args(["-c", program]).env_clear().current_dir("/");
+        // SAFETY: close_range and last_os_error use no application state in the
+        // post-fork child. CLOEXEC keeps Rust's exec error pipe available until exec.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::syscall(
+                    libc::SYS_close_range,
+                    3_u32,
+                    u32::MAX,
+                    libc::CLOSE_RANGE_CLOEXEC,
+                ) == 0
+                {
+                    Ok(())
+                } else {
+                    Err(io::Error::last_os_error())
+                }
+            });
+        }
+        Ok((command, stdin))
+    }
+
+    #[test]
+    #[ignore = "requires a checked Linux shell and tmux path on a nonroot fixture"]
+    fn existing_owner_probe_obeys_output_and_exit_boundaries() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let tmux = std::env::var_os("MARMISH_TEST_TMUX").unwrap_or_else(|| "/usr/bin/tmux".into());
+        let native = Native::new(root.path(), Path::new(&tmux), Arc::default()).unwrap();
+
+        for case in [Case::Exact, Case::Excess, Case::Nonzero, Case::Unfinished] {
+            let (command, stdin) = fixture_command(case).unwrap();
+            let start = Instant::now();
+            let deadline = start + PROBE;
+            let mut probe = native.probe.lock().unwrap();
+            native
+                .spawn_probe(&mut probe, command, stdin, deadline)
+                .unwrap();
+            let result = loop {
+                let now = if matches!(case, Case::Unfinished) {
+                    assert!(Native::advance_probe(&mut probe, start).is_none());
+                    deadline
+                } else {
+                    Instant::now()
+                };
+                if let Some(result) = Native::advance_probe(&mut probe, now) {
+                    break result;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            };
+            match case {
+                Case::Exact => {
+                    assert_eq!(result.unwrap(), vec![b' '; MAX_OUTPUT]);
+                    assert!(probe.child.is_none());
+                }
+                Case::Nonzero => {
+                    assert!(result.is_err());
+                    assert!(probe.child.is_none());
+                }
+                Case::Excess | Case::Unfinished => {
+                    assert!(result.is_err());
+                    let failed = probe.child.as_mut().unwrap();
+                    assert!(failed.failed);
+                    assert!(failed.pipe.is_none());
+                    assert!(failed.output.len() <= MAX_OUTPUT);
+                    if matches!(case, Case::Unfinished) {
+                        assert!(!failed.child.waitable().unwrap());
+                        assert!(failed.child.child.stdin.take().is_some());
+                    }
+                }
+            }
+            drop(probe);
+            let until = Instant::now() + PROBE;
+            while native.probe_pending() {
+                assert!(Instant::now() < until);
+                native.reap_probe();
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
 }

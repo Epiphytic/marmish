@@ -20,6 +20,16 @@ Installed Linux ARM64 and macOS qualification are pending. On macOS,
 qualification must verify how shutdown handles group signal errors when
 the session leader is waitable and the attachment still owns cleanup.
 
+The private Linux qualification owner schedules departure inventory in bounded
+native steps. A recorded departure holds its slot charge while the owner checks
+the same complete tmux witness and confirms zero clients. A fixed deadline
+includes time queued. Expired or unverified observations durably quarantine the
+slot, and any owned child remains reserved until exact reap. Registration and
+existing PTY I/O can progress during departure inventory. A synchronous
+monitor or admission that started before the departure was recorded retains
+its existing budget. See the [departure design](phases/terminal-owner-departure-probe.md)
+and [local validation](validation/terminal-owner-departure-linux.md).
+
 **CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
 do not launch GitHub-hosted qualification as an implicit fallback. The
 [self-hosted migration plan](phases/self-hosted-ci.md) preserves the earlier

@@ -24,7 +24,7 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, Instant};
 use store::{Account, Registry, Slot, SlotId, State};
-use tmux::{Client, ClientProof, FixtureServers, Native};
+use tmux::{Client, ClientProof, DepartureInventory, FixtureServers, Native};
 
 const UNAVAILABLE: Error = Error::Invalid("terminal_owner_unavailable");
 const DENIED: Error = Error::Invalid("terminal_owner_denied");
@@ -81,9 +81,12 @@ struct Scope {
     pause_after_launch: AtomicBool,
     install_gate: Mutex<Option<BoundaryGate>>,
     close_gate: Mutex<Option<BoundaryGate>>,
+    departure_gate: Mutex<Option<DepartureGate>>,
+    pause_probe_reap: AtomicBool,
     fail_install: AtomicBool,
     worker_launches: AtomicUsize,
     completed_detaches: AtomicUsize,
+    departure_steps: AtomicUsize,
     pause_partial_at: AtomicUsize,
     partial_bytes: AtomicUsize,
 }
@@ -280,6 +283,25 @@ struct BoundaryGate {
     proceed: Receiver<()>,
 }
 
+#[derive(Clone, Copy)]
+enum DepartureBoundary {
+    BeforeFirst,
+    FirstChild,
+    AfterFirst,
+}
+
+struct DepartureGate {
+    boundary: DepartureBoundary,
+    reached: Option<SyncSender<DepartureReached>>,
+    proceed: Receiver<()>,
+}
+
+struct DepartureReached {
+    observed: Instant,
+    deadline: Instant,
+    child: Option<(u32, Instant)>,
+}
+
 struct ResizeRequest {
     rows: u16,
     cols: u16,
@@ -297,6 +319,16 @@ struct Monitor {
 struct Departure {
     slot: Slot,
     quarantine: bool,
+}
+
+struct RecordedDeparture {
+    event: Departure,
+    deadline: Instant,
+}
+
+struct ActiveDeparture {
+    recorded: RecordedDeparture,
+    inventory: DepartureInventory,
 }
 
 struct PendingQuarantine {
@@ -448,9 +480,12 @@ impl Owner {
             pause_after_launch: AtomicBool::new(false),
             install_gate: Mutex::new(None),
             close_gate: Mutex::new(None),
+            departure_gate: Mutex::new(None),
+            pause_probe_reap: AtomicBool::new(false),
             fail_install: AtomicBool::new(false),
             worker_launches: AtomicUsize::new(0),
             completed_detaches: AtomicUsize::new(0),
+            departure_steps: AtomicUsize::new(0),
             pause_partial_at: AtomicUsize::new(0),
             partial_bytes: AtomicUsize::new(0),
         });
@@ -472,6 +507,8 @@ impl Owner {
             monitors: HashMap::new(),
             retiring: Vec::new(),
             waiting_departures: VecDeque::new(),
+            active_departure: None,
+            next_departure_step: Instant::now(),
             pending_quarantines: VecDeque::new(),
             serial: 0,
             io: io.clone(),
@@ -490,10 +527,8 @@ impl Owner {
                     }
                     initialize(&mut control)?;
                     if control.scope.stopping.load(Ordering::Acquire)
-                        || control.checked.probe_pending()
+                        || control.probe_pending()
                         || !control.retiring.is_empty()
-                        || !control.waiting_departures.is_empty()
-                        || !control.pending_quarantines.is_empty()
                     {
                         return Err(UNAVAILABLE);
                     }
@@ -605,7 +640,9 @@ struct Control {
     charged: HashMap<SlotId, Account>,
     monitors: HashMap<SlotId, Monitor>,
     retiring: Vec<RetiringAttachment>,
-    waiting_departures: VecDeque<Departure>,
+    waiting_departures: VecDeque<RecordedDeparture>,
+    active_departure: Option<ActiveDeparture>,
+    next_departure_step: Instant,
     pending_quarantines: VecDeque<PendingQuarantine>,
     serial: u64,
     io: SyncSender<Io>,
@@ -617,7 +654,7 @@ impl Control {
             self.advance_cleanup(departures);
             self.sources
                 .retain(|_, registered| registered.source.live());
-            if !self.checked.probe_pending() {
+            if !self.probe_pending() {
                 self.check_active();
             }
             match requests.recv_timeout(TICK) {
@@ -645,23 +682,158 @@ impl Control {
 
     fn advance_cleanup(&mut self, departures: &Receiver<Departure>) {
         if !self.scope.pause_reap.load(Ordering::Acquire) {
-            self.checked.reap_probe();
-            step_retirements(&mut self.retiring, &mut self.waiting_departures);
+            let mut reaped = VecDeque::new();
+            step_retirements(&mut self.retiring, &mut reaped);
+            for event in reaped {
+                self.record_departure(event, Instant::now());
+            }
         }
-        self.waiting_departures.extend(departures.try_iter());
+        for event in departures.try_iter() {
+            self.record_departure(event, Instant::now());
+        }
+        self.advance_departures(Instant::now());
+    }
+
+    fn probe_pending(&self) -> bool {
+        self.checked.probe_pending()
+            || !self.waiting_departures.is_empty()
+            || self.active_departure.is_some()
+            || !self.pending_quarantines.is_empty()
+    }
+
+    fn record_departure(&mut self, mut event: Departure, now: Instant) {
+        event.quarantine |= self
+            .monitors
+            .remove(&event.slot.id)
+            .is_some_and(|monitor| monitor.changed);
+        self.waiting_departures.push_back(RecordedDeparture {
+            event,
+            deadline: now + NATIVE_BUDGET,
+        });
+    }
+
+    fn advance_departures(&mut self, now: Instant) {
         if self
             .pending_quarantines
             .front()
-            .is_some_and(|pending| pending.retry_at <= Instant::now())
+            .is_some_and(|pending| pending.retry_at <= now)
             && let Some(pending) = self.pending_quarantines.pop_front()
         {
             self.quarantine_departure(pending.slot, pending.departure);
         }
-        if !self.checked.probe_pending()
-            && let Some(departure) = self.waiting_departures.pop_front()
+        // Persistent settlement may have consumed part of the native budget.
+        let mut now = now.max(Instant::now());
+        while self
+            .waiting_departures
+            .front()
+            .is_some_and(|departure| departure.deadline <= now)
         {
-            self.departed(departure);
+            let expired = self.waiting_departures.pop_front().unwrap();
+            self.settle_departure(expired.event, false);
+            now = now.max(Instant::now());
         }
+        let child = self.checked.departure_child();
+        if let Some(active) = self.active_departure.as_ref()
+            && (now >= active.recorded.deadline
+                || child.is_some_and(|(_, deadline)| now >= deadline))
+        {
+            self.end_observation(false);
+            return;
+        }
+        if now < self.next_departure_step {
+            return;
+        }
+        self.next_departure_step = now + TICK;
+
+        if let Some(active) = self.active_departure.as_ref() {
+            if self.departure_parked(active, child) {
+                return;
+            }
+            let active = self.active_departure.as_mut().unwrap();
+            self.scope.departure_steps.fetch_add(1, Ordering::Relaxed);
+            match self.checked.advance_departure(
+                &mut active.inventory,
+                now,
+                active.recorded.deadline,
+            ) {
+                Ok(false) => (),
+                result => self.end_observation(result.is_ok()),
+            }
+        } else if self.checked.probe_pending() {
+            if !self.scope.pause_reap.load(Ordering::Acquire)
+                && !self.scope.pause_probe_reap.load(Ordering::Acquire)
+            {
+                self.checked.reap_probe();
+            }
+        } else if let Some(recorded) = self.waiting_departures.pop_front() {
+            match self.checked.reserve_departure(recorded.event.slot) {
+                Ok(inventory) => {
+                    self.active_departure = Some(ActiveDeparture {
+                        recorded,
+                        inventory,
+                    })
+                }
+                Err(_) => self.settle_departure(recorded.event, false),
+            }
+        }
+    }
+
+    fn departure_parked(&self, active: &ActiveDeparture, child: Option<(u32, Instant)>) -> bool {
+        let mut gate = self
+            .scope
+            .departure_gate
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(barrier) = gate.as_mut() else {
+            return false;
+        };
+        if let Some(reached) = barrier.reached.as_ref() {
+            let at_boundary = match barrier.boundary {
+                DepartureBoundary::BeforeFirst => {
+                    child.is_none() && active.inventory.before_first()
+                }
+                DepartureBoundary::FirstChild => child.is_some() && active.inventory.before_first(),
+                DepartureBoundary::AfterFirst => {
+                    child.is_none() && active.inventory.first_command_done()
+                }
+            };
+            if !at_boundary {
+                return false;
+            }
+            let _ = reached.try_send(DepartureReached {
+                observed: Instant::now(),
+                deadline: active.recorded.deadline,
+                child,
+            });
+            barrier.reached = None;
+        }
+        if matches!(
+            barrier.proceed.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ) {
+            return true;
+        }
+        gate.take();
+        false
+    }
+
+    fn end_observation(&mut self, verified: bool) {
+        let active = self.active_departure.take().unwrap();
+        {
+            let mut gate = self
+                .scope
+                .departure_gate
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if gate
+                .as_ref()
+                .is_some_and(|barrier| barrier.reached.is_none())
+            {
+                gate.take();
+            }
+        }
+        self.checked.release_departure();
+        self.settle_departure(active.recorded.event, verified);
     }
 
     fn shutdown(
@@ -675,16 +847,11 @@ impl Control {
             self.advance_cleanup(departures);
             if io_thread.as_ref().map_or(true, |io| io.is_finished())
                 && self.retiring.is_empty()
-                && self.waiting_departures.is_empty()
-                && self.pending_quarantines.is_empty()
-                && !self.checked.probe_pending()
+                && !self.probe_pending()
             {
                 // Drain one final time after the I/O producer has stopped.
                 self.advance_cleanup(departures);
-                if self.waiting_departures.is_empty()
-                    && self.pending_quarantines.is_empty()
-                    && !self.checked.probe_pending()
-                {
+                if !self.probe_pending() {
                     break;
                 }
             }
@@ -837,13 +1004,21 @@ impl Control {
     }
 
     fn provision(&mut self, source: &Source, default: bool) -> Result<SlotId> {
-        if self.checked.probe_pending() {
-            return Err(UNAVAILABLE);
-        }
-        if !source.live() || !self.sources.contains_key(&source.id) {
+        if !source.live()
+            || !self
+                .sources
+                .get(&source.id)
+                .is_some_and(|registered| std::ptr::eq(registered.source.as_ref(), source))
+        {
             return Err(STALE);
         }
         let account = source.principal.account;
+        if !self.scope.config.terminal_allowed(&account) {
+            return Err(DENIED);
+        }
+        if self.probe_pending() {
+            return Err(UNAVAILABLE);
+        }
         let slot = self
             .registry
             .prepare(random()?, account, random()?, default)?;
@@ -910,9 +1085,6 @@ impl Control {
         if !live() {
             return Err(STALE);
         }
-        if self.checked.probe_pending() {
-            return Err(UNAVAILABLE);
-        }
         let selected = match request.selection {
             Selection::Default => None,
             Selection::Existing(slot) => Some(slot),
@@ -932,6 +1104,9 @@ impl Control {
                 >= 4
         {
             return Err(CAPACITY);
+        }
+        if self.probe_pending() {
+            return Err(UNAVAILABLE);
         }
         let serial = self.serial.checked_add(1).ok_or(CAPACITY)?;
         let claim = Claim {
@@ -1031,23 +1206,13 @@ impl Control {
         Ok(native)
     }
 
-    fn departed(&mut self, event: Departure) {
-        let slot = event.slot;
-        let changed = self
-            .monitors
-            .remove(&slot.id)
-            .is_some_and(|monitor| monitor.changed);
-        let deadline = Instant::now() + NATIVE_BUDGET;
-        let verified_detach = self
-            .checked
-            .inventory(slot, Client::None, deadline, || true)
-            .is_ok();
-        if !verified_detach {
-            self.quarantine_departure(slot, DepartureProof::UncertainDetach);
-        } else if event.quarantine || changed {
-            self.quarantine_departure(slot, DepartureProof::VerifiedDetach);
+    fn settle_departure(&mut self, event: Departure, verified: bool) {
+        if !verified {
+            self.quarantine_departure(event.slot, DepartureProof::UncertainDetach);
+        } else if event.quarantine {
+            self.quarantine_departure(event.slot, DepartureProof::VerifiedDetach);
         } else {
-            self.finish_departure(slot);
+            self.finish_departure(event.slot);
         }
     }
 
