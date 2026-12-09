@@ -69,10 +69,11 @@ struct ProbeChild {
 }
 
 impl ProbeChild {
-    fn advance(&mut self, now: Instant) -> Option<Result<Vec<u8>>> {
-        if now.max(Instant::now()) >= self.deadline {
+    fn advance(&mut self, now: Instant) -> Option<ProbeResult<Vec<u8>>> {
+        let now = now.max(Instant::now());
+        if now >= self.deadline {
             self.fail();
-            return Some(Err(UNAVAILABLE));
+            return Some(Err(ProbeFailure::CommandDeadline(now)));
         }
         if let Some(pipe) = self.pipe.as_mut() {
             let mut chunk = [0; 1024];
@@ -88,19 +89,19 @@ impl ProbeChild {
                     ) => {}
                 _ => {
                     self.fail();
-                    return Some(Err(UNAVAILABLE));
+                    return Some(Err(ProbeFailure::Unavailable(UNAVAILABLE)));
                 }
             }
             return None;
         }
         match self.child.child.try_wait() {
             Ok(Some(status)) if status.success() => Some(Ok(std::mem::take(&mut self.output))),
-            Ok(Some(_)) => Some(Err(UNAVAILABLE)),
+            Ok(Some(_)) => Some(Err(ProbeFailure::Unavailable(UNAVAILABLE))),
             Ok(None) => None,
             Err(error) => {
                 self.reap.on_error(&error);
                 self.fail();
-                Some(Err(UNAVAILABLE))
+                Some(Err(ProbeFailure::Unavailable(UNAVAILABLE)))
             }
         }
     }
@@ -111,11 +112,38 @@ impl ProbeChild {
     }
 }
 
+#[derive(Debug)]
+pub(super) enum ProbeFailure {
+    Unavailable(Error),
+    CommandDeadline(Instant),
+    DepartureDeadline(Instant),
+}
+
+type ProbeResult<T> = std::result::Result<T, ProbeFailure>;
+
+impl From<Error> for ProbeFailure {
+    fn from(error: Error) -> Self {
+        Self::Unavailable(error)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum DepartureClients {
+    Empty,
+    Lingering,
+}
+
+pub(super) enum DepartureStep {
+    Pending,
+    Observed(DepartureClients, Instant),
+}
+
 pub(super) struct DepartureInventory {
     slot: Slot,
     expected: Witness,
     socket: PathBuf,
     rows: Vec<Vec<u8>>,
+    pub(super) started: bool,
 }
 
 impl DepartureInventory {
@@ -140,6 +168,24 @@ pub(super) struct ClientProof {
 }
 
 impl ClientProof {
+    fn verify(&self, session: &str, clients: &[u8]) -> Result<()> {
+        let [client_session, pid, tty] = single_row::<3>(clients)?;
+        if client_session != session
+            || pid.parse::<i32>().ok() != Some(self.pid)
+            || self.tty != tty.as_bytes()
+        {
+            return Err(UNAVAILABLE);
+        }
+        Ok(())
+    }
+
+    fn fixture_row(&self, session: &str) -> Vec<u8> {
+        let mut row = format!("{session}|{}|", self.pid).into_bytes();
+        row.extend_from_slice(&self.tty);
+        row.push(b'\n');
+        row
+    }
+
     pub fn of(worker: &Attachment) -> Result<Self> {
         let child = worker.child.as_ref().ok_or(UNAVAILABLE)?;
         let master = worker.master.as_ref().ok_or(UNAVAILABLE)?;
@@ -151,6 +197,49 @@ impl ClientProof {
             tty: worker_tty(master)?,
         })
     }
+}
+
+fn departure_clients(
+    session: &str,
+    clients: &[u8],
+    prior: Option<&ClientProof>,
+) -> Result<DepartureClients> {
+    if clients.is_empty() {
+        return Ok(DepartureClients::Empty);
+    }
+    prior.ok_or(UNAVAILABLE)?.verify(session, clients)?;
+    Ok(DepartureClients::Lingering)
+}
+
+#[test]
+fn departure_clients_requires_an_exact_single_proven_row() {
+    let prior = ClientProof {
+        pid: 57,
+        tty: b"/dev/pts/9".to_vec(),
+    };
+    let matching = prior.fixture_row("$3");
+    assert_eq!(
+        departure_clients("$3", &matching, Some(&prior)).unwrap(),
+        DepartureClients::Lingering
+    );
+    assert_eq!(
+        departure_clients("$3", b"", None).unwrap(),
+        DepartureClients::Empty
+    );
+    for wrong in [
+        b"$2|57|/dev/pts/9\n".as_slice(),
+        b"$3|58|/dev/pts/9\n",
+        b"$3|57|/dev/pts/8\n",
+        b"$3|57|/dev/pts/9\n$3|57|/dev/pts/9\n",
+        b"$3|57|/dev/pts/9",
+        b"$3|57|/dev/pts/9|extra\n",
+        b"$3|x|/dev/pts/9\n",
+        b"\n",
+        b"\xff\n",
+    ] {
+        assert!(departure_clients("$3", wrong, Some(&prior)).is_err());
+    }
+    assert!(departure_clients("$3", &matching, None).is_err());
 }
 
 #[derive(Default)]
@@ -306,12 +395,13 @@ impl Native {
         let panes = self.read_if_live(&socket, INVENTORY[1], deadline, &live)?;
         pane_row(&sessions, &panes)?;
         let clients = self.read_if_live(&socket, INVENTORY[2], deadline, &live)?;
-        let witness = self.inventory_witness(
-            slot,
-            client,
-            (directory, socket_node),
-            [&sessions, &panes, &clients],
-        )?;
+        let (witness, session) =
+            self.inventory_witness(slot, (directory, socket_node), [&sessions, &panes])?;
+        match client {
+            Client::None if clients.is_empty() => (),
+            Client::Worker(worker) => worker.verify(session, &clients)?,
+            _ => return Err(UNAVAILABLE),
+        }
         if self.nodes(&socket)? != (directory, socket_node) || !live() || Instant::now() >= deadline
         {
             return Err(UNAVAILABLE);
@@ -319,28 +409,14 @@ impl Native {
         Ok(witness)
     }
 
-    fn inventory_witness(
+    fn inventory_witness<'a>(
         &self,
         slot: Slot,
-        client: Client<'_>,
         (directory, socket): ((u64, u64), (u64, u64)),
-        [sessions, panes, clients]: [&[u8]; 3],
-    ) -> Result<Witness> {
+        [sessions, panes]: [&'a [u8]; 2],
+    ) -> Result<(Witness, &'a str)> {
         let [_, session, created, _, server, _] = session_row(slot, sessions)?;
         let [_, window, pane, pane_process, _] = pane_row(sessions, panes)?;
-        match client {
-            Client::None if clients.is_empty() => (),
-            Client::Worker(worker) => {
-                let [client_session, pid, tty] = single_row::<3>(clients)?;
-                if client_session != session
-                    || pid.parse::<i32>().ok() != Some(worker.pid)
-                    || worker.tty != tty.as_bytes()
-                {
-                    return Err(UNAVAILABLE);
-                }
-            }
-            _ => return Err(UNAVAILABLE),
-        }
         let witness = Witness {
             boot: self.boot,
             namespace: self.namespace,
@@ -356,7 +432,7 @@ impl Native {
         if slot.witness.is_some_and(|expected| expected != witness) {
             return Err(UNAVAILABLE);
         }
-        Ok(witness)
+        Ok((witness, session))
     }
 
     pub(super) fn reserve_departure(&self, slot: Slot) -> Result<DepartureInventory> {
@@ -372,6 +448,7 @@ impl Native {
             expected,
             socket,
             rows: Vec::with_capacity(INVENTORY.len()),
+            started: false,
         })
     }
 
@@ -386,34 +463,42 @@ impl Native {
         inventory: &mut DepartureInventory,
         now: Instant,
         deadline: Instant,
-    ) -> Result<bool> {
+        prior: Option<&ClientProof>,
+        inject_lingering: impl FnOnce() -> bool,
+    ) -> ProbeResult<DepartureStep> {
         let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
-        if now >= deadline || !probe.departure {
-            return Err(UNAVAILABLE);
+        let now = now.max(Instant::now());
+        if now >= deadline {
+            return Err(ProbeFailure::DepartureDeadline(now));
+        }
+        if !probe.departure {
+            return Err(UNAVAILABLE.into());
         }
         let stage = inventory.rows.len();
         let nodes = (inventory.expected.directory, inventory.expected.socket);
         if probe.child.is_none() {
             self.check_credentials()?;
             if self.nodes(&inventory.socket)? != nodes {
-                return Err(UNAVAILABLE);
+                return Err(UNAVAILABLE.into());
             }
             let mut command = self.command(&inventory.socket, true)?;
             command.args(INVENTORY[stage]);
             let now = now.max(Instant::now());
             if now >= deadline {
-                return Err(UNAVAILABLE);
+                return Err(ProbeFailure::DepartureDeadline(now));
             }
-            self.spawn_probe(
+            let launched = self.spawn_probe(
                 &mut probe,
                 command,
                 Stdio::null(),
                 (now + PROBE).min(deadline),
-            )?;
-            return Ok(false);
+            );
+            inventory.started |= probe.child.is_some();
+            launched?;
+            return Ok(DepartureStep::Pending);
         }
         let Some(output) = Self::advance_probe(&mut probe, now) else {
-            return Ok(false);
+            return Ok(DepartureStep::Pending);
         };
         inventory.rows.push(output?);
         match stage {
@@ -426,21 +511,35 @@ impl Native {
             _ => {
                 self.check_credentials()?;
                 if self.nodes(&inventory.socket)? != nodes {
-                    return Err(UNAVAILABLE);
+                    return Err(UNAVAILABLE.into());
                 }
-                self.inventory_witness(
+                let (_, session) = self.inventory_witness(
                     inventory.slot,
-                    Client::None,
                     nodes,
-                    [&inventory.rows[0], &inventory.rows[1], &inventory.rows[2]],
+                    [&inventory.rows[0], &inventory.rows[1]],
                 )?;
-                if now.max(Instant::now()) >= deadline {
-                    return Err(UNAVAILABLE);
+                let mut clients = inventory.rows[2].as_slice();
+                let injected;
+                if clients.is_empty()
+                    && let Some(prior) = prior
+                    && inject_lingering()
+                {
+                    injected = prior.fixture_row(session);
+                    clients = &injected;
                 }
-                return Ok(true);
+                let observed = departure_clients(session, clients, prior);
+                self.check_credentials()?;
+                if self.nodes(&inventory.socket)? != nodes {
+                    return Err(UNAVAILABLE.into());
+                }
+                let observed_at = now.max(Instant::now());
+                if observed_at >= deadline {
+                    return Err(ProbeFailure::DepartureDeadline(observed_at));
+                }
+                return Ok(DepartureStep::Observed(observed?, observed_at));
             }
         }
-        Ok(false)
+        Ok(DepartureStep::Pending)
     }
 
     pub(super) fn release_departure(&self) {
@@ -597,7 +696,10 @@ impl Native {
         self.spawn_probe(&mut probe, command, Stdio::null(), deadline)?;
         loop {
             if let Some(result) = Self::advance_probe(&mut probe, Instant::now()) {
-                return result;
+                return result.map_err(|failure| match failure {
+                    ProbeFailure::Unavailable(error) => error,
+                    _ => UNAVAILABLE,
+                });
             }
             std::thread::sleep(Duration::from_millis(2));
         }
@@ -639,7 +741,7 @@ impl Native {
         Ok(())
     }
 
-    fn advance_probe(probe: &mut ProbeReservation, now: Instant) -> Option<Result<Vec<u8>>> {
+    fn advance_probe(probe: &mut ProbeReservation, now: Instant) -> Option<ProbeResult<Vec<u8>>> {
         let child = probe.child.as_mut()?;
         let result = child.advance(now)?;
         if !child.failed {

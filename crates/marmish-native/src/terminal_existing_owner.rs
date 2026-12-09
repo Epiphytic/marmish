@@ -24,7 +24,10 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, Instant};
 use store::{Account, Registry, Slot, SlotId, State};
-use tmux::{Client, ClientProof, DepartureInventory, FixtureServers, Native};
+use tmux::{
+    Client, ClientProof, DepartureClients, DepartureInventory, DepartureStep, FixtureServers,
+    Native, ProbeFailure,
+};
 
 const UNAVAILABLE: Error = Error::Invalid("terminal_owner_unavailable");
 const DENIED: Error = Error::Invalid("terminal_owner_denied");
@@ -40,6 +43,8 @@ const STOP_OBSERVATION: Duration = Duration::from_secs(5);
 const PENDING: Error = Error::Invalid("terminal_owner_pending");
 const CLEANUP_BACKOFF: Duration = Duration::from_millis(100);
 const TICK: Duration = Duration::from_millis(10);
+const DEPARTURE_SPACING: Duration = Duration::from_millis(250);
+const DEPARTURE_ROUNDS: u8 = 7;
 const FRAME: usize = 4096;
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -82,6 +87,9 @@ struct Scope {
     install_gate: Mutex<Option<BoundaryGate>>,
     close_gate: Mutex<Option<BoundaryGate>>,
     departure_gate: Mutex<Option<DepartureGate>>,
+    departure_observer: Mutex<Option<(SlotId, SyncSender<DepartureSettlement>)>>,
+    lingering_fixture: Mutex<Option<LingeringFixture>>,
+    verified_launch_gate: Mutex<Option<(SlotId, BoundaryGate)>>,
     pause_probe_reap: AtomicBool,
     fail_install: AtomicBool,
     worker_launches: AtomicUsize,
@@ -291,6 +299,8 @@ enum DepartureBoundary {
 }
 
 struct DepartureGate {
+    slot: SlotId,
+    round: u8,
     boundary: DepartureBoundary,
     reached: Option<SyncSender<DepartureReached>>,
     proceed: Receiver<()>,
@@ -323,7 +333,80 @@ struct Departure {
 
 struct RecordedDeparture {
     event: Departure,
+    prior: Option<ClientProof>,
     deadline: Instant,
+    due: Instant,
+    progress: DepartureProgress,
+}
+
+#[derive(Default)]
+struct DepartureProgress {
+    started: u8,
+    completed: u8,
+    first: Option<Instant>,
+    last: Option<Instant>,
+}
+
+impl DepartureProgress {
+    fn observe(&mut self, at: Instant) {
+        self.completed += 1;
+        self.first.get_or_insert(at);
+        self.last = Some(at);
+    }
+
+    fn retry_due(&self, deadline: Instant) -> Option<Instant> {
+        let due = self.last? + DEPARTURE_SPACING;
+        (self.completed < DEPARTURE_ROUNDS && due < deadline).then_some(due)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DepartureOutcome {
+    VerifiedEmpty,
+    Unverified,
+    CommandDeadline,
+    DepartureDeadline,
+    LingeringBudget,
+}
+
+#[derive(Debug)]
+struct DepartureSettlement {
+    outcome: DepartureOutcome,
+    decided_at: Instant,
+    attachment_charged: bool,
+    started: u8,
+    completed: u8,
+    retries_started: u8,
+    completion_span: Option<Duration>,
+}
+
+struct LingeringFixture {
+    slot: SlotId,
+    rounds: u8,
+    retry_scheduled: bool,
+}
+
+impl Scope {
+    fn take_lingering_sample(&self, slot: SlotId, round: u8) -> bool {
+        let mut fixture = self.lingering_fixture.lock().unwrap();
+        let Some(fixture) = fixture.as_mut().filter(|fixture| fixture.slot == slot) else {
+            return false;
+        };
+        let bit = 1 << (round - 1);
+        let selected = fixture.rounds & bit != 0;
+        fixture.rounds &= !bit;
+        selected
+    }
+
+    fn clear_departure_barrier(&self, slot: SlotId, round: u8) {
+        let mut gate = self.departure_gate.lock().unwrap();
+        if gate
+            .as_ref()
+            .is_some_and(|gate| (gate.slot, gate.round) == (slot, round))
+        {
+            gate.take();
+        }
+    }
 }
 
 struct ActiveDeparture {
@@ -481,6 +564,9 @@ impl Owner {
             install_gate: Mutex::new(None),
             close_gate: Mutex::new(None),
             departure_gate: Mutex::new(None),
+            departure_observer: Mutex::new(None),
+            lingering_fixture: Mutex::new(None),
+            verified_launch_gate: Mutex::new(None),
             pause_probe_reap: AtomicBool::new(false),
             fail_install: AtomicBool::new(false),
             worker_launches: AtomicUsize::new(0),
@@ -702,14 +788,29 @@ impl Control {
     }
 
     fn record_departure(&mut self, mut event: Departure, now: Instant) {
-        event.quarantine |= self
-            .monitors
-            .remove(&event.slot.id)
-            .is_some_and(|monitor| monitor.changed);
-        self.waiting_departures.push_back(RecordedDeparture {
+        let monitor = self.monitors.remove(&event.slot.id);
+        event.quarantine |= monitor.as_ref().is_some_and(|monitor| monitor.changed);
+        let mismatched = monitor
+            .as_ref()
+            .is_some_and(|monitor| monitor.slot != event.slot);
+        let recorded = RecordedDeparture {
             event,
+            prior: monitor
+                .filter(|_| !mismatched)
+                .map(|monitor| monitor.native),
             deadline: now + NATIVE_BUDGET,
-        });
+            due: now,
+            progress: DepartureProgress::default(),
+        };
+        if mismatched {
+            self.settle_departure(
+                recorded,
+                DepartureOutcome::Unverified,
+                now.max(Instant::now()),
+            );
+        } else {
+            self.waiting_departures.push_back(recorded);
+        }
     }
 
     fn advance_departures(&mut self, now: Instant) {
@@ -723,41 +824,40 @@ impl Control {
         }
         // Persistent settlement may have consumed part of the native budget.
         let mut now = now.max(Instant::now());
-        while self
+        while let Some(index) = self
             .waiting_departures
-            .front()
-            .is_some_and(|departure| departure.deadline <= now)
+            .iter()
+            .position(|record| record.deadline <= now)
         {
-            let expired = self.waiting_departures.pop_front().unwrap();
-            self.settle_departure(expired.event, false);
+            let expired = self.waiting_departures.remove(index).unwrap();
+            self.settle_departure(expired, DepartureOutcome::DepartureDeadline, now);
             now = now.max(Instant::now());
         }
+
         let child = self.checked.departure_child();
-        if let Some(active) = self.active_departure.as_ref()
-            && (now >= active.recorded.deadline
-                || child.is_some_and(|(_, deadline)| now >= deadline))
-        {
-            self.end_observation(false);
-            return;
+        if let Some(active) = self.active_departure.as_ref() {
+            let expired = if now >= active.recorded.deadline {
+                Some(DepartureOutcome::DepartureDeadline)
+            } else if child.is_some_and(|(_, deadline)| now >= deadline) {
+                Some(DepartureOutcome::CommandDeadline)
+            } else {
+                None
+            };
+            if let Some(outcome) = expired {
+                let recorded = self.end_observation();
+                self.settle_departure(recorded, outcome, now);
+                return;
+            }
         }
+
         if now < self.next_departure_step {
             return;
         }
         self.next_departure_step = now + TICK;
 
         if let Some(active) = self.active_departure.as_ref() {
-            if self.departure_parked(active, child) {
-                return;
-            }
-            let active = self.active_departure.as_mut().unwrap();
-            self.scope.departure_steps.fetch_add(1, Ordering::Relaxed);
-            match self.checked.advance_departure(
-                &mut active.inventory,
-                now,
-                active.recorded.deadline,
-            ) {
-                Ok(false) => (),
-                result => self.end_observation(result.is_ok()),
+            if !self.departure_parked(active, child) {
+                self.advance_observation(now);
             }
         } else if self.checked.probe_pending() {
             if !self.scope.pause_reap.load(Ordering::Acquire)
@@ -765,17 +865,81 @@ impl Control {
             {
                 self.checked.reap_probe();
             }
-        } else if let Some(recorded) = self.waiting_departures.pop_front() {
+        } else if let Some(index) = self
+            .waiting_departures
+            .iter()
+            .position(|record| record.due <= now)
+        {
+            let recorded = self.waiting_departures.remove(index).unwrap();
             match self.checked.reserve_departure(recorded.event.slot) {
                 Ok(inventory) => {
                     self.active_departure = Some(ActiveDeparture {
                         recorded,
                         inventory,
-                    })
+                    });
                 }
-                Err(_) => self.settle_departure(recorded.event, false),
+                Err(_) => self.settle_departure(
+                    recorded,
+                    DepartureOutcome::Unverified,
+                    now.max(Instant::now()),
+                ),
             }
         }
+    }
+
+    fn advance_observation(&mut self, now: Instant) {
+        let active = self.active_departure.as_mut().unwrap();
+        let recorded = &mut active.recorded;
+        let round = recorded.progress.completed + 1;
+        let slot = recorded.event.slot.id;
+        let was_started = active.inventory.started;
+        self.scope.departure_steps.fetch_add(1, Ordering::Relaxed);
+        let step = self.checked.advance_departure(
+            &mut active.inventory,
+            now,
+            recorded.deadline,
+            recorded.prior.as_ref(),
+            || self.scope.take_lingering_sample(slot, round),
+        );
+        if !was_started && active.inventory.started {
+            recorded.progress.started += 1;
+        }
+        if matches!(step, Ok(DepartureStep::Pending)) {
+            return;
+        }
+        let mut recorded = self.end_observation();
+        let (outcome, at) = match step {
+            Ok(DepartureStep::Observed(clients, at)) => {
+                recorded.progress.observe(at);
+                match clients {
+                    DepartureClients::Empty => (DepartureOutcome::VerifiedEmpty, at),
+                    DepartureClients::Lingering => {
+                        if let Some(due) = recorded.progress.retry_due(recorded.deadline) {
+                            recorded.due = due;
+                            self.waiting_departures.push_back(recorded);
+                            if let Some(fixture) =
+                                self.scope.lingering_fixture.lock().unwrap().as_mut()
+                                && fixture.slot == slot
+                            {
+                                fixture.retry_scheduled = true;
+                            }
+                            return;
+                        }
+                        (DepartureOutcome::LingeringBudget, at)
+                    }
+                }
+            }
+            Err(ProbeFailure::DepartureDeadline(at)) => (DepartureOutcome::DepartureDeadline, at),
+            Err(ProbeFailure::CommandDeadline(at)) if at >= recorded.deadline => {
+                (DepartureOutcome::DepartureDeadline, at)
+            }
+            Err(ProbeFailure::CommandDeadline(at)) => (DepartureOutcome::CommandDeadline, at),
+            Err(ProbeFailure::Unavailable(_)) => {
+                (DepartureOutcome::Unverified, now.max(Instant::now()))
+            }
+            Ok(DepartureStep::Pending) => unreachable!(),
+        };
+        self.settle_departure(recorded, outcome, at);
     }
 
     fn departure_parked(&self, active: &ActiveDeparture, child: Option<(u32, Instant)>) -> bool {
@@ -787,6 +951,14 @@ impl Control {
         let Some(barrier) = gate.as_mut() else {
             return false;
         };
+        if (barrier.slot, barrier.round)
+            != (
+                active.recorded.event.slot.id,
+                active.recorded.progress.completed + 1,
+            )
+        {
+            return false;
+        }
         if let Some(reached) = barrier.reached.as_ref() {
             let at_boundary = match barrier.boundary {
                 DepartureBoundary::BeforeFirst => {
@@ -817,23 +989,13 @@ impl Control {
         false
     }
 
-    fn end_observation(&mut self, verified: bool) {
+    fn end_observation(&mut self) -> RecordedDeparture {
         let active = self.active_departure.take().unwrap();
-        {
-            let mut gate = self
-                .scope
-                .departure_gate
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if gate
-                .as_ref()
-                .is_some_and(|barrier| barrier.reached.is_none())
-            {
-                gate.take();
-            }
-        }
+        let recorded = active.recorded;
+        self.scope
+            .clear_departure_barrier(recorded.event.slot.id, recorded.progress.completed + 1);
         self.checked.release_departure();
-        self.settle_departure(active.recorded.event, verified);
+        recorded
     }
 
     fn shutdown(
@@ -1200,19 +1362,65 @@ impl Control {
         let native = ClientProof::of(custody.as_ref().ok_or(UNAVAILABLE)?)?;
         self.checked
             .inventory(slot, Client::Worker(&native), deadline, live)?;
+        let mut gate = self.scope.verified_launch_gate.lock().unwrap();
+        let pause = if gate.as_ref().is_some_and(|(id, _)| *id == slot.id) {
+            gate.take()
+        } else {
+            None
+        };
+        drop(gate);
+        if let Some((_, pause)) = pause {
+            let _ = pause.reached.try_send(());
+            let _ = pause
+                .proceed
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        }
         if !live() {
             return Err(STALE);
         }
         Ok(native)
     }
 
-    fn settle_departure(&mut self, event: Departure, verified: bool) {
-        if !verified {
+    fn settle_departure(
+        &mut self,
+        recorded: RecordedDeparture,
+        outcome: DepartureOutcome,
+        decided_at: Instant,
+    ) {
+        let RecordedDeparture {
+            event, progress, ..
+        } = recorded;
+        self.scope
+            .clear_departure_barrier(event.slot.id, progress.completed + 1);
+        if outcome != DepartureOutcome::VerifiedEmpty {
             self.quarantine_departure(event.slot, DepartureProof::UncertainDetach);
         } else if event.quarantine {
             self.quarantine_departure(event.slot, DepartureProof::VerifiedDetach);
         } else {
             self.finish_departure(event.slot);
+        }
+
+        // The one-shot reports the first terminal settlement. A persistence
+        // retry can still be pending, so the fixture checks durable state after Stop.
+        let mut observer = self.scope.departure_observer.lock().unwrap();
+        if observer
+            .as_ref()
+            .is_some_and(|(slot, _)| *slot == event.slot.id)
+            && let Some((_, observe)) = observer.take()
+        {
+            let _ = observe.try_send(DepartureSettlement {
+                outcome,
+                decided_at,
+                attachment_charged: self.charged.contains_key(&event.slot.id),
+                started: progress.started,
+                completed: progress.completed,
+                retries_started: progress.started.saturating_sub(1),
+                completion_span: progress
+                    .first
+                    .zip(progress.last)
+                    .filter(|(first, last)| first != last)
+                    .map(|(first, last)| last.duration_since(first)),
+            });
         }
     }
 

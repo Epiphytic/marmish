@@ -998,10 +998,12 @@ struct DeparturePause {
 }
 
 impl DeparturePause {
-    fn install(owner: &Owner, boundary: DepartureBoundary) -> Self {
+    fn install(owner: &Owner, slot: SlotId, boundary: DepartureBoundary) -> Self {
         let (reached, notice) = sync_channel(1);
         let (release, proceed) = sync_channel(1);
         *owner.scope.departure_gate.lock().unwrap() = Some(DepartureGate {
+            slot,
+            round: 1,
             boundary,
             reached: Some(reached),
             proceed,
@@ -1022,6 +1024,49 @@ impl DeparturePause {
     fn release(self, reached: Instant) {
         assert!(reached.elapsed() < Duration::from_secs(3));
         let _ = self.release.try_send(());
+    }
+}
+
+fn watch_departure(scope: &Scope, slot: SlotId) -> Receiver<DepartureSettlement> {
+    let (observe, observed) = sync_channel(1);
+    assert!(
+        scope
+            .departure_observer
+            .lock()
+            .unwrap()
+            .replace((slot, observe))
+            .is_none()
+    );
+    observed
+}
+
+fn inject_lingering(scope: &Scope, slot: SlotId, rounds: u8) {
+    assert!(
+        scope
+            .lingering_fixture
+            .lock()
+            .unwrap()
+            .replace(LingeringFixture {
+                slot,
+                rounds,
+                retry_scheduled: false
+            })
+            .is_none()
+    );
+}
+
+fn wait_for_retry(scope: &Scope) {
+    let until = Instant::now() + WAIT;
+    while !scope
+        .lingering_fixture
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .retry_scheduled
+    {
+        assert!(Instant::now() < until);
+        thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -1061,6 +1106,321 @@ fn assert_quarantined(fixture: &Fixture, id: SlotId, rows: usize) {
     );
 }
 
+fn scripted_departure_tick(control: &mut Control, now: Instant) {
+    assert!(
+        Instant::now() < now,
+        "script must be ahead of fresh monotonic time"
+    );
+    control.advance_departures(now);
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_rejects_a_changed_monitor_snapshot() {
+    let fixture = Fixture::new().await;
+    let (lease, material) = fixture.identity();
+    let account = fixture.accounts[0];
+    let owner = Owner::new_with_initialization(
+        lease,
+        &material,
+        &fixture.daemon,
+        &fixture.tmux,
+        fixture.servers.clone(),
+        WAIT,
+        move |control| {
+            let source = Arc::new(Source {
+                id: random()?,
+                principal: control.scope.principal(account)?,
+                fence: Mutex::new(true),
+                next_issued: AtomicU64::new(0),
+            });
+            control.register(source.clone())?;
+            let slot = control.provision(&source, true)?;
+            let (reply, _) = sync_channel(1);
+            let worker = control.admit(&Start {
+                source,
+                id: 1,
+                selection: Selection::Existing(slot),
+                size: (24, 80),
+                deadline: Instant::now() + WAIT,
+                reply,
+            })?;
+            let monitor = control.monitors.get_mut(&slot).unwrap();
+            assert_eq!(monitor.slot, worker.slot);
+            // Keep the slot, account and marker identical while altering the
+            // stored topology witness in the private monitor.
+            monitor.slot.witness.as_mut().unwrap().pane_id ^= 1;
+            let observation = watch_departure(&control.scope, slot);
+            control.retiring.push(RetiringAttachment::new(
+                worker.attachment,
+                Departure {
+                    slot: worker.slot,
+                    quarantine: false,
+                },
+            ));
+            let (_, departures) = sync_channel(1);
+            let before = control.checked.launches.load(Ordering::Acquire);
+            let until = Instant::now() + WAIT;
+            let settled = loop {
+                control.advance_cleanup(&departures);
+                if let Ok(event) = observation.try_recv() {
+                    break event;
+                }
+                assert!(Instant::now() < until);
+                thread::sleep(TICK);
+            };
+            assert_eq!(settled.outcome, DepartureOutcome::Unverified);
+            assert!(settled.attachment_charged);
+            assert_eq!((settled.started, settled.completed), (0, 0));
+            assert!(control.retiring.is_empty());
+            assert!(control.monitors.is_empty());
+            assert_eq!(control.checked.launches.load(Ordering::Acquire), before);
+            assert_eq!(control.registry.slots()?[0].state, State::Quarantined);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(owner.stop(STOP_OBSERVATION));
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_retry_scheduler_rotates_and_expires_behind_sleeping_record() {
+    let fixture = Fixture::new().await;
+    let (lease, material) = fixture.identity();
+    let account = fixture.accounts[0];
+    let owner = Owner::new_with_initialization(
+        lease,
+        &material,
+        &fixture.daemon,
+        &fixture.tmux,
+        fixture.servers.clone(),
+        WAIT,
+        move |control| {
+            let mut slots = Vec::new();
+            for _ in 0..3 {
+                let prepared = control
+                    .registry
+                    .prepare(random()?, account, random()?, false)?;
+                let witness = control
+                    .checked
+                    .provision_fixture(prepared, Instant::now() + WAIT)?;
+                let provisioned =
+                    control
+                        .registry
+                        .transition(prepared, State::Provisioned, Some(witness))?;
+                let slot = control
+                    .registry
+                    .transition(provisioned, State::Ready, Some(witness))?;
+                control.charged.insert(slot.id, account);
+                slots.push(slot);
+            }
+            let [sleeping, eligible, expiring]: [Slot; 3] = slots.try_into().ok().unwrap();
+            let base = Instant::now() + Duration::from_secs(30);
+            for (slot, reaped_at) in [
+                (sleeping, base),
+                (eligible, base + TICK),
+                (expiring, base + TICK - NATIVE_BUDGET),
+            ] {
+                control.record_departure(
+                    Departure {
+                        slot,
+                        quarantine: false,
+                    },
+                    reaped_at,
+                );
+            }
+            let record = &mut control.waiting_departures[0];
+            record.progress.started = 1;
+            record.progress.observe(base);
+            record.due = record.progress.retry_due(record.deadline).unwrap();
+            let retry_due = base + DEPARTURE_SPACING;
+            assert_eq!(record.due, retry_due);
+            assert!(record.progress.retry_due(retry_due).is_none());
+            let expiring_record = control.waiting_departures.back_mut().unwrap();
+            let expiring_due = base + TICK - Duration::from_nanos(1);
+            expiring_record.progress.started = 1;
+            expiring_record
+                .progress
+                .observe(expiring_due - DEPARTURE_SPACING);
+            expiring_record.due = expiring_record
+                .progress
+                .retry_due(expiring_record.deadline)
+                .unwrap();
+            assert_eq!(expiring_record.due, expiring_due);
+            let observer = watch_departure(&control.scope, expiring.id);
+            let baseline = control.checked.launches.load(Ordering::Acquire);
+
+            scripted_departure_tick(control, base);
+            assert!(control.active_departure.is_none());
+            assert_eq!(control.waiting_departures.len(), 3);
+            scripted_departure_tick(control, base + TICK);
+            let expired = observer.try_recv().unwrap();
+            assert_eq!(expired.outcome, DepartureOutcome::DepartureDeadline);
+            assert_eq!(expired.decided_at, base + TICK);
+            assert!(expired.attachment_charged);
+            assert_eq!(
+                control
+                    .active_departure
+                    .as_ref()
+                    .unwrap()
+                    .recorded
+                    .event
+                    .slot
+                    .id,
+                eligible.id
+            );
+            assert!(control.probe_pending());
+
+            // End the reservation without invoking a native subprocess. Only
+            // real tmux tests qualify acceptance of actual client samples.
+            let record = control.end_observation();
+            control.settle_departure(record, DepartureOutcome::Unverified, base + TICK);
+            let record = &control.waiting_departures[0];
+            assert_eq!(record.event.slot.id, sleeping.id);
+            assert_eq!(record.deadline, base + NATIVE_BUDGET);
+            scripted_departure_tick(control, retry_due - TICK);
+            assert!(control.active_departure.is_none());
+            scripted_departure_tick(control, retry_due);
+            assert_eq!(control.checked.launches.load(Ordering::Acquire), baseline);
+            let record = control.end_observation();
+            assert_eq!(record.event.slot.id, sleeping.id);
+            assert_eq!(record.deadline, base + NATIVE_BUDGET);
+            control.settle_departure(record, DepartureOutcome::Unverified, retry_due);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(owner.stop(STOP_OBSERVATION));
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_seventh_round_empty_or_exhausted() {
+    for exhaust in [false, true] {
+        let fixture = Fixture::new().await;
+        let owner = fixture.owner();
+        let mut attachment = owner.adapter(fixture.accounts[0]).unwrap();
+        let slot = owner.provision(&attachment, true).unwrap();
+        let claim = start(&mut attachment, Selection::Existing(slot)).unwrap();
+        round_trip(
+            &attachment,
+            claim,
+            b"MTO_CONVERGENCE=same; printf 'PROBE_%s\\n' ready\r",
+            b"PROBE_ready",
+        );
+        let before = owner.native_launches.load(Ordering::Acquire);
+        let observe = watch_departure(&owner.scope, slot);
+        let rounds = if exhaust { 0b111_1111 } else { 0b011_1111 };
+        inject_lingering(&owner.scope, slot, rounds);
+        drop(attachment);
+        let settlement = observe.recv_timeout(NATIVE_BUDGET + WAIT).unwrap();
+        assert_eq!(
+            (
+                settlement.started,
+                settlement.completed,
+                settlement.retries_started
+            ),
+            (7, 7, 6)
+        );
+        let span = settlement.completion_span.unwrap();
+        assert!(span >= 6 * DEPARTURE_SPACING);
+        assert_eq!(settlement.attachment_charged, exhaust);
+        assert_eq!(
+            owner
+                .scope
+                .lingering_fixture
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .rounds,
+            0
+        );
+        assert_eq!(owner.native_launches.load(Ordering::Acquire) - before, 21);
+        assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 1);
+
+        let mut successor = owner.adapter(fixture.accounts[0]).unwrap();
+        if exhaust {
+            assert_eq!(settlement.outcome, DepartureOutcome::LingeringBudget);
+            assert!(matches!(
+                start(&mut successor, Selection::Existing(slot)),
+                Err(Error::Invalid("terminal_owner_missing"))
+            ));
+        } else {
+            assert_eq!(settlement.outcome, DepartureOutcome::VerifiedEmpty);
+            let claim = start(&mut successor, Selection::Existing(slot)).unwrap();
+            assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 2);
+            round_trip(
+                &successor,
+                claim,
+                b"printf 'PROBE_%s\\n' \"$MTO_CONVERGENCE\"\r",
+                b"PROBE_same",
+            );
+        }
+        assert!(owner.stop(STOP_OBSERVATION));
+        if exhaust {
+            assert_quarantined(&fixture, slot, 1);
+        }
+        eprintln!(
+            "departure fixture outcome={:?} observations={} retries={} completion_span_ms={}",
+            settlement.outcome,
+            settlement.completed,
+            settlement.retries_started,
+            span.as_millis()
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_departure_stale_verified_launch_leaves_no_client_proof() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut adapter = owner.adapter(fixture.accounts[0]).unwrap();
+    let slot = owner.provision(&adapter, true).unwrap();
+    let (reached, entered) = sync_channel(1);
+    let (release, proceed) = sync_channel(1);
+    *owner.scope.verified_launch_gate.lock().unwrap() =
+        Some((slot, BoundaryGate { reached, proceed }));
+    let observe = watch_departure(&owner.scope, slot);
+    inject_lingering(&owner.scope, slot, 1);
+    let reply = adapter
+        .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
+        .unwrap();
+    entered.recv_timeout(WAIT).unwrap();
+    drop(adapter);
+    drop(release);
+    assert!(matches!(
+        reply.recv_timeout(WAIT),
+        Ok(Err(Error::Invalid("terminal_owner_stale")))
+    ));
+    let settlement = observe.recv_timeout(WAIT).unwrap();
+    assert_eq!(settlement.outcome, DepartureOutcome::VerifiedEmpty);
+    assert_eq!(
+        (
+            settlement.started,
+            settlement.completed,
+            settlement.retries_started
+        ),
+        (1, 1, 0)
+    );
+    assert!(!settlement.attachment_charged);
+    // The injection cannot run without the proof returned by a live launch.
+    assert_eq!(
+        owner
+            .scope
+            .lingering_fixture
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .rounds,
+        1
+    );
+    assert!(owner.stop(STOP_OBSERVATION));
+}
+
 #[tokio::test]
 #[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
 async fn existing_owner_departure_allows_management_and_io_between_commands() {
@@ -1079,7 +1439,9 @@ async fn existing_owner_departure_allows_management_and_io_between_commands() {
         b"PANE_ready",
     );
     let live_claim = start(&mut live, Selection::Existing(second)).unwrap();
-    let pause = DeparturePause::install(&owner, DepartureBoundary::AfterFirst);
+    let observe = watch_departure(&owner.scope, first);
+    inject_lingering(&owner.scope, first, 1);
+    let pause = DeparturePause::install(&owner, first, DepartureBoundary::AfterFirst);
     drop(departed);
 
     let (parked, reached) = pause.reached();
@@ -1122,6 +1484,36 @@ async fn existing_owner_departure_allows_management_and_io_between_commands() {
 
     pause.release(parked);
     let released = Instant::now();
+    wait_for_retry(&owner.scope);
+    let registered_at = Instant::now();
+    let _later = owner.adapter(fixture.accounts[0]).unwrap();
+    let retry_registration = registered_at.elapsed();
+    assert!(matches!(
+        start(&mut other_account, Selection::Existing(spare)),
+        Err(Error::Invalid("terminal_owner_unavailable"))
+    ));
+    assert!(matches!(
+        owner.provision(&other_account, false),
+        Err(Error::Invalid("terminal_owner_unavailable"))
+    ));
+    let retry_io = round_trip(
+        &live,
+        live_claim,
+        b"printf 'LIVE_%s\\n' during_retry\r",
+        b"LIVE_during_retry",
+    );
+    let settlement = observe.recv_timeout(WAIT).unwrap();
+    assert_eq!(settlement.outcome, DepartureOutcome::VerifiedEmpty);
+    assert!(!settlement.attachment_charged);
+    assert_eq!(
+        (
+            settlement.started,
+            settlement.completed,
+            settlement.retries_started
+        ),
+        (2, 2, 1)
+    );
+    assert!(settlement.completion_span.unwrap() >= DEPARTURE_SPACING);
     wait_for_detach(&owner);
     let detach = released.elapsed();
     let steps = owner.scope.departure_steps.load(Ordering::Acquire);
@@ -1139,11 +1531,13 @@ async fn existing_owner_departure_allows_management_and_io_between_commands() {
     let registry = Registry::open(&lease, &material, paths::checked_uid().unwrap()).unwrap();
     assert_eq!(registry.slots().unwrap().len(), 3);
     eprintln!(
-        "departure fixture probe_steps={} verified_detaches=1 registration_ms={} pty_round_trip_ms={} release_to_detach_ms={}",
+        "departure fixture probe_steps={} verified_detaches=1 registration_ms={} pty_round_trip_ms={} release_to_detach_ms={} retry_registration_ms={} retry_pty_ms={}",
         steps,
         registration.as_millis(),
         io.as_millis(),
-        detach.as_millis()
+        detach.as_millis(),
+        retry_registration.as_millis(),
+        retry_io.as_millis()
     );
 }
 
@@ -1161,7 +1555,9 @@ async fn existing_owner_departure_stop_keeps_lease_until_observation_settles() {
         b"MTO_STOP=same; printf 'KEEPER_%s\\n' ready\r",
         b"KEEPER_ready",
     );
-    let pause = DeparturePause::install(&owner, DepartureBoundary::AfterFirst);
+    let observe = watch_departure(&owner.scope, slot);
+    inject_lingering(&owner.scope, slot, 1);
+    let pause = DeparturePause::install(&owner, slot, DepartureBoundary::AfterFirst);
     drop(adapter);
     let (parked, reached) = pause.reached();
     assert!(reached.child.is_none());
@@ -1174,6 +1570,18 @@ async fn existing_owner_departure_stop_keeps_lease_until_observation_settles() {
         Err(Error::Identity("profile_in_use"))
     ));
     pause.release(parked);
+    wait_for_retry(&owner.scope);
+    let retry_stop_at = Instant::now();
+    assert!(!owner.stop(Duration::from_millis(20)));
+    let retry_pending = retry_stop_at.elapsed();
+    assert!(matches!(
+        ProfileLease::acquire(fixture.base.path(), "t"),
+        Err(Error::Identity("profile_in_use"))
+    ));
+    let settlement = observe.recv_timeout(WAIT).unwrap();
+    assert_eq!(settlement.outcome, DepartureOutcome::VerifiedEmpty);
+    assert_eq!((settlement.completed, settlement.retries_started), (2, 1));
+    assert!(settlement.completion_span.unwrap() >= DEPARTURE_SPACING);
     assert!(owner.stop(STOP_OBSERVATION));
     assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 1);
 
@@ -1187,7 +1595,11 @@ async fn existing_owner_departure_stop_keeps_lease_until_observation_settles() {
         b"KEEPER_same",
     );
     assert!(successor.stop(STOP_OBSERVATION));
-    eprintln!("departure fixture pending_stop_ms={}", pending.as_millis());
+    eprintln!(
+        "departure fixture pending_stop_ms={} retry_pending_stop_ms={}",
+        pending.as_millis(),
+        retry_pending.as_millis()
+    );
 }
 
 fn child_is_owned(pid: u32) -> bool {
@@ -1222,7 +1634,8 @@ async fn existing_owner_departure_deadline_reaps_a_real_parked_probe() {
     let mut rival = owner.adapter(fixture.accounts[0]).unwrap();
     let slot = owner.provision(&departing, true).unwrap();
     start(&mut departing, Selection::Existing(slot)).unwrap();
-    let pause = DeparturePause::install(&owner, DepartureBoundary::FirstChild);
+    let observe = watch_departure(&owner.scope, slot);
+    let pause = DeparturePause::install(&owner, slot, DepartureBoundary::FirstChild);
     let reap = ResumeProbeReap::pause(&owner.scope);
     drop(departing);
 
@@ -1231,29 +1644,29 @@ async fn existing_owner_departure_deadline_reaps_a_real_parked_probe() {
     assert!(child_is_owned(pid));
     assert!(command_deadline > parked);
     let launches = owner.native_launches.load(Ordering::Acquire);
-    let observed_until = command_deadline + Duration::from_secs(1);
-    loop {
-        match start(&mut rival, Selection::Existing(slot)) {
-            Err(Error::Invalid("terminal_owner_missing")) => break,
-            Err(Error::Invalid("terminal_owner_busy")) => (),
-            other => panic!("unexpected active departure admission: {other:?}"),
-        }
-        assert!(Instant::now() < observed_until);
-        thread::sleep(TICK);
-    }
-    let expiry = parked.elapsed();
-    assert!(Instant::now() >= command_deadline);
+    let settlement = observe
+        .recv_timeout(
+            command_deadline.saturating_duration_since(Instant::now()) + Duration::from_secs(5),
+        )
+        .unwrap();
+    let expiry = settlement.decided_at.duration_since(parked);
+    assert!(settlement.decided_at >= command_deadline);
+    assert_eq!(settlement.outcome, DepartureOutcome::CommandDeadline);
+    assert!(settlement.attachment_charged);
+    assert_eq!((settlement.started, settlement.completed), (1, 0));
+    assert!(settlement.completion_span.is_none());
+    assert!(owner.scope.departure_gate.lock().unwrap().is_none());
     assert!(child_is_owned(pid));
     assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
     assert_eq!(owner.native_launches.load(Ordering::Acquire), launches);
 
+    drop(pause);
     drop(reap);
-    let reaped_by = Instant::now() + Duration::from_secs(1);
+    let reaped_by = Instant::now() + Duration::from_secs(5);
     while child_is_owned(pid) {
         assert!(Instant::now() < reaped_by);
         thread::sleep(TICK);
     }
-    pause.release(parked);
     assert!(matches!(
         start(&mut rival, Selection::Existing(slot)),
         Err(Error::Invalid("terminal_owner_missing"))
@@ -1302,7 +1715,7 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
             }
             let [first, second]: [Slot; 2] = slots.try_into().ok().unwrap();
             let reap = ResumeProbeReap::pause(&control.scope);
-            let base = Instant::now() + Duration::from_millis(250);
+            let base = Instant::now() + Duration::from_secs(30);
             let second_recorded = base + TICK;
             for (slot, instant) in [(first, base), (second, second_recorded)] {
                 control.record_departure(
@@ -1319,7 +1732,7 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
                 second_recorded + NATIVE_BUDGET
             );
             let baseline = control.checked.launches.load(Ordering::Acquire);
-            control.advance_departures(base);
+            scripted_departure_tick(control, base);
             assert_eq!(
                 control
                     .active_departure
@@ -1336,10 +1749,10 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
                 Duration::from_millis(1),
                 TICK - Duration::from_nanos(1),
             ] {
-                control.advance_departures(base + offset);
+                scripted_departure_tick(control, base + offset);
                 assert_eq!(control.checked.launches.load(Ordering::Acquire), baseline);
             }
-            control.advance_departures(base + TICK);
+            scripted_departure_tick(control, base + TICK);
             let (pid, deadline) = control.checked.departure_child().unwrap();
             assert_eq!(
                 control.checked.launches.load(Ordering::Acquire),
@@ -1349,10 +1762,10 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
 
             // Timeout the active command without reading its pipe. The separate
             // pause flag holds the failed child in Native throughout queued expiry.
-            control.advance_departures(deadline);
+            scripted_departure_tick(control, deadline);
             assert!(control.active_departure.is_none());
             let second_deadline = second_recorded + NATIVE_BUDGET;
-            control.advance_departures(second_deadline - Duration::from_nanos(1));
+            scripted_departure_tick(control, second_deadline - Duration::from_nanos(1));
             assert_eq!(control.waiting_departures.len(), 1);
             let state = |control: &Control, id: SlotId| {
                 control
@@ -1366,13 +1779,13 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
             };
             assert_eq!(state(control, first.id), State::Quarantined);
             assert_eq!(state(control, second.id), State::Ready);
-            control.advance_departures(second_deadline);
+            scripted_departure_tick(control, second_deadline);
             assert!(control.waiting_departures.is_empty());
             assert_eq!(state(control, second.id), State::Quarantined);
             assert!(child_is_owned(pid));
             assert_eq!(control.charged.len(), 2);
 
-            control.advance_departures(second_deadline + TICK);
+            scripted_departure_tick(control, second_deadline + TICK);
             assert_eq!(state(control, second.id), State::Quarantined);
             assert!(control.pending_quarantines.is_empty());
             assert!(control.waiting_departures.is_empty());
@@ -1387,7 +1800,7 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
             let mut next_tick = second_deadline + 2 * TICK;
             while control.checked.probe_pending() {
                 assert!(Instant::now() < until);
-                control.advance_departures(next_tick);
+                scripted_departure_tick(control, next_tick);
                 next_tick += TICK;
                 thread::sleep(TICK);
             }
@@ -1418,7 +1831,7 @@ async fn existing_owner_departure_quarantines_changed_marker_and_replaced_slot_n
         } else {
             DepartureBoundary::AfterFirst
         };
-        let pause = DeparturePause::install(&owner, boundary);
+        let pause = DeparturePause::install(&owner, slot, boundary);
         drop(departing);
         let (parked, reached) = pause.reached();
         assert!(reached.child.is_none());

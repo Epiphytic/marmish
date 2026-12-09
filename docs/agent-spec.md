@@ -22,13 +22,17 @@ the session leader is waitable and the attachment still owns cleanup.
 
 The private Linux qualification owner schedules departure inventory in bounded
 native steps. A recorded departure holds its slot charge while the owner checks
-the same complete tmux witness and confirms zero clients. A fixed deadline
-includes time queued. Expired or unverified observations durably quarantine the
-slot, and any owned child remains reserved until exact reap. Registration and
-existing PTY I/O can progress during departure inventory. A synchronous
-monitor or admission that started before the departure was recorded retains
-its existing budget. See the [departure design](phases/terminal-owner-departure-probe.md)
-and [local validation](validation/terminal-owner-departure-linux.md).
+the same complete tmux witness and confirms zero clients. If the native sample
+contains the exact previously verified client row, the owner can make six
+fresh observations, spaced by at least 250 ms after the preceding accepted
+sample. Queueing, native work and spacing all count toward the original
+ten-second departure deadline. Expiry, unverified inventory and exhausted
+retries durably quarantine the slot. An owned probe child stays reserved
+through exact reap. Registration and existing PTY I/O can progress during
+departure inventory. A synchronous monitor or admission that started before
+the departure was recorded retains its existing budget. See the
+[departure convergence design](phases/terminal-owner-convergence.md) and
+[local validation](validation/terminal-owner-convergence-linux.md).
 
 **CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
 do not launch GitHub-hosted qualification as an implicit fallback. The
