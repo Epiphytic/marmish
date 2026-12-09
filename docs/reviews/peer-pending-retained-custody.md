@@ -1,0 +1,7 @@
+# Peer Pending retained custody review
+
+Claude Code Opus 5.5 approved staged tree `499d3ec537162e2a2ea34317329672e5c3e79364` on `c9e602537c8b20a46e61ce9ab4362e7c951c9878` in auto mode, session `f2c986b1-169a-424a-aeed-f09f492d8099`. Agy Neon High headless could not obtain command permission. Opus previously approved the R2 design, SHA-256 `a7b0afca15a2f0b2e682d082237dde588f75ffa9eacccf18435886d6b2c7b916`, in session `3471e575-c899-4367-9f3c-b63b80ca653a`.
+
+The reviewer reran the exact Linux opt-in SQLCipher fixture in 67.68 seconds and verified that the default selection ignores it. Offline native library check, workspace all-target strict Clippy, scoped rustfmt, staged whitespace and ontology checks passed. Review covered keyed reopen, immutable row binding, exact single-row transitions, the after-commit permit, durable no-stage witness, custody time and capacity fences, and injected failure outcomes.
+
+The fixture simulates ambiguous commit outcomes and exercises a real trigger-induced rollback. It does not induce failure in SQLite's COMMIT call itself. Some time-cap terms are covered by the arithmetic tests, and the fixture does not mount a live native invitation handler. Two printed zero counters summarize the offline fixture's scope rather than runtime instrumentation. The separate [validation report](../validation/peer-pending-retained-custody.md) records the author's test run and limits.

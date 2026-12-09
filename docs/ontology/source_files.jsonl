@@ -195,7 +195,7 @@
 {"path":"crates/marmish-native/src/installed_version_lifecycle_tests.rs","language":"rust","mode":"100644","sha256":"9b21627577fd89b7dc796ab5b49940878cf74259e80f5d830616cb8a090a0128","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/ipc.rs","language":"rust","mode":"100644","sha256":"ffeeba6b2d0b8fef1d44bea311e5548e8b7ac520d4b7d04286077547273b8a4a","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/journal.rs","language":"rust","mode":"100644","sha256":"e5d3f8734f7a3f7817f44a3b69a391ada84826a211bed487cc5ad0d56a96da3f","parse_status":"recovered"}
-{"path":"crates/marmish-native/src/lib.rs","language":"rust","mode":"100644","sha256":"0a8cec818962aa19dcd735f41a266d9f15e53b542211ba014b90a19e27c81de5","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/lib.rs","language":"rust","mode":"100644","sha256":"e0864d445a89cde6de5105d02aa954100be59eb3a5876c743c13c47bfc04d49d","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/mdk_adapter.rs","language":"rust","mode":"100644","sha256":"975202ee4cbc0c2b5c95ca822d0d728bb36c662d1306466c65e52f497bcb47a8","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/mdk_adapter_tests.rs","language":"rust","mode":"100644","sha256":"648ab224502807a5e3166db6bcfb40f20e8eab00f6387a976c682a7fa812fbc5","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/native_install.rs","language":"rust","mode":"100644","sha256":"73d7d215c1fd903c66646ae2802fe827ef5f8e21dbe811a35899e92085ecef1b","parse_status":"parsed"}
@@ -211,6 +211,7 @@
 {"path":"crates/marmish-native/src/peer_offer_wire/seal.rs","language":"rust","mode":"100644","sha256":"2d35a992ef0cf0b56d78f6e6007ccc780c075a0808f5e8841803ca92e21f226d","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/peer_offer_wire/tests.rs","language":"rust","mode":"100644","sha256":"e3b17cdcfe4599ce028236b8605943beefcc3ea39768bb4c0dc2ca96a4002b7b","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/peer_pending_native_probe.rs","language":"rust","mode":"100644","sha256":"babac69291058e379782feb7a4cdee930768e8125baa73f768329b54117d4607","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/peer_pending_retained_custody_probe.rs","language":"rust","mode":"100644","sha256":"af7166467484626142f253a7ca779860b6f95d588c6c4803253d0996906c2dd6","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/rsync_cli.rs","language":"rust","mode":"100644","sha256":"4c40daed0c9cc0d11e198509729774d63bec240cebc8b6d9f0228ee911be2ad4","parse_status":"recovered"}
 {"path":"crates/marmish-native/src/stream_cli.rs","language":"rust","mode":"100644","sha256":"de358c795dd41a1c4080c0489ea8a5c6e61e2ccc16bb662bde83d2ac4d81593d","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/stream_inspect_store.rs","language":"rust","mode":"100644","sha256":"95a4ebb2ed42f25119c09f38e7f49738d0f52609c121d4e21ceaa5970646e982","parse_status":"parsed"}
