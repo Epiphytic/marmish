@@ -407,7 +407,7 @@
 {"path":"tools/test_marmish_publish.py","language":"python","mode":"100644","sha256":"bb4d1a6e7b1a809139a9b7717794c2058e1d7de01875762f264f1ca0a53d2d75","parse_status":"parsed"}
 {"path":"tools/test_marmish_quickstart.py","language":"python","mode":"100644","sha256":"2ca02e7af0f4f17e959cfb35383eecf5a7127820dcba78f75709587d9a306214","parse_status":"parsed"}
 {"path":"tools/test_marmish_release.py","language":"python","mode":"100644","sha256":"35901514e94e1f0adf7599032f597f55c84473b429352a8c50403585e81a885b","parse_status":"parsed"}
-{"path":"tools/test_marmish_release_automation_workflow.py","language":"python","mode":"100644","sha256":"8b951e0adc184d1072fe719b1e4be18acf269a92fda874d6fd5632b505af523d","parse_status":"parsed"}
+{"path":"tools/test_marmish_release_automation_workflow.py","language":"python","mode":"100644","sha256":"85c032f47cc37a383470bce89e5cfdda288c4ba10aabce7922db0e3085db6dae","parse_status":"parsed"}
 {"path":"tools/test_marmish_release_licenses.py","language":"python","mode":"100644","sha256":"7a24fc1b77e47c8526f5574427e7ee36de2b412b563b800097aeb52c5fee4ad6","parse_status":"parsed"}
 {"path":"tools/test_marmish_rpc.py","language":"python","mode":"100644","sha256":"de6b0002b7eec3fbc1112d28147ebe8e50b1d65c7379959d84e8e90545107648","parse_status":"parsed"}
 {"path":"tools/test_marmish_rsync_capture.py","language":"python","mode":"100644","sha256":"264bc24634001f2ff3fd0e1c0f100f76340a57379b6a7966dfb895907246a663","parse_status":"parsed"}

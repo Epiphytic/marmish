@@ -146,21 +146,36 @@ class ReleaseAutomation(unittest.TestCase):
         call = block(block(events, '  workflow_call:'), '    inputs:')
         names = {'cohort', 'candidate_run_id', 'candidate_run_attempt', 'source_commit', 'relay'}
         self.assertEqual(set(fields(manual, 6)), names)
-        self.assertEqual(set(fields(call, 6)), names | {'release_gate', 'oddlang_in_run'})
+        supports_native_self_hosted = file == 'v02-installed.yml'
+        expected_call = names | {'release_gate', 'oddlang_in_run'}
+        if supports_native_self_hosted:
+            expected_call.add('native_self_hosted')
+            native_input = fields(block(call, '      native_self_hosted:'), 8)
+            native_input.pop('description', None)
+            self.assertEqual(native_input, {'type': 'boolean', 'default': 'false'})
+        self.assertEqual(set(fields(call, 6)), expected_call)
         self.assertEqual(fields(block(call, '      oddlang_in_run:'), 8), {'type': 'boolean', 'default': 'false'})
         for name in names | {'release_gate'}:
             self.assertEqual(fields(block(call, f'      {name}:'), 8),
                              {'type': 'boolean' if name == 'release_gate' else 'string', 'required': 'true'})
         group = "${{ inputs.release_gate && format('marmish-release-" + gate_group + "-{0}-{1}-{2}', github.run_id, github.run_attempt, inputs.cohort) || '" + manual_group + "' }}"
         self.assertEqual(fields(block(text, 'concurrency:'), 2), {'group': group, 'cancel-in-progress': 'false'})
-        self.assertEqual(fields(block(text, 'env:'), 2), {
+        environment = {
             'RELEASE_GATE': '${{ inputs.release_gate }}',
             'CANDIDATE_RUN_ID': '${{ inputs.candidate_run_id }}',
             'CANDIDATE_RUN_ATTEMPT': '${{ inputs.candidate_run_attempt }}',
             'SOURCE_COMMIT': '${{ inputs.source_commit }}',
             'TEST_RELAY': '${{ inputs.relay }}',
             'TEST_COHORT': '${{ inputs.cohort }}',
-        })
+        }
+        if supports_native_self_hosted:
+            environment.update({
+                'NATIVE_SELF_HOSTED': '${{ inputs.native_self_hosted }}',
+                'NATIVE_SELF_HOSTED_ENABLED': '${{ vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED }}',
+                'NATIVE_REF_PROTECTED': '${{ github.ref_protected }}',
+                'ODDLANG_IN_RUN': '${{ inputs.oddlang_in_run }}',
+            })
+        self.assertEqual(fields(block(text, 'env:'), 2), environment)
 
         jobs = block(text, 'jobs:')
         context = 'v02-installed-context-${{ github.run_id }}-${{ github.run_attempt }}' + ARTIFACT_SCOPE
@@ -181,7 +196,22 @@ class ReleaseAutomation(unittest.TestCase):
                         '-${{ inputs.candidate_run_id }}-${{ inputs.candidate_run_attempt }}'))
 
         resolve = block(jobs, '  resolve:')
-        self.assertEqual(fields(resolve, 4)['if'], "github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || (github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' && github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'))")
+        resolve_guard = (
+            "github.ref == 'refs/heads/master' && (!inputs.oddlang_in_run || "
+            "(github.workflow_ref == 'Epiphytic/marmish/.github/workflows/oddlang-marmish.yml@refs/heads/master' "
+            "&& github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' "
+            "&& github.event_name == 'workflow_dispatch'))"
+        )
+        if supports_native_self_hosted:
+            resolve_guard += (
+                " && (!inputs.native_self_hosted || (!inputs.oddlang_in_run && !inputs.release_gate "
+                "&& github.repository == 'Epiphytic/marmish' && github.ref == 'refs/heads/master' "
+                "&& github.ref_protected && github.event_name == 'workflow_dispatch' "
+                "&& inputs.source_commit == github.sha && vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED == 'true' "
+                "&& github.workflow_ref == 'Epiphytic/marmish/.github/workflows/"
+                "native-installed-qualification.yml@refs/heads/master'))"
+            )
+        self.assertEqual(fields(resolve, 4)['if'], resolve_guard)
         self.assertEqual([line.strip() for line in resolve.splitlines() if 'workflow.mjs' in line], [
             'node tools/v02-actions/workflow.mjs validate-candidate',
             'run: node tools/v02-actions/workflow.mjs resolve',
@@ -621,6 +651,36 @@ class MutationTests(unittest.TestCase):
             ('v02-installed.yml', '        run: node tools/v02-actions/local.mjs', '        run: true'),
             ('v02-installed.yml', '        if: always()\n        uses: actions/upload-artifact@',
              '        if: always()\n        continue-on-error: true\n        uses: actions/upload-artifact@'),
+        ]:
+            with self.subTest(file=file, before=before):
+                self.check_source(file, before, after)
+
+    def test_native_runner_opt_in_mutations(self):
+        worker = 'v02-installed.yml'
+        native_input = block(source(worker), '      native_self_hosted:')
+        for file, before, after in [
+            (worker, native_input, ''),
+            (worker, native_input, native_input.replace('type: boolean', 'type: string')),
+            (worker, native_input, native_input.replace('default: false', 'default: true')),
+            (worker, 'NATIVE_SELF_HOSTED: ${{ inputs.native_self_hosted }}',
+             'NATIVE_SELF_HOSTED: ${{ inputs.oddlang_in_run }}'),
+            (worker, 'NATIVE_SELF_HOSTED_ENABLED: ${{ vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED }}',
+             'NATIVE_SELF_HOSTED_ENABLED: true'),
+            (worker, 'NATIVE_REF_PROTECTED: ${{ github.ref_protected }}',
+             'NATIVE_REF_PROTECTED: ${{ github.ref }}'),
+            (worker, 'ODDLANG_IN_RUN: ${{ inputs.oddlang_in_run }}', 'ODDLANG_IN_RUN: false'),
+            (worker, '!inputs.oddlang_in_run && !inputs.release_gate',
+             '!inputs.oddlang_in_run && inputs.release_gate'),
+            (worker, "github.ref_protected && github.event_name == 'workflow_dispatch'",
+             "github.event_name == 'workflow_dispatch'"),
+            (worker, "vars.MARMISH_NATIVE_SELF_HOSTED_ENABLED == 'true'", 'true'),
+            (worker, 'native-installed-qualification.yml@refs/heads/master',
+             'native-installed-qualification.yml@refs/heads/feature'),
+            ('streaming-installed.yml', '      oddlang_in_run:', native_input + '      oddlang_in_run:'),
+            ('v02-publish.yml', '      cohort: benchmark\n',
+             '      cohort: benchmark\n      native_self_hosted: true\n'),
+            ('v02-publish.yml', '      release_gate: true\n  verify:',
+             '      release_gate: false\n  verify:'),
         ]:
             with self.subTest(file=file, before=before):
                 self.check_source(file, before, after)
