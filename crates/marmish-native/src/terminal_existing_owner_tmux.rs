@@ -1,6 +1,6 @@
 //! Fixed operations for the test-only existing-session owner.
 use super::store::{Process, Slot, SlotId, Witness};
-use super::{Attachment, UNAVAILABLE, paths};
+use super::{Attachment, ChildState, Reap, UNAVAILABLE, paths};
 use crate::{Error, Result};
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,8 @@ pub(super) struct Native {
     boot: [u8; 16],
     namespace: (u64, u64),
     pub launches: Arc<AtomicUsize>,
+    pub(super) fail_next_probe: AtomicBool,
+    failed_probe: Mutex<Option<(ChildState, Reap)>>,
     servers: Arc<FixtureServers>,
 }
 
@@ -116,6 +118,8 @@ impl Native {
             boot: boot.try_into().map_err(|_| UNAVAILABLE)?,
             namespace: (namespace.dev(), namespace.ino()),
             launches: Arc::new(AtomicUsize::new(0)),
+            fail_next_probe: AtomicBool::new(false),
+            failed_probe: Mutex::new(None),
             servers,
         })
     }
@@ -405,36 +409,74 @@ impl Native {
         if Instant::now() >= deadline {
             return Err(UNAVAILABLE);
         }
-        let mut child = self
-            .command(socket, no_start)?
-            .args(arguments)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+        // Keep the single reservation locked until this child is exactly reaped
+        // or placed into deferred cleanup. The owner never starts a second probe
+        // over a failed child's still-occupied reservation.
+        let mut reserved = self.failed_probe.lock().map_err(|_| UNAVAILABLE)?;
+        if reserved.is_some() {
+            return Err(UNAVAILABLE);
+        }
+        let child = ChildState::new(
+            self.command(socket, no_start)?
+                .args(arguments)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?,
+        );
+        let (child, reap) = reserved.insert((child, Reap::default()));
         self.launches.fetch_add(1, Ordering::Relaxed);
+        if self.fail_next_probe.swap(false, Ordering::AcqRel) {
+            child.child.stdout.take();
+            return Err(UNAVAILABLE);
+        }
         let output = child
+            .child
             .stdout
             .take()
             .ok_or(UNAVAILABLE)
             .and_then(|stdout| bounded_output(stdout, deadline));
         if output.is_ok() {
             while Instant::now() < deadline {
-                match child.try_wait() {
-                    Ok(Some(status)) if status.success() => return output,
-                    Ok(Some(_)) => return Err(UNAVAILABLE),
+                match child.child.try_wait() {
+                    Ok(Some(status)) => {
+                        reserved.take();
+                        return if status.success() {
+                            output
+                        } else {
+                            Err(UNAVAILABLE)
+                        };
+                    }
                     Ok(None) => std::thread::sleep(Duration::from_millis(2)),
-                    Err(_) => break,
+                    Err(error) => {
+                        reap.on_error(&error);
+                        break;
+                    }
                 }
             }
         }
-        let _ = child.kill();
-        while child.wait().is_err() {
-            // Retain custody, including when another observer faults the normal wait path.
-            std::thread::sleep(Duration::from_millis(10));
-        }
         Err(UNAVAILABLE)
     }
+
+    pub(super) fn probe_pending(&self) -> bool {
+        self.failed_probe
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+    }
+
+    pub(super) fn reap_probe(&self) {
+        let mut pending = self
+            .failed_probe
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((child, reap)) = pending.as_mut()
+            && reap.step(|| child.shutdown_step())
+        {
+            pending.take();
+        }
+    }
+
     fn command(&self, socket: &Path, no_start: bool) -> Result<Command> {
         self.check_credentials()?;
         let user = paths::user(self.uid)?;

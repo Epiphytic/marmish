@@ -7,18 +7,19 @@ mod tests;
 mod tmux;
 
 use super::{
-    Attachment, CheckedLaunch, EXEC_GRACE, ReadStatus, STATUS_DEADLINE, Shutdown, WriteStatus,
-    paths,
+    Attachment, CheckedLaunch, ChildState, EXEC_GRACE, ReadStatus, STATUS_DEADLINE, Shutdown,
+    WriteStatus, paths,
 };
 use crate::command_config::CommandConfig;
 use crate::identity::{IdentityMaterial, ProfileLease};
 use crate::{Error, Result};
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::{HashMap, VecDeque, hash_map::Entry};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex, MutexGuard,
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-    mpsc::{Receiver, SyncSender, TrySendError, sync_channel},
+    mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel},
 };
 use std::thread;
 use std::time::{Duration, Instant};
@@ -36,6 +37,8 @@ const NATIVE_BUDGET: Duration = Duration::from_secs(10);
 const START_BUDGET: Duration = Duration::from_secs(60);
 const MAX_AGE: Duration = Duration::from_secs(8 * 60 * 60);
 const STOP_OBSERVATION: Duration = Duration::from_secs(5);
+const PENDING: Error = Error::Invalid("terminal_owner_pending");
+const CLEANUP_BACKOFF: Duration = Duration::from_millis(100);
 const TICK: Duration = Duration::from_millis(10);
 const FRAME: usize = 4096;
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
@@ -76,7 +79,9 @@ struct Scope {
     installs_done: AtomicBool,
     pause_reap: AtomicBool,
     pause_after_launch: AtomicBool,
-    install_gate: Mutex<Option<InstallGate>>,
+    install_gate: Mutex<Option<BoundaryGate>>,
+    close_gate: Mutex<Option<BoundaryGate>>,
+    fail_install: AtomicBool,
     worker_launches: AtomicUsize,
     completed_detaches: AtomicUsize,
     pause_partial_at: AtomicUsize,
@@ -270,7 +275,7 @@ struct Worker {
     queued_resize: Option<ResizeRequest>,
 }
 
-struct InstallGate {
+struct BoundaryGate {
     reached: SyncSender<()>,
     proceed: Receiver<()>,
 }
@@ -294,6 +299,93 @@ struct Departure {
     quarantine: bool,
 }
 
+struct PendingQuarantine {
+    slot: Slot,
+    departure: DepartureProof,
+    retry_at: Instant,
+}
+
+#[derive(Clone, Copy)]
+enum DepartureProof {
+    NoAttachment,
+    VerifiedDetach,
+    UncertainDetach,
+}
+
+#[derive(Default)]
+struct Reap {
+    retry_at: Option<Instant>,
+    lost: bool,
+}
+
+impl Reap {
+    fn on_error(&mut self, error: &io::Error) {
+        self.lost |= error.raw_os_error() == Some(libc::ECHILD);
+        self.retry_at = Some(Instant::now() + CLEANUP_BACKOFF);
+    }
+
+    fn step(&mut self, operation: impl FnOnce() -> io::Result<Shutdown>) -> bool {
+        if self.lost || self.retry_at.is_some_and(|next| Instant::now() < next) {
+            return false;
+        }
+        match operation() {
+            Ok(status) => status == Shutdown::Reaped,
+            Err(error) => {
+                self.on_error(&error);
+                false
+            }
+        }
+    }
+}
+
+struct RetiringAttachment {
+    attachment: Attachment,
+    departure: Departure,
+    reap: Reap,
+}
+
+impl RetiringAttachment {
+    fn new(mut attachment: Attachment, departure: Departure) -> Self {
+        attachment.master.take();
+        Self {
+            attachment,
+            departure,
+            reap: Reap::default(),
+        }
+    }
+
+    fn step(&mut self) -> bool {
+        self.reap.step(|| match self.attachment.child.as_mut() {
+            Some(child) => child.shutdown_step(),
+            None => Ok(Shutdown::Reaped),
+        })
+    }
+
+    fn finish(mut self) -> Departure {
+        self.attachment.child.take();
+        self.departure
+    }
+}
+
+fn step_retirements(retiring: &mut Vec<RetiringAttachment>, completed: &mut VecDeque<Departure>) {
+    completed.extend(
+        retiring
+            .extract_if(.., RetiringAttachment::step)
+            .map(RetiringAttachment::finish),
+    );
+}
+
+fn forward_departures(completed: &mut VecDeque<Departure>, receiver: &SyncSender<Departure>) {
+    while let Some(event) = completed.pop_front() {
+        if let Err(TrySendError::Full(event) | TrySendError::Disconnected(event)) =
+            receiver.try_send(event)
+        {
+            completed.push_front(event);
+            return;
+        }
+    }
+}
+
 struct Registered {
     source: Arc<Source>,
     last: u64,
@@ -315,13 +407,32 @@ impl Owner {
         tmux: &Path,
         servers: Arc<FixtureServers>,
     ) -> Result<Self> {
+        Self::new_with_initialization(
+            lease,
+            material,
+            daemon,
+            tmux,
+            servers,
+            START_BUDGET + STOP_OBSERVATION,
+            Control::recover,
+        )
+    }
+
+    fn new_with_initialization(
+        lease: ProfileLease,
+        material: &IdentityMaterial,
+        daemon: &Path,
+        tmux: &Path,
+        servers: Arc<FixtureServers>,
+        observation: Duration,
+        initialize: impl FnOnce(&mut Control) -> Result<()> + Send + 'static,
+    ) -> Result<Self> {
         let uid = paths::checked_uid()?;
         // SAFETY: getegid only reads the current effective group.
         let gid = unsafe { libc::getegid() };
         paths::daemon(daemon)?;
         let checked = Native::new(lease.root(), tmux, servers)?;
         let config = CommandConfig::load(lease.root())?;
-        let registry = Registry::open(&lease, material, uid)?;
         let native_launches = checked.launches.clone();
         let scope = Arc::new(Scope {
             owner: random()?,
@@ -336,6 +447,8 @@ impl Owner {
             pause_reap: AtomicBool::new(false),
             pause_after_launch: AtomicBool::new(false),
             install_gate: Mutex::new(None),
+            close_gate: Mutex::new(None),
+            fail_install: AtomicBool::new(false),
             worker_launches: AtomicUsize::new(0),
             completed_detaches: AtomicUsize::new(0),
             pause_partial_at: AtomicUsize::new(0),
@@ -346,13 +459,10 @@ impl Owner {
         let (departed, departures) = sync_channel(8);
         let (ready, initialized) = sync_channel(1);
         let (done, stopped) = sync_channel(1);
-        let io_scope = scope.clone();
-        let io_thread = thread::Builder::new()
-            .name("terminal-private-io".into())
-            .spawn(move || run_io(&io_scope, &io_requests, &departed))?;
+        let registry = Registry::open(&lease, material, uid)?;
         let mut control = Control {
-            lease,
             registry,
+            lease,
             checked,
             daemon: daemon.to_owned(),
             tmux: tmux.to_owned(),
@@ -360,30 +470,61 @@ impl Owner {
             sources: HashMap::new(),
             charged: HashMap::new(),
             monitors: HashMap::new(),
+            retiring: Vec::new(),
+            waiting_departures: VecDeque::new(),
+            pending_quarantines: VecDeque::new(),
             serial: 0,
             io: io.clone(),
         };
-        let spawned = thread::Builder::new()
+        thread::Builder::new()
             .name("terminal-private-control".into())
             .spawn(move || {
+                let io_scope = control.scope.clone();
+                let io_thread = thread::Builder::new()
+                    .name("terminal-private-io".into())
+                    .spawn(move || run_io(&io_scope, &io_requests, &departed));
+                let mut ready = Some(ready);
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    control.run(&requests, &departures, ready)
+                    if let Err(error) = &io_thread {
+                        return Err(Error::Io(io::Error::new(error.kind(), error.to_string())));
+                    }
+                    initialize(&mut control)?;
+                    if control.scope.stopping.load(Ordering::Acquire)
+                        || control.checked.probe_pending()
+                        || !control.retiring.is_empty()
+                        || !control.waiting_departures.is_empty()
+                        || !control.pending_quarantines.is_empty()
+                    {
+                        return Err(UNAVAILABLE);
+                    }
+                    let ready = ready.take().ok_or(UNAVAILABLE)?;
+                    if ready.try_send(Ok(())).is_ok() {
+                        control.run(&requests, &departures);
+                    }
+                    Ok(())
                 }));
-                // A private control thread remains the shutdown keeper after the observation
-                // timeout. Its lease outlives all admitted children and the I/O actor.
-                control.shutdown(&departures);
-                let io_result = io_thread.join();
-                drop(control);
-                if outcome.is_ok() && io_result.is_ok() {
-                    let _ = done.send(());
+                // A private control thread remains the shutdown keeper after the
+                // caller's observation timeout. Release the lease before either
+                // reporting a completed stop or finishing failed initialization.
+                let clean = control.shutdown(&departures, io_thread);
+                if let Some(ready) = ready {
+                    let error = match outcome {
+                        Ok(Err(error)) => error,
+                        Ok(Ok(())) | Err(_) => UNAVAILABLE,
+                    };
+                    let _ = ready.try_send(Err(error));
+                } else if clean && matches!(outcome, Ok(Ok(()))) {
+                    let _ = done.try_send(());
                 }
-            });
-        if let Err(error) = spawned {
-            scope.request_stop();
-            scope.installs_done.store(true, Ordering::Release);
-            return Err(error.into());
+            })?;
+        match initialized.recv_timeout(observation) {
+            Ok(result) => result?,
+            Err(RecvTimeoutError::Timeout) => {
+                scope.request_stop();
+                return Err(PENDING);
+            }
+            Err(RecvTimeoutError::Disconnected) => return Err(UNAVAILABLE),
         }
-        initialized.recv().map_err(|_| UNAVAILABLE)??;
         Ok(Self {
             scope,
             management,
@@ -409,7 +550,14 @@ impl Owner {
                 reply,
             },
         )?;
-        registered.recv().map_err(|_| UNAVAILABLE)??;
+        match registered.recv_timeout(STOP_OBSERVATION) {
+            Ok(result) => result?,
+            Err(RecvTimeoutError::Timeout) => {
+                source.retire();
+                return Err(PENDING);
+            }
+            Err(RecvTimeoutError::Disconnected) => return Err(UNAVAILABLE),
+        }
         Ok(Adapter {
             source,
             management: self.management.clone(),
@@ -446,8 +594,9 @@ impl Drop for Owner {
 }
 
 struct Control {
-    lease: ProfileLease,
+    // Fallback drop order matters: ProfileLease explicitly unlocks on drop.
     registry: Registry,
+    lease: ProfileLease,
     checked: Native,
     daemon: PathBuf,
     tmux: PathBuf,
@@ -455,33 +604,30 @@ struct Control {
     sources: HashMap<[u8; 16], Registered>,
     charged: HashMap<SlotId, Account>,
     monitors: HashMap<SlotId, Monitor>,
+    retiring: Vec<RetiringAttachment>,
+    waiting_departures: VecDeque<Departure>,
+    pending_quarantines: VecDeque<PendingQuarantine>,
     serial: u64,
     io: SyncSender<Io>,
 }
 
 impl Control {
-    fn run(
-        &mut self,
-        requests: &Receiver<Manage>,
-        departures: &Receiver<Departure>,
-        ready: SyncSender<Result<()>>,
-    ) {
-        let result = self.recover();
-        let failed = result.is_err();
-        let orphaned = ready.send(result).is_err();
-        if failed || orphaned {
-            self.scope.request_stop();
-        }
+    fn run(&mut self, requests: &Receiver<Manage>, departures: &Receiver<Departure>) {
         while !self.scope.stopping.load(Ordering::Acquire) {
-            while let Ok(departure) = departures.try_recv() {
-                self.departed(departure);
-            }
+            self.advance_cleanup(departures);
             self.sources
                 .retain(|_, registered| registered.source.live());
-            self.check_active();
+            if !self.checked.probe_pending() {
+                self.check_active();
+            }
             match requests.recv_timeout(TICK) {
                 Ok(Manage::Register { source, reply }) => {
-                    let _ = reply.send(self.register(source));
+                    let id = source.id;
+                    let result = self.register(source);
+                    let inserted = result.is_ok();
+                    if reply.try_send(result).is_err() && inserted {
+                        self.sources.remove(&id);
+                    }
                 }
                 Ok(Manage::Start(start)) => self.start(start),
                 Ok(Manage::Provision {
@@ -489,20 +635,88 @@ impl Control {
                     default,
                     reply,
                 }) => {
-                    let _ = reply.send(self.provision(&source, default));
+                    let _ = reply.try_send(self.provision(&source, default));
                 }
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => (),
+                Err(RecvTimeoutError::Disconnected) => break,
             }
         }
     }
 
-    fn shutdown(&mut self, departures: &Receiver<Departure>) {
-        self.scope.request_stop();
-        self.scope.installs_done.store(true, Ordering::Release);
-        for departure in departures {
+    fn advance_cleanup(&mut self, departures: &Receiver<Departure>) {
+        if !self.scope.pause_reap.load(Ordering::Acquire) {
+            self.checked.reap_probe();
+            step_retirements(&mut self.retiring, &mut self.waiting_departures);
+        }
+        self.waiting_departures.extend(departures.try_iter());
+        if self
+            .pending_quarantines
+            .front()
+            .is_some_and(|pending| pending.retry_at <= Instant::now())
+            && let Some(pending) = self.pending_quarantines.pop_front()
+        {
+            self.quarantine_departure(pending.slot, pending.departure);
+        }
+        if !self.checked.probe_pending()
+            && let Some(departure) = self.waiting_departures.pop_front()
+        {
             self.departed(departure);
         }
+    }
+
+    fn shutdown(
+        mut self,
+        departures: &Receiver<Departure>,
+        io_thread: io::Result<thread::JoinHandle<()>>,
+    ) -> bool {
+        self.scope.request_stop();
+        self.scope.installs_done.store(true, Ordering::Release);
+        loop {
+            self.advance_cleanup(departures);
+            if io_thread.as_ref().map_or(true, |io| io.is_finished())
+                && self.retiring.is_empty()
+                && self.waiting_departures.is_empty()
+                && self.pending_quarantines.is_empty()
+                && !self.checked.probe_pending()
+            {
+                // Drain one final time after the I/O producer has stopped.
+                self.advance_cleanup(departures);
+                if self.waiting_departures.is_empty()
+                    && self.pending_quarantines.is_empty()
+                    && !self.checked.probe_pending()
+                {
+                    break;
+                }
+            }
+            thread::sleep(TICK);
+        }
+        let clean = io_thread.is_ok_and(|io| io.join().is_ok());
+        let Self {
+            lease,
+            mut registry,
+            scope,
+            ..
+        } = self;
+        let gate = scope
+            .close_gate
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(gate) = gate {
+            let _ = gate.reached.try_send(());
+            while matches!(
+                gate.proceed.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Empty)
+            ) {
+                thread::sleep(CLEANUP_BACKOFF);
+            }
+        }
+        while let Some(owned) = registry.try_close() {
+            registry = owned;
+            thread::sleep(CLEANUP_BACKOFF);
+        }
+        drop(lease);
+        clean
     }
 
     fn check_active(&mut self) {
@@ -539,6 +753,12 @@ impl Control {
             return Err(DENIED);
         }
         for mut slot in self.registry.slots()? {
+            if self.scope.stopping.load(Ordering::Acquire) {
+                return Err(STALE);
+            }
+            if self.checked.probe_pending() {
+                return Err(UNAVAILABLE);
+            }
             let deadline = Instant::now() + NATIVE_BUDGET;
             match slot.state {
                 State::Prepared => self.quarantine(slot)?,
@@ -550,6 +770,9 @@ impl Control {
                         .inventory(slot, Client::None, deadline, || true)
                         .is_err()
                     {
+                        if self.checked.probe_pending() {
+                            return Err(UNAVAILABLE);
+                        }
                         self.quarantine(slot)?;
                         continue;
                     }
@@ -614,6 +837,9 @@ impl Control {
     }
 
     fn provision(&mut self, source: &Source, default: bool) -> Result<SlotId> {
+        if self.checked.probe_pending() {
+            return Err(UNAVAILABLE);
+        }
         if !source.live() || !self.sources.contains_key(&source.id) {
             return Err(STALE);
         }
@@ -641,25 +867,28 @@ impl Control {
         match self.admit(&request) {
             Ok(worker) => {
                 let deadline = worker.start_by;
-                if let Err(error) =
-                    self.io
-                        .try_send(Io::Install(Box::new(worker), request.reply, deadline))
+                let install = Io::Install(Box::new(worker), request.reply, deadline);
+                let result = if self.scope.fail_install.swap(false, Ordering::AcqRel) {
+                    Err(TrySendError::Full(install))
+                } else {
+                    self.io.try_send(install)
+                };
+                if let Err(TrySendError::Full(message) | TrySendError::Disconnected(message)) =
+                    result
+                    && let Io::Install(worker, reply, _) = message
                 {
-                    let message = match error {
-                        TrySendError::Full(value) | TrySendError::Disconnected(value) => value,
-                    };
-                    if let Io::Install(mut worker, reply, _) = message {
-                        reap(&mut worker.attachment);
-                        self.departed(Departure {
+                    self.retiring.push(RetiringAttachment::new(
+                        worker.attachment,
+                        Departure {
                             slot: worker.slot,
                             quarantine: false,
-                        });
-                        let _ = reply.send(Err(CAPACITY));
-                    }
+                        },
+                    ));
+                    let _ = reply.try_send(Err(CAPACITY));
                 }
             }
             Err(error) => {
-                let _ = request.reply.send(Err(error));
+                let _ = request.reply.try_send(Err(error));
             }
         }
     }
@@ -680,6 +909,9 @@ impl Control {
         let live = || source.live() && Instant::now() < start_by;
         if !live() {
             return Err(STALE);
+        }
+        if self.checked.probe_pending() {
+            return Err(UNAVAILABLE);
         }
         let selected = match request.selection {
             Selection::Default => None,
@@ -739,17 +971,17 @@ impl Control {
                 })
             }
             Err(error) => {
-                if let Some(mut attachment) = candidate {
-                    reap(&mut attachment);
-                    self.departed(Departure {
-                        slot,
-                        quarantine: live()
-                            && matches!(error, Error::Invalid("terminal_owner_unavailable")),
-                    });
+                if let Some(attachment) = candidate {
+                    self.retiring.push(RetiringAttachment::new(
+                        attachment,
+                        Departure {
+                            slot,
+                            quarantine: live()
+                                && matches!(error, Error::Invalid("terminal_owner_unavailable")),
+                        },
+                    ));
                 } else if matches!(error, Error::Invalid("terminal_owner_unavailable")) && live() {
-                    if self.quarantine(slot).is_ok() {
-                        self.charged.remove(&slot.id);
-                    }
+                    self.quarantine_departure(slot, DepartureProof::NoAttachment);
                 } else {
                     self.charged.remove(&slot.id);
                 }
@@ -806,28 +1038,49 @@ impl Control {
             .remove(&slot.id)
             .is_some_and(|monitor| monitor.changed);
         let deadline = Instant::now() + NATIVE_BUDGET;
-        if self
+        let verified_detach = self
             .checked
             .inventory(slot, Client::None, deadline, || true)
-            .is_ok()
-        {
-            if !(event.quarantine || changed) || self.quarantine(slot).is_ok() {
-                self.charged.remove(&slot.id);
-                self.scope
-                    .completed_detaches
-                    .fetch_add(1, Ordering::Release);
-            }
+            .is_ok();
+        if !verified_detach {
+            self.quarantine_departure(slot, DepartureProof::UncertainDetach);
+        } else if event.quarantine || changed {
+            self.quarantine_departure(slot, DepartureProof::VerifiedDetach);
         } else {
-            // Keep the uncertain attachment charge until this owner stops. The persistent
-            // slot stays quarantined even when a future owner obtains a fresh lease.
-            let _ = self.quarantine(slot);
+            self.finish_departure(slot);
         }
+    }
+
+    fn quarantine_departure(&mut self, slot: Slot, departure: DepartureProof) {
+        if self.quarantine(slot).is_err() {
+            self.pending_quarantines.push_back(PendingQuarantine {
+                slot,
+                departure,
+                retry_at: Instant::now() + CLEANUP_BACKOFF,
+            });
+            return;
+        }
+        match departure {
+            DepartureProof::NoAttachment => {
+                self.charged.remove(&slot.id);
+            }
+            DepartureProof::VerifiedDetach => self.finish_departure(slot),
+            DepartureProof::UncertainDetach => (),
+        }
+    }
+
+    fn finish_departure(&mut self, slot: Slot) {
+        self.charged.remove(&slot.id);
+        self.scope
+            .completed_detaches
+            .fetch_add(1, Ordering::Release);
     }
 }
 
 fn run_io(scope: &Scope, requests: &Receiver<Io>, departed: &SyncSender<Departure>) {
     let mut active = HashMap::<SlotId, Worker>::new();
-    let mut retiring = Vec::new();
+    let mut retiring = Vec::<RetiringAttachment>::new();
+    let mut departures = VecDeque::new();
     loop {
         let expired: Vec<SlotId> = active
             .values()
@@ -837,34 +1090,26 @@ fn run_io(scope: &Scope, requests: &Receiver<Io>, departed: &SyncSender<Departur
         for id in expired {
             if let Some(mut worker) = active.remove(&id) {
                 worker.cancel_effects();
-                retiring.push(worker);
+                retiring.push(worker.retiring());
             }
         }
-        retiring.retain_mut(|worker: &mut Worker| {
-            if !scope.pause_reap.load(Ordering::Acquire)
-                && matches!(
-                    worker.attachment.shutdown(Instant::now() + TICK),
-                    Ok(Shutdown::Reaped)
-                )
-            {
-                let _ = departed.send(Departure {
-                    slot: worker.slot,
-                    quarantine: false,
-                });
-                false
-            } else {
-                true
-            }
-        });
+        if !scope.pause_reap.load(Ordering::Acquire) {
+            step_retirements(&mut retiring, &mut departures);
+        }
+        forward_departures(&mut departures, departed);
         for worker in active.values_mut() {
             worker.advance();
         }
         // Control sets installs_done only after the last possible install send.
-        if scope.installs_done.load(Ordering::Acquire) && active.is_empty() && retiring.is_empty() {
+        if scope.installs_done.load(Ordering::Acquire)
+            && active.is_empty()
+            && retiring.is_empty()
+            && departures.is_empty()
+        {
             match requests.try_recv() {
                 Ok(Io::Install(worker, reply, _)) => {
                     let _ = reply.send(Err(STALE));
-                    retiring.push(*worker);
+                    retiring.push(worker.retiring());
                 }
                 Ok(Io::Effect { reply, .. }) => {
                     let _ = reply.send(Err(STALE));
@@ -887,7 +1132,7 @@ fn run_io(scope: &Scope, requests: &Receiver<Io>, departed: &SyncSender<Departur
                         .recv_timeout(deadline.saturating_duration_since(Instant::now()));
                 }
                 if let Some(worker) = install(scope, *worker, &reply, deadline, &mut active) {
-                    retiring.push(worker);
+                    retiring.push(worker.retiring());
                 }
             }
             Ok(Io::Effect {
@@ -905,9 +1150,10 @@ fn run_io(scope: &Scope, requests: &Receiver<Io>, departed: &SyncSender<Departur
             },
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                if active.is_empty() && retiring.is_empty() {
+                if active.is_empty() && retiring.is_empty() && departures.is_empty() {
                     break;
                 }
+                thread::sleep(TICK);
             }
         }
     }
@@ -943,6 +1189,16 @@ fn install(
 }
 
 impl Worker {
+    fn retiring(self) -> RetiringAttachment {
+        RetiringAttachment::new(
+            self.attachment,
+            Departure {
+                slot: self.slot,
+                quarantine: false,
+            },
+        )
+    }
+
     fn live(&self) -> bool {
         self.source.live() && self.native_live()
     }
@@ -1066,15 +1322,6 @@ impl Worker {
                     .map(|()| Applied::Complete),
             );
         }
-    }
-}
-
-fn reap(attachment: &mut Attachment) {
-    while !matches!(
-        attachment.shutdown(Instant::now() + TICK),
-        Ok(Shutdown::Reaped)
-    ) {
-        thread::sleep(TICK);
     }
 }
 

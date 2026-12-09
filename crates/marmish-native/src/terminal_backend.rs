@@ -477,54 +477,75 @@ impl ChildState {
 
     fn waitable(&self) -> Result<bool> {
         loop {
-            // SAFETY: the zeroed siginfo is writable; WNOWAIT retains the PID reservation.
-            let mut info = unsafe { std::mem::zeroed::<libc::siginfo_t>() };
-            let outcome = unsafe {
-                libc::waitid(
-                    libc::P_PID,
-                    self.pid as libc::id_t,
-                    &mut info,
-                    libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
-                )
-            };
-            if outcome == 0 {
-                // SAFETY: the kernel writes si_pid when the owned child has a waitable status.
-                return Ok(unsafe { info.si_pid() } == self.pid);
-            }
-            if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-                return Err(IO);
+            match self.waitable_raw() {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                result => return result.map_err(|_| IO),
             }
         }
     }
 
-    fn signal(&self, signal: libc::c_int) -> Result<()> {
+    fn waitable_raw(&self) -> io::Result<bool> {
+        // SAFETY: the zeroed siginfo is writable; WNOWAIT retains the PID reservation.
+        let mut info = unsafe { std::mem::zeroed::<libc::siginfo_t>() };
+        let outcome = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                self.pid as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            )
+        };
+        if outcome == 0 {
+            // SAFETY: the kernel writes si_pid when the owned child has a waitable status.
+            Ok(unsafe { info.si_pid() } == self.pid)
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    fn signal(&self, signal: libc::c_int) -> io::Result<()> {
         let target = if self.group { -self.pid } else { self.pid };
         // SAFETY: pid and any verified group are reserved by the unreaped child.
-        if unsafe { libc::kill(target, signal) } == 0
-            || io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
-        {
+        if unsafe { libc::kill(target, signal) } == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() == Some(libc::ESRCH) {
             Ok(())
         } else {
-            Err(IO)
+            Err(error)
         }
+    }
+
+    fn shutdown_step(&mut self) -> io::Result<Shutdown> {
+        // A waitable leader can still have live group members. Hold its
+        // PID reservation through the group's TERM grace and KILL.
+        if self.waitable_raw()? && (!self.group || self.killed) {
+            return Ok(if self.child.try_wait()?.is_some() {
+                Shutdown::Reaped
+            } else {
+                Shutdown::Pending
+            });
+        }
+        if let Some(sent) = self.termination {
+            if !self.killed && sent.elapsed() >= TERMINATE_GRACE {
+                self.signal(libc::SIGKILL)?;
+                self.killed = true;
+            }
+        } else {
+            self.signal(libc::SIGTERM)?;
+            self.termination = Some(Instant::now());
+        }
+        Ok(Shutdown::Pending)
     }
 
     fn shutdown(&mut self, deadline: Instant) -> Result<Shutdown> {
         while Instant::now() < deadline {
-            // A waitable leader can still have live group members. Hold its
-            // PID reservation through the group's TERM grace and KILL.
-            if self.waitable()? && (!self.group || self.killed) {
-                self.child.wait().map_err(|_| IO)?;
-                return Ok(Shutdown::Reaped);
-            }
-            if let Some(sent) = self.termination {
-                if !self.killed && sent.elapsed() >= TERMINATE_GRACE {
-                    self.signal(libc::SIGKILL)?;
-                    self.killed = true;
-                }
-            } else {
-                self.signal(libc::SIGTERM)?;
-                self.termination = Some(Instant::now());
+            match self.shutdown_step() {
+                Ok(Shutdown::Reaped) => return Ok(Shutdown::Reaped),
+                Ok(Shutdown::Pending) => (),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => (),
+                Err(_) => return Err(IO),
             }
             thread::sleep(
                 deadline

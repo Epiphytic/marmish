@@ -77,6 +77,11 @@ pub(super) struct Slot {
 pub(super) struct Registry(Connection);
 
 impl Registry {
+    // A failed SQLCipher close returns the still-open connection to the keeper.
+    pub(super) fn try_close(self) -> Option<Self> {
+        self.0.close().err().map(|(connection, _)| Self(connection))
+    }
+
     pub fn open(
         profile: &ProfileLease,
         material: &IdentityMaterial,

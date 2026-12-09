@@ -238,6 +238,14 @@ fn round_trip(adapter: &Adapter, claim: Claim, command: &[u8], expected: &[u8]) 
     begin.elapsed()
 }
 
+struct ResumeReap(Arc<Scope>);
+
+impl Drop for ResumeReap {
+    fn drop(&mut self) {
+        self.0.pause_reap.store(false, Ordering::Release);
+    }
+}
+
 enum InstallInterruption {
     SourceRetired,
     OwnerStopped,
@@ -253,13 +261,7 @@ async fn interrupted_install(interruption: InstallInterruption) {
     let slot = owner.provision(&first, true).unwrap();
     let (reached, arrival) = sync_channel(1);
     let (resume, proceed) = sync_channel(0);
-    *owner.scope.install_gate.lock().unwrap() = Some(InstallGate { reached, proceed });
-    struct ResumeReap(Arc<Scope>);
-    impl Drop for ResumeReap {
-        fn drop(&mut self) {
-            self.0.pause_reap.store(false, Ordering::Release);
-        }
-    }
+    *owner.scope.install_gate.lock().unwrap() = Some(BoundaryGate { reached, proceed });
     let pause = ResumeReap(owner.scope.clone());
     owner.scope.pause_reap.store(true, Ordering::Release);
     let result = first
@@ -490,12 +492,6 @@ async fn existing_owner_real_tmux_restart_and_latency() {
     );
     let begin = Instant::now();
     let scope = owner.scope.clone();
-    struct ResumeReap(Arc<Scope>);
-    impl Drop for ResumeReap {
-        fn drop(&mut self) {
-            self.0.pause_reap.store(false, Ordering::Release);
-        }
-    }
     let pause = ResumeReap(scope.clone());
     scope.pause_reap.store(true, Ordering::Release);
     assert!(!owner.stop(Duration::from_millis(100)));
@@ -767,6 +763,8 @@ async fn existing_owner_native_cancellation_retains_spawned_worker() {
         );
         thread::sleep(TICK);
     }
+    let pause = ResumeReap(owner.scope.clone());
+    owner.scope.pause_reap.store(true, Ordering::Release);
     let replacement = second
         .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
         .unwrap();
@@ -787,8 +785,21 @@ async fn existing_owner_native_cancellation_retains_spawned_worker() {
         result.recv_timeout(WAIT),
         Ok(Err(Error::Invalid("terminal_owner_stale")))
     ));
-    let claim = second.joined(replacement).unwrap();
-    assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 1);
+    assert!(matches!(
+        second.joined(replacement),
+        Err(Error::Invalid("terminal_owner_busy"))
+    ));
+    assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
+    drop(pause);
+    let until = Instant::now() + WAIT;
+    while owner.scope.completed_detaches.load(Ordering::Acquire) == 0 {
+        assert!(
+            Instant::now() < until,
+            "cancelled worker was not exactly reaped"
+        );
+        thread::sleep(TICK);
+    }
+    let claim = start(&mut second, Selection::Existing(slot)).unwrap();
     round_trip(
         &second,
         claim,
@@ -796,4 +807,187 @@ async fn existing_owner_native_cancellation_retains_spawned_worker() {
         b"MTO_LAUNCH_replacement",
     );
     assert!(owner.stop(STOP_OBSERVATION));
+}
+
+#[test]
+fn cleanup_reap_errors_never_release_unproven_custody() {
+    let mut reap = Reap::default();
+    assert!(!reap.step(|| Err(io::Error::from_raw_os_error(libc::EIO))));
+    assert!(reap.retry_at.unwrap() > Instant::now());
+    // Model the expiry without relying on the host scheduler.
+    reap.retry_at = Some(Instant::now());
+    assert!(!reap.step(|| Ok(Shutdown::Pending)));
+    assert!(!reap.step(|| Err(io::Error::from_raw_os_error(libc::ECHILD))));
+    reap.retry_at = Some(Instant::now());
+    assert!(!reap.step(|| panic!("ownership loss must suppress all future attempts")));
+    assert!(Reap::default().step(|| Ok(Shutdown::Reaped)));
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_rejected_install_keeps_custody_without_stalling_other_slot() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut verified = owner.adapter(fixture.accounts[0]).unwrap();
+    let active = owner.provision(&verified, true).unwrap();
+    let claim = start(&mut verified, Selection::Existing(active)).unwrap();
+
+    let mut rejected = owner.adapter(fixture.accounts[1]).unwrap();
+    let slot = owner.provision(&rejected, true).unwrap();
+    let scope = owner.scope.clone();
+    let _resume = ResumeReap(scope.clone());
+    scope.pause_reap.store(true, Ordering::Release);
+    scope.fail_install.store(true, Ordering::Release);
+    let result = rejected
+        .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
+        .unwrap();
+    assert!(matches!(
+        result.recv_timeout(WAIT),
+        Ok(Err(Error::Invalid("terminal_owner_capacity")))
+    ));
+    assert_eq!(scope.worker_launches.load(Ordering::Acquire), 2);
+    let mut rival = owner.adapter(fixture.accounts[1]).unwrap();
+    assert!(matches!(
+        start(&mut rival, Selection::Existing(slot)),
+        Err(Error::Invalid("terminal_owner_busy"))
+    ));
+    assert_eq!(scope.worker_launches.load(Ordering::Acquire), 2);
+    round_trip(
+        &verified,
+        claim,
+        b"printf 'MTO_LEDGER_%s\n' ready\r",
+        b"MTO_LEDGER_ready",
+    );
+    assert!(!owner.stop(Duration::from_millis(100)));
+    assert!(matches!(
+        ProfileLease::acquire(fixture.base.path(), "t"),
+        Err(Error::Identity("profile_in_use"))
+    ));
+    scope.pause_reap.store(false, Ordering::Release);
+    assert!(owner.stop(STOP_OBSERVATION));
+    let successor = fixture.owner();
+    let mut adapter = successor.adapter(fixture.accounts[1]).unwrap();
+    start(&mut adapter, Selection::Existing(slot)).unwrap();
+    assert!(successor.stop(STOP_OBSERVATION));
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_failed_initialization_reaps_probe_and_closes_before_reply() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let adapter = owner.adapter(fixture.accounts[0]).unwrap();
+    owner.provision(&adapter, true).unwrap();
+    assert!(owner.stop(STOP_OBSERVATION));
+
+    for panic_on_failure in [false, true] {
+        let (lease, material) = fixture.identity();
+        let (at_close, closing) = sync_channel(1);
+        let (answer, answered) = sync_channel(1);
+        thread::scope(|threads| {
+            let (release_close, finish_close) = sync_channel(1);
+            threads.spawn(|| {
+                let result = Owner::new_with_initialization(
+                    lease,
+                    &material,
+                    &fixture.daemon,
+                    &fixture.tmux,
+                    fixture.servers.clone(),
+                    WAIT,
+                    move |control| {
+                        let slot = control.registry.slots()?.pop().ok_or(UNAVAILABLE)?;
+                        let socket = control.checked.socket(slot)?;
+                        control
+                            .checked
+                            .fail_next_probe
+                            .store(true, Ordering::Release);
+                        assert!(
+                            control
+                                .checked
+                                .run(&socket, true, &["list-sessions"], Instant::now() + WAIT)
+                                .is_err()
+                        );
+                        assert!(control.checked.probe_pending());
+                        assert!(
+                            control
+                                .checked
+                                .run(&socket, true, &["list-sessions"], Instant::now() + WAIT)
+                                .is_err()
+                        );
+                        assert_eq!(control.checked.launches.load(Ordering::Acquire), 1);
+                        *control.scope.close_gate.lock().unwrap() = Some(BoundaryGate {
+                            reached: at_close,
+                            proceed: finish_close,
+                        });
+                        if panic_on_failure {
+                            panic!("test-only initialization interruption");
+                        }
+                        Err(DENIED)
+                    },
+                );
+                let held_after_reply = ProfileLease::acquire(fixture.base.path(), "t").is_ok();
+                let expected_reply = match result {
+                    Err(Error::Invalid("terminal_owner_unavailable")) => panic_on_failure,
+                    Err(Error::Invalid("terminal_owner_denied")) => !panic_on_failure,
+                    _ => false,
+                };
+                answer.send((expected_reply, held_after_reply)).unwrap();
+            });
+            closing.recv_timeout(WAIT).unwrap();
+            assert!(matches!(
+                ProfileLease::acquire(fixture.base.path(), "t"),
+                Err(Error::Identity("profile_in_use"))
+            ));
+            assert!(matches!(
+                answered.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Empty)
+            ));
+            release_close.send(()).unwrap();
+            assert_eq!(answered.recv_timeout(WAIT).unwrap(), (true, true));
+        });
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn existing_owner_constructor_pending_keeps_lease_until_real_close() {
+    let fixture = Fixture::new().await;
+    let (lease, material) = fixture.identity();
+    let (at_close, closing) = sync_channel(1);
+    let (release_close, finish_close) = sync_channel(1);
+    let result = Owner::new_with_initialization(
+        lease,
+        &material,
+        &fixture.daemon,
+        &fixture.tmux,
+        fixture.servers.clone(),
+        Duration::from_millis(100),
+        move |control| {
+            *control.scope.close_gate.lock().unwrap() = Some(BoundaryGate {
+                reached: at_close,
+                proceed: finish_close,
+            });
+            Err(DENIED)
+        },
+    );
+    assert!(matches!(
+        result,
+        Err(Error::Invalid("terminal_owner_pending"))
+    ));
+    closing.recv_timeout(WAIT).unwrap();
+    assert!(matches!(
+        ProfileLease::acquire(fixture.base.path(), "t"),
+        Err(Error::Identity("profile_in_use"))
+    ));
+    release_close.send(()).unwrap();
+    let deadline = Instant::now() + WAIT;
+    loop {
+        match ProfileLease::acquire(fixture.base.path(), "t") {
+            Ok(_) => break,
+            Err(Error::Identity("profile_in_use")) if Instant::now() < deadline => {
+                thread::sleep(TICK);
+            }
+            _ => panic!("profile remained locked after bounded deferred close"),
+        }
+    }
 }
