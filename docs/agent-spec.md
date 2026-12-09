@@ -18,12 +18,16 @@ the nine directed client/server pairs in waves within the available slots. Four-
 macOS execution was verified in [the concurrency pilot](https://github.com/Epiphytic/.github/actions/runs/43499790396).
 
 **[v0.3.1 is the current release](https://github.com/Epiphytic/marmish/releases/tag/v0.3.1).**
-The public installer selects v0.3.1. The exact installed archives passed the
-eight transfer cohorts and finite command benchmark. Both public installer URLs
-passed install and quickstart on all three platforms. See the
-[v0.3.1 evidence](validation/v0.3.1-release.md) for the exact artifact sources,
-timings and scope. An explicit stable native version bump on `master` takes the
-same path through the [automatic release gate](phases/automatic-release-gate.md).
+Public setup and upgrades fetch the bootstrap from GitHub and install v0.3.1
+from GitHub Releases. The [current installer validation](validation/github-only-setup.md)
+records the Linux AMD64 install, quickstart and repeat update. The
+[GitHub-only setup phase](phases/github-only-setup.md) defines qualification
+for future candidates. The
+[v0.3.1 release evidence](validation/v0.3.1-release.md) records the historical
+GitHub and Iris installer cases on all three platforms, the eight installed
+transfer cohorts and the finite command benchmark. An explicit stable native
+version bump on `master` goes through the
+[automatic release gate](phases/automatic-release-gate.md).
 
 **Historical [v0.3.0 prerelease](https://github.com/Epiphytic/marmish/releases/tag/v0.3.0).**
 The reviewed [publication amendment](phases/v0.3-caveated-publication.md) permits

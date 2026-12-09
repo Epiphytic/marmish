@@ -13,3 +13,14 @@ and continued Radicle source mirroring. It passed 45 supervisor and publisher
 tests, the staged ontology check and strict native Clippy. The independent
 review ran offline. The [validation report](../validation/github-only-setup.md)
 records the separate live Linux AMD64 check and its scope.
+
+## Agent specification follow-up
+
+Beads `marmish-b80` aligns the specification opening with the GitHub-only
+installation path and preserves historical v0.3.1 results. Agy Neon High
+could not inspect the staged tree in headless mode. Claude Code Opus
+approved the final staged documentation tree
+`db4f427a04f2aa3ffcaa52051fafd944b0beb5f2` in session
+`af475fdf-401a-4913-a690-10c752bbd3b9` after checking all four local links
+and the current and archival validation claims. The staged whitespace
+check passed.
