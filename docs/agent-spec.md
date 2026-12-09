@@ -34,6 +34,15 @@ the departure was recorded retains its existing budget. See the
 [departure convergence design](phases/terminal-owner-convergence.md) and
 [local validation](validation/terminal-owner-convergence-linux.md).
 
+The private owner also checks post-launch inventory in bounded steps.
+It keeps the attachment and PTY under its own custody until it verifies
+the exact tmux client row against the owned process and the complete slot
+witness. An empty verified inventory can retry within the original launch
+deadline. Stop, stale source state and a changed witness retain cleanup
+custody. The [Linux validation](validation/terminal-owner-launch-convergence-linux.md)
+covers the seven-observation limit, concurrent established I/O and the
+existing departure checks.
+
 **CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
 do not launch GitHub-hosted qualification as an implicit fallback. The
 [self-hosted migration plan](phases/self-hosted-ci.md) preserves the earlier

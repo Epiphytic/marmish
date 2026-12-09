@@ -13,7 +13,7 @@ use super::{
 use crate::command_config::CommandConfig;
 use crate::identity::{IdentityMaterial, ProfileLease};
 use crate::{Error, Result};
-use std::collections::{HashMap, VecDeque, hash_map::Entry};
+use std::collections::{HashMap, HashSet, VecDeque, hash_map::Entry};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -25,8 +25,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 use store::{Account, Registry, Slot, SlotId, State};
 use tmux::{
-    Client, ClientProof, DepartureClients, DepartureInventory, DepartureStep, FixtureServers,
-    Native, ProbeFailure,
+    Client, ClientProof, DepartureClients, FixtureServers, Inventory, InventoryStep, LaunchClients,
+    Native, ProbeFailure, ProbeOwner,
 };
 
 const UNAVAILABLE: Error = Error::Invalid("terminal_owner_unavailable");
@@ -83,7 +83,10 @@ struct Scope {
     stop_turn: Mutex<()>,
     installs_done: AtomicBool,
     pause_reap: AtomicBool,
-    pause_after_launch: AtomicBool,
+    launch_start_gate: Mutex<Option<(SlotId, BoundaryGate)>>,
+    launch_child_gate: Mutex<Option<(SlotId, BoundaryGate)>>,
+    launch_fixture: Mutex<Option<LaunchFixture>>,
+    launch_observer: Mutex<Option<(SlotId, SyncSender<LaunchSettlement>)>>,
     install_gate: Mutex<Option<BoundaryGate>>,
     close_gate: Mutex<Option<BoundaryGate>>,
     departure_gate: Mutex<Option<DepartureGate>>,
@@ -93,6 +96,7 @@ struct Scope {
     pause_probe_reap: AtomicBool,
     fail_install: AtomicBool,
     worker_launches: AtomicUsize,
+    monitor_turns: AtomicUsize,
     completed_detaches: AtomicUsize,
     departure_steps: AtomicUsize,
     pause_partial_at: AtomicUsize,
@@ -326,6 +330,81 @@ struct Monitor {
     changed: bool,
 }
 
+struct PendingLaunch {
+    worker: Worker,
+    reply: SyncSender<Result<Claim>>,
+    proof: ClientProof,
+    inventory: Option<Inventory>,
+    due: Instant,
+    progress: DepartureProgress,
+    parked: Option<Receiver<()>>,
+    verified: bool,
+}
+
+impl PendingLaunch {
+    fn slot(&self) -> Slot {
+        self.worker.slot
+    }
+
+    fn owner(&self) -> ProbeOwner {
+        ProbeOwner::Launch(
+            self.slot().id,
+            self.worker.claim.serial,
+            self.progress.completed + 1,
+        )
+    }
+
+    fn pause(&mut self, gate: &Mutex<Option<(SlotId, BoundaryGate)>>) {
+        let mut gate = gate.lock().unwrap();
+        if gate.as_ref().is_some_and(|(id, _)| *id == self.slot().id)
+            && let Some((_, pause)) = gate.take()
+        {
+            let _ = pause.reached.try_send(());
+            self.parked = Some(pause.proceed);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LaunchOutcome {
+    Attached,
+    Stale,
+    Deadline,
+    SlotChanged,
+    WorkerExited,
+    NativeFailure,
+    SeventhEmpty,
+    RetryCannotFit,
+}
+
+impl LaunchOutcome {
+    fn failure(self) -> Option<(Error, bool)> {
+        match self {
+            Self::Attached => None,
+            Self::Stale | Self::Deadline => Some((STALE, false)),
+            _ => Some((UNAVAILABLE, true)),
+        }
+    }
+}
+
+struct LaunchFixture {
+    slot: SlotId,
+    serial: u64,
+    empty_rounds: u8,
+    fail_first_probe: bool,
+    retry_gate: Option<BoundaryGate>,
+}
+
+#[derive(Debug)]
+struct LaunchSettlement {
+    outcome: LaunchOutcome,
+    started: u8,
+    completed: u8,
+    retries_started: u8,
+    completion_span: Option<Duration>,
+}
+
+#[derive(Clone, Copy)]
 struct Departure {
     slot: Slot,
     quarantine: bool,
@@ -411,7 +490,7 @@ impl Scope {
 
 struct ActiveDeparture {
     recorded: RecordedDeparture,
-    inventory: DepartureInventory,
+    inventory: Inventory,
 }
 
 struct PendingQuarantine {
@@ -560,7 +639,10 @@ impl Owner {
             stop_turn: Mutex::new(()),
             installs_done: AtomicBool::new(false),
             pause_reap: AtomicBool::new(false),
-            pause_after_launch: AtomicBool::new(false),
+            launch_start_gate: Mutex::new(None),
+            launch_child_gate: Mutex::new(None),
+            launch_fixture: Mutex::new(None),
+            launch_observer: Mutex::new(None),
             install_gate: Mutex::new(None),
             close_gate: Mutex::new(None),
             departure_gate: Mutex::new(None),
@@ -570,6 +652,7 @@ impl Owner {
             pause_probe_reap: AtomicBool::new(false),
             fail_install: AtomicBool::new(false),
             worker_launches: AtomicUsize::new(0),
+            monitor_turns: AtomicUsize::new(0),
             completed_detaches: AtomicUsize::new(0),
             departure_steps: AtomicUsize::new(0),
             pause_partial_at: AtomicUsize::new(0),
@@ -594,6 +677,9 @@ impl Owner {
             retiring: Vec::new(),
             waiting_departures: VecDeque::new(),
             active_departure: None,
+            pending_launch: None,
+            guarded_launch_departures: HashSet::new(),
+            held_launch_departures: VecDeque::new(),
             next_departure_step: Instant::now(),
             pending_quarantines: VecDeque::new(),
             serial: 0,
@@ -728,6 +814,11 @@ struct Control {
     retiring: Vec<RetiringAttachment>,
     waiting_departures: VecDeque<RecordedDeparture>,
     active_departure: Option<ActiveDeparture>,
+    pending_launch: Option<PendingLaunch>,
+    // A failed launch has no monitor. Keep its exact slot guard until
+    // departure settles, and keep the lease on an unresolved registry mismatch.
+    guarded_launch_departures: HashSet<SlotId>,
+    held_launch_departures: VecDeque<RecordedDeparture>,
     next_departure_step: Instant,
     pending_quarantines: VecDeque<PendingQuarantine>,
     serial: u64,
@@ -777,14 +868,38 @@ impl Control {
         for event in departures.try_iter() {
             self.record_departure(event, Instant::now());
         }
-        self.advance_departures(Instant::now());
+        if let Some(index) = self
+            .held_launch_departures
+            .iter()
+            .position(|recorded| self.slot_current(recorded.event.slot))
+        {
+            let recorded = self.held_launch_departures.remove(index).unwrap();
+            self.waiting_departures.push_back(recorded);
+        }
+        let now = Instant::now();
+        if let Some(candidate) = self.pending_launch.as_ref()
+            && let Some(outcome) = self.launch_fence(candidate, now)
+        {
+            self.settle_pending_launch(outcome);
+        }
+        self.advance_departures(now);
     }
 
     fn probe_pending(&self) -> bool {
         self.checked.probe_pending()
+            || self.pending_launch.is_some()
+            || !self.held_launch_departures.is_empty()
             || !self.waiting_departures.is_empty()
             || self.active_departure.is_some()
             || !self.pending_quarantines.is_empty()
+    }
+
+    fn slot_current(&self, slot: Slot) -> bool {
+        matches!(self.registry.ready(slot.account, Some(slot.id)), Ok(Some(current)) if current == slot)
+    }
+
+    fn changed_launch_departure(&self, slot: Slot) -> bool {
+        self.guarded_launch_departures.contains(&slot.id) && !self.slot_current(slot)
     }
 
     fn record_departure(&mut self, mut event: Departure, now: Instant) {
@@ -802,7 +917,9 @@ impl Control {
             due: now,
             progress: DepartureProgress::default(),
         };
-        if mismatched {
+        if self.changed_launch_departure(recorded.event.slot) {
+            self.held_launch_departures.push_back(recorded);
+        } else if mismatched {
             self.settle_departure(
                 recorded,
                 DepartureOutcome::Unverified,
@@ -834,7 +951,19 @@ impl Control {
             now = now.max(Instant::now());
         }
 
-        let child = self.checked.departure_child();
+        let child = self
+            .active_departure
+            .as_ref()
+            .and_then(|active| self.checked.inventory_child(active.inventory.owner));
+        if self
+            .active_departure
+            .as_ref()
+            .is_some_and(|active| self.changed_launch_departure(active.recorded.event.slot))
+        {
+            let recorded = self.end_observation();
+            self.held_launch_departures.push_back(recorded);
+            return;
+        }
         if let Some(active) = self.active_departure.as_ref() {
             let expired = if now >= active.recorded.deadline {
                 Some(DepartureOutcome::DepartureDeadline)
@@ -855,23 +984,37 @@ impl Control {
         }
         self.next_departure_step = now + TICK;
 
+        // Finish an active observation or reap its failed child before reserving
+        // any probe. Due departures take priority between launch rounds.
         if let Some(active) = self.active_departure.as_ref() {
             if !self.departure_parked(active, child) {
                 self.advance_observation(now);
             }
-        } else if self.checked.probe_pending() {
+        } else if let Some(owner) = self.checked.failed_probe_owner() {
             if !self.scope.pause_reap.load(Ordering::Acquire)
                 && !self.scope.pause_probe_reap.load(Ordering::Acquire)
             {
-                self.checked.reap_probe();
+                self.checked.reap_probe(owner);
             }
+        } else if self
+            .pending_launch
+            .as_ref()
+            .is_some_and(|candidate| candidate.inventory.is_some())
+        {
+            self.advance_pending_launch(now);
         } else if let Some(index) = self
             .waiting_departures
             .iter()
             .position(|record| record.due <= now)
         {
             let recorded = self.waiting_departures.remove(index).unwrap();
-            match self.checked.reserve_departure(recorded.event.slot) {
+            let slot = recorded.event.slot;
+            if self.changed_launch_departure(slot) {
+                self.held_launch_departures.push_back(recorded);
+                return;
+            }
+            let owner = ProbeOwner::Departure(slot.id, recorded.progress.completed + 1);
+            match self.checked.reserve_inventory(slot, owner) {
                 Ok(inventory) => {
                     self.active_departure = Some(ActiveDeparture {
                         recorded,
@@ -884,6 +1027,8 @@ impl Control {
                     now.max(Instant::now()),
                 ),
             }
+        } else if self.pending_launch.is_some() {
+            self.advance_pending_launch(now);
         }
     }
 
@@ -904,12 +1049,12 @@ impl Control {
         if !was_started && active.inventory.started {
             recorded.progress.started += 1;
         }
-        if matches!(step, Ok(DepartureStep::Pending)) {
+        if matches!(step, Ok(InventoryStep::Pending)) {
             return;
         }
         let mut recorded = self.end_observation();
         let (outcome, at) = match step {
-            Ok(DepartureStep::Observed(clients, at)) => {
+            Ok(InventoryStep::Observed(clients, at)) => {
                 recorded.progress.observe(at);
                 match clients {
                     DepartureClients::Empty => (DepartureOutcome::VerifiedEmpty, at),
@@ -929,7 +1074,7 @@ impl Control {
                     }
                 }
             }
-            Err(ProbeFailure::DepartureDeadline(at)) => (DepartureOutcome::DepartureDeadline, at),
+            Err(ProbeFailure::InventoryDeadline(at)) => (DepartureOutcome::DepartureDeadline, at),
             Err(ProbeFailure::CommandDeadline(at)) if at >= recorded.deadline => {
                 (DepartureOutcome::DepartureDeadline, at)
             }
@@ -937,7 +1082,7 @@ impl Control {
             Err(ProbeFailure::Unavailable(_)) => {
                 (DepartureOutcome::Unverified, now.max(Instant::now()))
             }
-            Ok(DepartureStep::Pending) => unreachable!(),
+            Ok(InventoryStep::Pending) => unreachable!(),
         };
         self.settle_departure(recorded, outcome, at);
     }
@@ -994,7 +1139,7 @@ impl Control {
         let recorded = active.recorded;
         self.scope
             .clear_departure_barrier(recorded.event.slot.id, recorded.progress.completed + 1);
-        self.checked.release_departure();
+        self.checked.release_inventory(active.inventory.owner);
         recorded
     }
 
@@ -1005,6 +1150,9 @@ impl Control {
     ) -> bool {
         self.scope.request_stop();
         self.scope.installs_done.store(true, Ordering::Release);
+        if self.pending_launch.is_some() {
+            self.settle_pending_launch(LaunchOutcome::Stale);
+        }
         loop {
             self.advance_cleanup(departures);
             if io_thread.as_ref().map_or(true, |io| io.is_finished())
@@ -1049,6 +1197,7 @@ impl Control {
     }
 
     fn check_active(&mut self) {
+        self.scope.monitor_turns.fetch_add(1, Ordering::Relaxed);
         let now = Instant::now();
         if let Some(monitor) = self
             .monitors
@@ -1202,35 +1351,36 @@ impl Control {
 
     fn start(&mut self, request: Start) {
         match self.admit(&request) {
-            Ok(worker) => {
-                let deadline = worker.start_by;
-                let install = Io::Install(Box::new(worker), request.reply, deadline);
-                let result = if self.scope.fail_install.swap(false, Ordering::AcqRel) {
-                    Err(TrySendError::Full(install))
-                } else {
-                    self.io.try_send(install)
-                };
-                if let Err(TrySendError::Full(message) | TrySendError::Disconnected(message)) =
-                    result
-                    && let Io::Install(worker, reply, _) = message
-                {
-                    self.retiring.push(RetiringAttachment::new(
-                        worker.attachment,
-                        Departure {
-                            slot: worker.slot,
-                            quarantine: false,
-                        },
-                    ));
-                    let _ = reply.try_send(Err(CAPACITY));
-                }
-            }
+            Ok(candidate) => self.pending_launch = Some(candidate),
             Err(error) => {
                 let _ = request.reply.try_send(Err(error));
             }
         }
     }
 
-    fn admit(&mut self, request: &Start) -> Result<Worker> {
+    fn install_verified_launch(&mut self, worker: Worker, reply: SyncSender<Result<Claim>>) {
+        let deadline = worker.start_by;
+        let install = Io::Install(Box::new(worker), reply, deadline);
+        let result = if self.scope.fail_install.swap(false, Ordering::AcqRel) {
+            Err(TrySendError::Full(install))
+        } else {
+            self.io.try_send(install)
+        };
+        if let Err(TrySendError::Full(message) | TrySendError::Disconnected(message)) = result
+            && let Io::Install(worker, reply, _) = message
+        {
+            self.retiring.push(RetiringAttachment::new(
+                worker.attachment,
+                Departure {
+                    slot: worker.slot,
+                    quarantine: false,
+                },
+            ));
+            let _ = reply.try_send(Err(CAPACITY));
+        }
+    }
+
+    fn admit(&mut self, request: &Start) -> Result<PendingLaunch> {
         let start_by = request.deadline.min(Instant::now() + NATIVE_BUDGET);
         let source = &request.source;
         let registered = self.sources.get_mut(&source.id).ok_or(STALE)?;
@@ -1284,31 +1434,32 @@ impl Control {
         let mut candidate = None;
         let result = self.launch(slot, claim, request.size, start_by, &live, &mut candidate);
         match result {
-            Ok(native) => {
-                self.monitors.insert(
-                    slot.id,
-                    Monitor {
-                        source: source.clone(),
-                        native,
+            Ok(proof) => {
+                let mut candidate = PendingLaunch {
+                    worker: Worker {
+                        claim,
                         slot,
-                        due: Instant::now() + CHECK_INTERVAL,
-                        changed: false,
+                        source: source.clone(),
+                        attached: Instant::now(),
+                        start_by,
+                        attachment: candidate.take().ok_or(UNAVAILABLE)?,
+                        pending_write: None,
+                        queued_resize: None,
                     },
-                );
-                let attachment = candidate.take().ok_or(UNAVAILABLE)?;
-                Ok(Worker {
-                    claim,
-                    slot,
-                    source: source.clone(),
-                    attached: Instant::now(),
-                    start_by,
-                    attachment,
-                    pending_write: None,
-                    queued_resize: None,
-                })
+                    reply: request.reply.clone(),
+                    proof,
+                    inventory: None,
+                    due: Instant::now(),
+                    progress: DepartureProgress::default(),
+                    parked: None,
+                    verified: false,
+                };
+                candidate.pause(&self.scope.launch_start_gate);
+                Ok(candidate)
             }
             Err(error) => {
                 if let Some(attachment) = candidate {
+                    self.guarded_launch_departures.insert(slot.id);
                     self.retiring.push(RetiringAttachment::new(
                         attachment,
                         Departure {
@@ -1353,32 +1504,261 @@ impl Control {
         })?;
         *custody = Some(attached);
         self.scope.worker_launches.fetch_add(1, Ordering::Release);
-        while self.scope.pause_after_launch.load(Ordering::Acquire) && Instant::now() < deadline {
-            thread::sleep(TICK);
-        }
         if !live() {
             return Err(STALE);
         }
-        let native = ClientProof::of(custody.as_ref().ok_or(UNAVAILABLE)?)?;
-        self.checked
-            .inventory(slot, Client::Worker(&native), deadline, live)?;
-        let mut gate = self.scope.verified_launch_gate.lock().unwrap();
-        let pause = if gate.as_ref().is_some_and(|(id, _)| *id == slot.id) {
-            gate.take()
-        } else {
-            None
+        ClientProof::of(custody.as_ref().ok_or(UNAVAILABLE)?)
+    }
+
+    fn launch_fence(&self, candidate: &PendingLaunch, now: Instant) -> Option<LaunchOutcome> {
+        let source = &candidate.worker.source;
+        let guard = source.lock();
+        self.launch_fence_with_source(candidate, now, source.active(&guard))
+    }
+
+    fn launch_fence_with_source(
+        &self,
+        candidate: &PendingLaunch,
+        now: Instant,
+        source_active: bool,
+    ) -> Option<LaunchOutcome> {
+        let worker = &candidate.worker;
+        if !source_active
+            || !self
+                .sources
+                .get(&worker.source.id)
+                .is_some_and(|registered| Arc::ptr_eq(&registered.source, &worker.source))
+        {
+            return Some(LaunchOutcome::Stale);
+        }
+        if now.max(Instant::now()) >= worker.start_by {
+            return Some(LaunchOutcome::Deadline);
+        }
+        let slot_current = self.slot_current(worker.slot);
+        let worker_live = slot_current && worker.native_live();
+        if now.max(Instant::now()) >= worker.start_by {
+            return Some(LaunchOutcome::Deadline);
+        }
+        if !slot_current {
+            return Some(LaunchOutcome::SlotChanged);
+        }
+        if !worker_live {
+            return Some(LaunchOutcome::WorkerExited);
+        }
+        None
+    }
+
+    fn advance_pending_launch(&mut self, now: Instant) {
+        let Some(mut candidate) = self.pending_launch.take() else {
+            return;
         };
-        drop(gate);
-        if let Some((_, pause)) = pause {
-            let _ = pause.reached.try_send(());
-            let _ = pause
-                .proceed
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        let outcome = self.step_launch(&mut candidate, now);
+        self.pending_launch = Some(candidate);
+        if let Some(outcome) = outcome {
+            self.settle_pending_launch(outcome);
         }
-        if !live() {
-            return Err(STALE);
+    }
+
+    fn step_launch(&self, candidate: &mut PendingLaunch, now: Instant) -> Option<LaunchOutcome> {
+        if let Some(outcome) = self.launch_fence(candidate, now) {
+            return Some(outcome);
         }
-        Ok(native)
+        if candidate.parked.as_ref().is_some_and(|proceed| {
+            matches!(
+                proceed.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Empty)
+            )
+        }) || now < candidate.due
+        {
+            return None;
+        }
+        candidate.parked.take();
+        if candidate.verified {
+            return self
+                .launch_fence(candidate, now)
+                .or(Some(LaunchOutcome::Attached));
+        }
+        if candidate.inventory.is_none() {
+            return match self
+                .checked
+                .reserve_inventory(candidate.slot(), candidate.owner())
+            {
+                Ok(inventory) => {
+                    candidate.inventory = Some(inventory);
+                    None
+                }
+                Err(_) => self
+                    .launch_fence(candidate, now)
+                    .or(Some(LaunchOutcome::NativeFailure)),
+            };
+        }
+        let inject_failure = self
+            .scope
+            .launch_fixture
+            .lock()
+            .unwrap()
+            .as_mut()
+            .is_some_and(|fixture| {
+                fixture.slot == candidate.slot().id
+                    && fixture.serial == candidate.worker.claim.serial
+                    && std::mem::take(&mut fixture.fail_first_probe)
+            });
+        let inventory = candidate.inventory.as_mut().unwrap();
+        let started = inventory.started;
+        if inject_failure {
+            self.checked.fail_next_probe.store(true, Ordering::Release);
+        }
+        let step = self.checked.advance_launch(
+            inventory,
+            now,
+            candidate.worker.start_by,
+            &candidate.proof,
+        );
+        if inject_failure {
+            self.checked.fail_next_probe.store(false, Ordering::Release);
+        }
+        let first_command = !started && inventory.started;
+        if first_command {
+            candidate.progress.started += 1;
+        }
+        if matches!(step, Ok(InventoryStep::Pending)) {
+            if first_command && candidate.progress.started == 1 {
+                candidate.pause(&self.scope.launch_child_gate);
+            }
+            return None;
+        }
+        self.checked
+            .release_inventory(candidate.inventory.take().unwrap().owner);
+        let decision_time = match &step {
+            Ok(InventoryStep::Observed(_, at))
+            | Err(ProbeFailure::CommandDeadline(at) | ProbeFailure::InventoryDeadline(at)) => *at,
+            _ => now,
+        };
+        if let Some(outcome) = self.launch_fence(candidate, decision_time) {
+            return Some(outcome);
+        }
+        let Ok(InventoryStep::Observed(clients, at)) = step else {
+            return Some(LaunchOutcome::NativeFailure);
+        };
+        // Consume the round's fixture bit on a valid sample, even if tmux
+        // already reported empty without the fixture.
+        let hide_exact = self.take_empty_launch_sample(candidate);
+        candidate.progress.observe(at);
+        if clients == LaunchClients::Exact && !hide_exact {
+            candidate.verified = true;
+            candidate.pause(&self.scope.verified_launch_gate);
+            if candidate.parked.is_some() {
+                return None;
+            }
+            return self
+                .launch_fence(candidate, at)
+                .or(Some(LaunchOutcome::Attached));
+        }
+        self.schedule_launch_retry(candidate)
+    }
+
+    fn schedule_launch_retry(&self, candidate: &mut PendingLaunch) -> Option<LaunchOutcome> {
+        if candidate.progress.completed == DEPARTURE_ROUNDS {
+            return Some(LaunchOutcome::SeventhEmpty);
+        }
+        let Some(due) = candidate.progress.retry_due(candidate.worker.start_by) else {
+            return Some(LaunchOutcome::RetryCannotFit);
+        };
+        candidate.due = due;
+        let gate = self
+            .scope
+            .launch_fixture
+            .lock()
+            .unwrap()
+            .as_mut()
+            .filter(|fixture| {
+                fixture.slot == candidate.slot().id
+                    && fixture.serial == candidate.worker.claim.serial
+            })
+            .and_then(|fixture| fixture.retry_gate.take());
+        if let Some(gate) = gate {
+            let _ = gate.reached.try_send(());
+            candidate.parked = Some(gate.proceed);
+        }
+        None
+    }
+
+    fn take_empty_launch_sample(&self, candidate: &PendingLaunch) -> bool {
+        let mut fixture = self.scope.launch_fixture.lock().unwrap();
+        let Some(fixture) = fixture.as_mut().filter(|fixture| {
+            fixture.slot == candidate.slot().id && fixture.serial == candidate.worker.claim.serial
+        }) else {
+            return false;
+        };
+        let bit = 1 << candidate.progress.completed;
+        let selected = fixture.empty_rounds & bit != 0;
+        fixture.empty_rounds &= !bit;
+        selected
+    }
+
+    fn settle_pending_launch(&mut self, outcome: LaunchOutcome) {
+        let mut candidate = self.pending_launch.take().unwrap();
+        if let Some(inventory) = candidate.inventory.take() {
+            self.checked.release_inventory(inventory.owner);
+        }
+        let scope = self.scope.clone();
+        let source = candidate.worker.source.clone();
+        let _turn = scope.stop_turn();
+        let source_fence = source.lock();
+        let outcome = self
+            .launch_fence_with_source(&candidate, Instant::now(), source.active(&source_fence))
+            .unwrap_or(outcome);
+        let slot = candidate.slot();
+        let progress = &candidate.progress;
+        let report = LaunchSettlement {
+            outcome,
+            started: progress.started,
+            completed: progress.completed,
+            retries_started: progress.started.saturating_sub(1),
+            completion_span: progress
+                .first
+                .zip(progress.last)
+                .map(|(first, last)| last.duration_since(first)),
+        };
+        match outcome.failure() {
+            Some((error, quarantine)) => {
+                self.guarded_launch_departures.insert(slot.id);
+                self.retiring.push(RetiringAttachment::new(
+                    candidate.worker.attachment,
+                    Departure { slot, quarantine },
+                ));
+                let _ = candidate.reply.try_send(Err(error));
+            }
+            None => {
+                let (worker, reply) = self.accept_launch(candidate);
+                self.install_verified_launch(worker, reply);
+            }
+        }
+        let mut observer = self.scope.launch_observer.lock().unwrap();
+        if observer.as_ref().is_some_and(|(id, _)| *id == slot.id)
+            && let Some((_, sender)) = observer.take()
+        {
+            let _ = sender.try_send(report);
+        }
+    }
+
+    fn accept_launch(
+        &mut self,
+        mut candidate: PendingLaunch,
+    ) -> (Worker, SyncSender<Result<Claim>>) {
+        let now = Instant::now();
+        self.monitors.insert(
+            candidate.slot().id,
+            Monitor {
+                source: candidate.worker.source.clone(),
+                native: candidate.proof,
+                slot: candidate.worker.slot,
+                due: now + CHECK_INTERVAL,
+                changed: false,
+            },
+        );
+        candidate.worker.attached = now;
+        (candidate.worker, candidate.reply)
     }
 
     fn settle_departure(
@@ -1389,9 +1769,13 @@ impl Control {
     ) {
         let RecordedDeparture {
             event, progress, ..
-        } = recorded;
+        } = &recorded;
         self.scope
             .clear_departure_barrier(event.slot.id, progress.completed + 1);
+        if self.changed_launch_departure(event.slot) {
+            self.held_launch_departures.push_back(recorded);
+            return;
+        }
         if outcome != DepartureOutcome::VerifiedEmpty {
             self.quarantine_departure(event.slot, DepartureProof::UncertainDetach);
         } else if event.quarantine {
@@ -1425,7 +1809,7 @@ impl Control {
     }
 
     fn quarantine_departure(&mut self, slot: Slot, departure: DepartureProof) {
-        if self.quarantine(slot).is_err() {
+        if self.changed_launch_departure(slot) || self.quarantine(slot).is_err() {
             self.pending_quarantines.push_back(PendingQuarantine {
                 slot,
                 departure,
@@ -1433,6 +1817,7 @@ impl Control {
             });
             return;
         }
+        self.guarded_launch_departures.remove(&slot.id);
         match departure {
             DepartureProof::NoAttachment => {
                 self.charged.remove(&slot.id);
@@ -1443,6 +1828,7 @@ impl Control {
     }
 
     fn finish_departure(&mut self, slot: Slot) {
+        self.guarded_launch_departures.remove(&slot.id);
         self.charged.remove(&slot.id);
         self.scope
             .completed_detaches

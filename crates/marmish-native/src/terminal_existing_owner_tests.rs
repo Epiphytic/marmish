@@ -748,45 +748,28 @@ async fn existing_owner_native_cancellation_retains_spawned_worker() {
         first.joined(expired),
         Err(Error::Invalid("terminal_owner_stale"))
     ));
-    owner
-        .scope
-        .pause_after_launch
-        .store(true, Ordering::Release);
+    let (reached, entered) = sync_channel(1);
+    let (release, proceed) = sync_channel(1);
+    *owner.scope.launch_start_gate.lock().unwrap() =
+        Some((slot, BoundaryGate { reached, proceed }));
     let result = first
         .start(Selection::Default, (24, 80), Instant::now() + WAIT)
         .unwrap();
-    let until = Instant::now() + WAIT;
-    while owner.scope.worker_launches.load(Ordering::Acquire) == 0 {
-        assert!(
-            Instant::now() < until,
-            "worker did not pass its bounded handshake"
-        );
-        thread::sleep(TICK);
-    }
+    entered.recv_timeout(WAIT).unwrap();
     let pause = ResumeReap(owner.scope.clone());
     owner.scope.pause_reap.store(true, Ordering::Release);
-    let replacement = second
-        .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
-        .unwrap();
+    assert!(matches!(
+        start(&mut second, Selection::Existing(slot)),
+        Err(Error::Invalid("terminal_owner_busy"))
+    ));
     drop(first);
-    assert!(matches!(
-        result.try_recv(),
-        Err(std::sync::mpsc::TryRecvError::Empty)
-    ));
-    assert!(matches!(
-        replacement.try_recv(),
-        Err(std::sync::mpsc::TryRecvError::Empty)
-    ));
-    owner
-        .scope
-        .pause_after_launch
-        .store(false, Ordering::Release);
     assert!(matches!(
         result.recv_timeout(WAIT),
         Ok(Err(Error::Invalid("terminal_owner_stale")))
     ));
+    drop(release);
     assert!(matches!(
-        second.joined(replacement),
+        start(&mut second, Selection::Existing(slot)),
         Err(Error::Invalid("terminal_owner_busy"))
     ));
     assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
@@ -1137,7 +1120,7 @@ async fn existing_owner_departure_rejects_a_changed_monitor_snapshot() {
             control.register(source.clone())?;
             let slot = control.provision(&source, true)?;
             let (reply, _) = sync_channel(1);
-            let worker = control.admit(&Start {
+            let mut candidate = control.admit(&Start {
                 source,
                 id: 1,
                 selection: Selection::Existing(slot),
@@ -1145,6 +1128,20 @@ async fn existing_owner_departure_rejects_a_changed_monitor_snapshot() {
                 deadline: Instant::now() + WAIT,
                 reply,
             })?;
+            let until = Instant::now() + WAIT;
+            loop {
+                match control.step_launch(&mut candidate, Instant::now()) {
+                    Some(outcome) => {
+                        assert_eq!(outcome, LaunchOutcome::Attached);
+                        break;
+                    }
+                    None => {
+                        assert!(Instant::now() < until);
+                        thread::sleep(TICK);
+                    }
+                }
+            }
+            let (worker, _) = control.accept_launch(candidate);
             let monitor = control.monitors.get_mut(&slot).unwrap();
             assert_eq!(monitor.slot, worker.slot);
             // Keep the slot, account and marker identical while altering the
@@ -1753,7 +1750,8 @@ async fn existing_owner_departure_scheduler_holds_fifo_and_expires_queued_at_equ
                 assert_eq!(control.checked.launches.load(Ordering::Acquire), baseline);
             }
             scripted_departure_tick(control, base + TICK);
-            let (pid, deadline) = control.checked.departure_child().unwrap();
+            let owner = control.active_departure.as_ref().unwrap().inventory.owner;
+            let (pid, deadline) = control.checked.inventory_child(owner).unwrap();
             assert_eq!(
                 control.checked.launches.load(Ordering::Acquire),
                 baseline + 1
@@ -1887,4 +1885,654 @@ async fn existing_owner_departure_quarantines_changed_marker_and_replaced_slot_n
         assert!(owner.stop(STOP_OBSERVATION));
         assert_quarantined(&fixture, slot, 1);
     }
+}
+
+fn watch_launch(scope: &Scope, slot: SlotId) -> Receiver<LaunchSettlement> {
+    let (sender, receiver) = sync_channel(1);
+    *scope.launch_observer.lock().unwrap() = Some((slot, sender));
+    receiver
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_verified_empty_retries() {
+    for (empty_rounds, complete, expected) in [
+        (0, 1, LaunchOutcome::Attached),
+        (1, 2, LaunchOutcome::Attached),
+        (0b11_1111, 7, LaunchOutcome::Attached),
+        (0b111_1111, 7, LaunchOutcome::SeventhEmpty),
+    ] {
+        let fixture = Fixture::new().await;
+        let owner = fixture.owner();
+        let mut adapter = owner.adapter(fixture.accounts[0]).unwrap();
+        let slot = owner.provision(&adapter, true).unwrap();
+        *owner.scope.launch_fixture.lock().unwrap() = Some(LaunchFixture {
+            slot,
+            serial: 1,
+            empty_rounds,
+            fail_first_probe: false,
+            retry_gate: None,
+        });
+        let observation = watch_launch(&owner.scope, slot);
+        let result = adapter
+            .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
+            .unwrap();
+        let settlement = observation.recv_timeout(WAIT).unwrap();
+        assert_eq!(settlement.outcome, expected);
+        assert_eq!(
+            (settlement.started, settlement.completed),
+            (complete, complete)
+        );
+        assert_eq!(settlement.retries_started, complete - 1);
+        let span = settlement.completion_span.unwrap();
+        assert!(span >= DEPARTURE_SPACING * u32::from(complete - 1));
+        assert_eq!(owner.scope.worker_launches.load(Ordering::Acquire), 1);
+        assert_eq!(
+            owner
+                .scope
+                .launch_fixture
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .empty_rounds,
+            0
+        );
+        if expected == LaunchOutcome::Attached {
+            let claim = adapter.joined(result).unwrap();
+            round_trip(
+                &adapter,
+                claim,
+                b"printf 'LAUNCH_%s\\n' verified\r",
+                b"LAUNCH_verified",
+            );
+        } else {
+            assert!(matches!(
+                result.recv_timeout(WAIT),
+                Ok(Err(Error::Invalid("terminal_owner_unavailable")))
+            ));
+        }
+        assert!(owner.stop(STOP_OBSERVATION));
+        if expected == LaunchOutcome::SeventhEmpty {
+            assert_quarantined(&fixture, slot, 1);
+        }
+        eprintln!(
+            "launch fixture outcome={expected:?} observations={complete} retries={} completion_span_ms={}",
+            settlement.retries_started,
+            span.as_millis(),
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_hard_native_failure() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut adapter = owner.adapter(fixture.accounts[0]).unwrap();
+    let slot = owner.provision(&adapter, true).unwrap();
+    let (reached, entered) = sync_channel(1);
+    let (release, proceed) = sync_channel(1);
+    *owner.scope.launch_start_gate.lock().unwrap() =
+        Some((slot, BoundaryGate { reached, proceed }));
+    let observer = watch_launch(&owner.scope, slot);
+    let result = adapter
+        .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
+        .unwrap();
+    entered.recv_timeout(WAIT).unwrap();
+    *owner.scope.launch_fixture.lock().unwrap() = Some(LaunchFixture {
+        slot,
+        serial: 1,
+        empty_rounds: 0,
+        fail_first_probe: true,
+        retry_gate: None,
+    });
+    drop(release);
+    assert!(matches!(
+        result.recv_timeout(WAIT),
+        Ok(Err(Error::Invalid("terminal_owner_unavailable")))
+    ));
+    let settlement = observer.recv_timeout(WAIT).unwrap();
+    assert_eq!(settlement.outcome, LaunchOutcome::NativeFailure);
+    assert_eq!(
+        (
+            settlement.started,
+            settlement.completed,
+            settlement.retries_started
+        ),
+        (1, 0, 0)
+    );
+    assert!(owner.stop(STOP_OBSERVATION));
+    assert_quarantined(&fixture, slot, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_source_and_stop_drain() {
+    for in_flight in [false, true] {
+        let fixture = Fixture::new().await;
+        let owner = fixture.owner();
+        let mut adapter = owner.adapter(fixture.accounts[0]).unwrap();
+        let slot = owner.provision(&adapter, true).unwrap();
+        let (reached, entered) = sync_channel(1);
+        let (_release, proceed) = sync_channel(1);
+        let gate = BoundaryGate { reached, proceed };
+        if in_flight {
+            *owner.scope.launch_child_gate.lock().unwrap() = Some((slot, gate));
+        } else {
+            *owner.scope.launch_fixture.lock().unwrap() = Some(LaunchFixture {
+                slot,
+                serial: 1,
+                empty_rounds: 1,
+                fail_first_probe: false,
+                retry_gate: Some(gate),
+            });
+        }
+        let observer = watch_launch(&owner.scope, slot);
+        let result = adapter
+            .start(Selection::Existing(slot), (24, 80), Instant::now() + WAIT)
+            .unwrap();
+        entered.recv_timeout(WAIT).unwrap();
+        let pause = ResumeReap(owner.scope.clone());
+        owner.scope.pause_reap.store(true, Ordering::Release);
+        assert!(!owner.stop(Duration::from_millis(200)));
+        assert!(matches!(
+            result.recv_timeout(WAIT),
+            Ok(Err(Error::Invalid("terminal_owner_stale")))
+        ));
+        let settlement = observer.recv_timeout(WAIT).unwrap();
+        assert_eq!(settlement.outcome, LaunchOutcome::Stale);
+        assert_eq!(
+            (settlement.started, settlement.completed),
+            (1, u8::from(!in_flight))
+        );
+        assert_eq!(owner.scope.completed_detaches.load(Ordering::Acquire), 0);
+        assert!(matches!(
+            ProfileLease::acquire(fixture.base.path(), "t"),
+            Err(Error::Identity("profile_in_use"))
+        ));
+        drop(pause);
+        assert!(owner.stop(STOP_OBSERVATION));
+    }
+}
+
+fn private_launch_candidate(
+    control: &mut Control,
+    account: Account,
+) -> Result<(PendingLaunch, Receiver<Result<Claim>>)> {
+    let source = Arc::new(Source {
+        id: random()?,
+        principal: control.scope.principal(account)?,
+        fence: Mutex::new(true),
+        next_issued: AtomicU64::new(0),
+    });
+    control.register(source.clone())?;
+    let slot = control.provision(&source, true)?;
+    let (reply, receiver) = sync_channel(1);
+    let candidate = control.admit(&Start {
+        source,
+        id: 1,
+        selection: Selection::Existing(slot),
+        size: (24, 80),
+        deadline: Instant::now() + WAIT,
+        reply,
+    })?;
+    Ok((candidate, receiver))
+}
+
+fn exercise_launch_control(fixture: &Fixture, test: impl FnOnce(&mut Control) + Send + 'static) {
+    let (lease, material) = fixture.identity();
+    let owner = Owner::new_with_initialization(
+        lease,
+        &material,
+        &fixture.daemon,
+        &fixture.tmux,
+        fixture.servers.clone(),
+        WAIT,
+        move |control| {
+            test(control);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(owner.stop(STOP_OBSERVATION));
+}
+
+fn drain_private_launch(control: &mut Control) {
+    let (_sender, departures) = sync_channel(1);
+    let until = Instant::now() + WAIT;
+    while control.probe_pending() || !control.retiring.is_empty() {
+        control.advance_cleanup(&departures);
+        assert!(Instant::now() < until);
+        thread::sleep(TICK);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_original_deadline() {
+    let fixture = Fixture::new().await;
+    let account = fixture.accounts[0];
+    exercise_launch_control(&fixture, move |control| {
+        let (mut candidate, reply) = private_launch_candidate(control, account).unwrap();
+        let slot = candidate.slot();
+        let deadline = candidate.worker.start_by;
+        candidate.due = deadline;
+        assert_eq!(
+            control.step_launch(&mut candidate, deadline),
+            Some(LaunchOutcome::Deadline)
+        );
+        candidate.due = Instant::now();
+        assert!(
+            control
+                .step_launch(&mut candidate, Instant::now())
+                .is_none()
+        );
+        assert!(
+            control
+                .step_launch(&mut candidate, Instant::now())
+                .is_none()
+        );
+        let probe = candidate.inventory.as_ref().unwrap().owner;
+        assert!(control.checked.inventory_child(probe).is_some());
+        assert_eq!(
+            control.step_launch(&mut candidate, deadline),
+            Some(LaunchOutcome::Deadline)
+        );
+        control.checked.release_inventory(probe);
+        candidate.inventory = None;
+        candidate.verified = true;
+        assert_eq!(
+            control.step_launch(&mut candidate, deadline),
+            Some(LaunchOutcome::Deadline)
+        );
+        control.pending_launch = Some(candidate);
+        control.settle_pending_launch(LaunchOutcome::Deadline);
+        assert!(matches!(
+            reply.try_recv(),
+            Ok(Err(Error::Invalid("terminal_owner_stale")))
+        ));
+        assert!(control.charged.contains_key(&slot.id));
+        assert!(!control.monitors.contains_key(&slot.id));
+        drain_private_launch(control);
+        assert_eq!(
+            control.registry.ready(account, Some(slot.id)).unwrap(),
+            Some(slot)
+        );
+        assert!(!control.charged.contains_key(&slot.id));
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_retry_cannot_fit() {
+    for late in [Duration::ZERO, Duration::from_nanos(1)] {
+        let fixture = Fixture::new().await;
+        let account = fixture.accounts[0];
+        exercise_launch_control(&fixture, move |control| {
+            let (mut candidate, reply) = private_launch_candidate(control, account).unwrap();
+            let slot = candidate.slot();
+            let deadline = candidate.worker.start_by;
+            candidate
+                .progress
+                .observe(deadline - DEPARTURE_SPACING + late);
+            assert_eq!(
+                control.schedule_launch_retry(&mut candidate),
+                Some(LaunchOutcome::RetryCannotFit)
+            );
+            control.pending_launch = Some(candidate);
+            control.settle_pending_launch(LaunchOutcome::RetryCannotFit);
+            assert!(matches!(
+                reply.try_recv(),
+                Ok(Err(Error::Invalid("terminal_owner_unavailable")))
+            ));
+            assert!(control.charged.contains_key(&slot.id));
+            assert!(!control.monitors.contains_key(&slot.id));
+            drain_private_launch(control);
+            assert!(
+                control
+                    .registry
+                    .ready(account, Some(slot.id))
+                    .unwrap()
+                    .is_none()
+            );
+        });
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_slot_changed() {
+    let fixture = Fixture::new().await;
+    let account = fixture.accounts[0];
+    exercise_launch_control(&fixture, move |control| {
+        let (mut candidate, reply) = private_launch_candidate(control, account).unwrap();
+        let original = candidate.slot();
+        candidate.worker.slot.witness.as_mut().unwrap().pane_id ^= 1;
+        let outcome = control.step_launch(&mut candidate, Instant::now()).unwrap();
+        assert_eq!(outcome, LaunchOutcome::SlotChanged);
+        control.pending_launch = Some(candidate);
+        control.settle_pending_launch(outcome);
+        assert!(matches!(
+            reply.try_recv(),
+            Ok(Err(Error::Invalid("terminal_owner_unavailable")))
+        ));
+        let (_sender, departures) = sync_channel(1);
+        let until = Instant::now() + WAIT;
+        let before = control.checked.launches.load(Ordering::Acquire);
+        while control.held_launch_departures.is_empty() {
+            control.advance_cleanup(&departures);
+            assert!(Instant::now() < until);
+            thread::sleep(TICK);
+        }
+        assert!(control.probe_pending());
+        assert!(control.charged.contains_key(&original.id));
+        assert!(!control.monitors.contains_key(&original.id));
+        assert_eq!(control.checked.launches.load(Ordering::Acquire), before);
+        assert_eq!(
+            control.registry.ready(account, Some(original.id)).unwrap(),
+            Some(original)
+        );
+        // Restore the fixture's saved snapshot after verifying the held state.
+        control
+            .held_launch_departures
+            .front_mut()
+            .unwrap()
+            .event
+            .slot = original;
+        drain_private_launch(control);
+        assert!(
+            control
+                .registry
+                .ready(account, Some(original.id))
+                .unwrap()
+                .is_none()
+        );
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_worker_exit() {
+    let fixture = Fixture::new().await;
+    let account = fixture.accounts[0];
+    exercise_launch_control(&fixture, move |control| {
+        let (mut candidate, reply) = private_launch_candidate(control, account).unwrap();
+        let slot = candidate.slot();
+        let child = candidate.worker.attachment.child.as_ref().unwrap();
+        child.signal(libc::SIGKILL).unwrap();
+        let until = Instant::now() + WAIT;
+        while !child.waitable().unwrap() {
+            assert!(Instant::now() < until);
+            thread::sleep(TICK);
+        }
+        assert_eq!(
+            control.step_launch(&mut candidate, Instant::now()),
+            Some(LaunchOutcome::WorkerExited)
+        );
+        let deadline = candidate.worker.start_by;
+        assert_eq!(
+            control.step_launch(&mut candidate, deadline),
+            Some(LaunchOutcome::Deadline)
+        );
+        control.pending_launch = Some(candidate);
+        control.settle_pending_launch(LaunchOutcome::WorkerExited);
+        assert!(matches!(
+            reply.try_recv(),
+            Ok(Err(Error::Invalid("terminal_owner_unavailable")))
+        ));
+        assert!(control.charged.contains_key(&slot.id));
+        assert!(!control.monitors.contains_key(&slot.id));
+        drain_private_launch(control);
+        assert!(
+            control
+                .registry
+                .ready(account, Some(slot.id))
+                .unwrap()
+                .is_none()
+        );
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_keeps_probe_custody_and_departure_priority() {
+    let fixture = Fixture::new().await;
+    let account = fixture.accounts[0];
+    exercise_launch_control(&fixture, move |control| {
+        let (candidate, reply) = private_launch_candidate(control, account).unwrap();
+        let source = candidate.worker.source.clone();
+        let preexisting = control.provision(&source, false).unwrap();
+        let preexisting = control
+            .registry
+            .ready(account, Some(preexisting))
+            .unwrap()
+            .unwrap();
+        let turn = Instant::now();
+        control.next_departure_step = turn;
+        control.pending_launch = Some(candidate);
+        control.advance_departures(turn);
+        control.advance_departures(control.next_departure_step);
+        let launch_owner = control
+            .pending_launch
+            .as_ref()
+            .unwrap()
+            .inventory
+            .as_ref()
+            .unwrap()
+            .owner;
+        let child = control.checked.inventory_child(launch_owner).unwrap();
+        assert!(child_is_owned(child.0));
+        assert!(
+            control
+                .checked
+                .inventory_child(ProbeOwner::Departure(preexisting.id, 1))
+                .is_none()
+        );
+        control.charged.insert(preexisting.id, account);
+        control.record_departure(
+            Departure {
+                slot: preexisting,
+                quarantine: false,
+            },
+            turn + TICK,
+        );
+        let waiting = control.waiting_departures.front_mut().unwrap();
+        waiting.deadline = turn + TICK;
+        control.advance_departures(turn + TICK);
+        assert!(control.waiting_departures.is_empty());
+        assert_eq!(control.checked.inventory_child(launch_owner), Some(child));
+        assert!(child_is_owned(child.0));
+        assert!(
+            control
+                .registry
+                .ready(account, Some(preexisting.id))
+                .unwrap()
+                .is_none()
+        );
+
+        let next = control.provision(&source, false);
+        assert!(matches!(
+            next,
+            Err(Error::Invalid("terminal_owner_unavailable"))
+        ));
+
+        control
+            .scope
+            .pause_probe_reap
+            .store(true, Ordering::Release);
+        control.settle_pending_launch(LaunchOutcome::Deadline);
+        assert!(matches!(
+            reply.try_recv(),
+            Ok(Err(Error::Invalid("terminal_owner_stale")))
+        ));
+        assert_eq!(control.checked.failed_probe_owner(), Some(launch_owner));
+        let observed = Instant::now();
+        let (_sender, departures) = sync_channel(1);
+        control.advance_cleanup(&departures);
+        assert_eq!(control.checked.inventory_child(launch_owner), Some(child));
+        assert!(Instant::now() - observed < Duration::from_secs(1));
+        control
+            .scope
+            .pause_probe_reap
+            .store(false, Ordering::Release);
+        drain_private_launch(control);
+        assert!(control.checked.inventory_child(launch_owner).is_none());
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_due_departure_can_expire_waiting_launch() {
+    let fixture = Fixture::new().await;
+    let account = fixture.accounts[0];
+    exercise_launch_control(&fixture, move |control| {
+        let (candidate, reply) = private_launch_candidate(control, account).unwrap();
+        let launch_slot = candidate.slot();
+        let next = control.provision(&candidate.worker.source, false).unwrap();
+        let other = control
+            .registry
+            .ready(account, Some(next))
+            .unwrap()
+            .unwrap();
+        let now = Instant::now();
+        control.record_departure(
+            Departure {
+                slot: other,
+                quarantine: false,
+            },
+            now,
+        );
+        let deadline = candidate.worker.start_by;
+        control.pending_launch = Some(candidate);
+        control.advance_departures(now);
+        assert_eq!(
+            control.active_departure.as_ref().unwrap().inventory.owner,
+            ProbeOwner::Departure(other.id, 1)
+        );
+        let candidate = control.pending_launch.as_ref().unwrap();
+        assert!(candidate.inventory.is_none());
+        assert_eq!(
+            control.launch_fence(candidate, deadline),
+            Some(LaunchOutcome::Deadline)
+        );
+        control.settle_pending_launch(LaunchOutcome::Deadline);
+        assert!(matches!(
+            reply.try_recv(),
+            Ok(Err(Error::Invalid("terminal_owner_stale")))
+        ));
+        assert!(control.active_departure.is_some());
+        assert!(control.charged.contains_key(&launch_slot.id));
+        drain_private_launch(control);
+        assert_eq!(
+            control
+                .registry
+                .ready(account, Some(launch_slot.id))
+                .unwrap(),
+            Some(launch_slot)
+        );
+    });
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_retry_gap_services_io_and_registration() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner();
+    let mut established = owner.adapter(fixture.accounts[0]).unwrap();
+    let mut waiting = owner.adapter(fixture.accounts[1]).unwrap();
+    owner.provision(&established, true).unwrap();
+    let slot = owner.provision(&waiting, true).unwrap();
+    let established_claim = start(&mut established, Selection::Default).unwrap();
+    let (reached, entered) = sync_channel(1);
+    let (release, proceed) = sync_channel(1);
+    *owner.scope.launch_fixture.lock().unwrap() = Some(LaunchFixture {
+        slot,
+        serial: 2,
+        empty_rounds: 1,
+        fail_first_probe: false,
+        retry_gate: Some(BoundaryGate { reached, proceed }),
+    });
+    let reply = waiting
+        .start(Selection::Default, (24, 80), Instant::now() + WAIT)
+        .unwrap();
+    entered.recv_timeout(WAIT).unwrap();
+    let monitor_turns = owner.scope.monitor_turns.load(Ordering::Acquire);
+    let mut other = owner.adapter(fixture.accounts[1]).unwrap();
+    assert!(matches!(
+        start(&mut other, Selection::Existing(slot)),
+        Err(Error::Invalid("terminal_owner_busy"))
+    ));
+    assert!(matches!(
+        owner.provision(&other, false),
+        Err(Error::Invalid("terminal_owner_unavailable"))
+    ));
+    round_trip(
+        &established,
+        established_claim,
+        b"printf 'PROBE_%s\\n' settled\r",
+        b"PROBE_settled",
+    );
+    assert!(matches!(
+        reply.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    ));
+    assert_eq!(
+        owner.scope.monitor_turns.load(Ordering::Acquire),
+        monitor_turns
+    );
+    drop(release);
+    let claim = waiting.joined(reply).unwrap();
+    round_trip(
+        &waiting,
+        claim,
+        b"printf 'PROBE_%s\\n' attached\r",
+        b"PROBE_attached",
+    );
+    assert!(owner.stop(STOP_OBSERVATION));
+}
+
+#[tokio::test]
+#[ignore = "requires trusted local tmux and same-source daemon on nonroot Linux"]
+async fn launch_convergence_shorter_native_timeout_requests_quarantine() {
+    let fixture = Fixture::new().await;
+    let account = fixture.accounts[0];
+    exercise_launch_control(&fixture, move |control| {
+        let (mut candidate, reply) = private_launch_candidate(control, account).unwrap();
+        let slot = candidate.slot();
+        assert!(
+            control
+                .step_launch(&mut candidate, Instant::now())
+                .is_none()
+        );
+        assert!(
+            control
+                .step_launch(&mut candidate, Instant::now())
+                .is_none()
+        );
+        let owner = candidate.inventory.as_ref().unwrap().owner;
+        let (_, command_deadline) = control.checked.inventory_child(owner).unwrap();
+        assert!(command_deadline < candidate.worker.start_by);
+        assert_eq!(
+            control.step_launch(&mut candidate, command_deadline),
+            Some(LaunchOutcome::NativeFailure)
+        );
+        assert_eq!(control.checked.failed_probe_owner(), Some(owner));
+        control.pending_launch = Some(candidate);
+        control.settle_pending_launch(LaunchOutcome::NativeFailure);
+        assert!(matches!(
+            reply.try_recv(),
+            Ok(Err(Error::Invalid("terminal_owner_unavailable")))
+        ));
+        assert!(control.charged.contains_key(&slot.id));
+        assert!(!control.monitors.contains_key(&slot.id));
+        drain_private_launch(control);
+        assert!(
+            control
+                .registry
+                .ready(account, Some(slot.id))
+                .unwrap()
+                .is_none()
+        );
+    });
 }

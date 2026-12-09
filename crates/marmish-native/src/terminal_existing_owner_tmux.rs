@@ -55,11 +55,19 @@ const INVENTORY: [&[&str]; 3] = [
 
 #[derive(Default)]
 struct ProbeReservation {
-    departure: bool,
+    owner: Option<ProbeOwner>,
     child: Option<ProbeChild>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProbeOwner {
+    Standalone,
+    Departure(SlotId, u8),
+    Launch(SlotId, u64, u8),
+}
+
 struct ProbeChild {
+    owner: ProbeOwner,
     child: ChildState,
     pipe: Option<ChildStdout>,
     output: Vec<u8>,
@@ -116,7 +124,7 @@ impl ProbeChild {
 pub(super) enum ProbeFailure {
     Unavailable(Error),
     CommandDeadline(Instant),
-    DepartureDeadline(Instant),
+    InventoryDeadline(Instant),
 }
 
 type ProbeResult<T> = std::result::Result<T, ProbeFailure>;
@@ -133,12 +141,13 @@ pub(super) enum DepartureClients {
     Lingering,
 }
 
-pub(super) enum DepartureStep {
+pub(super) enum InventoryStep<T> {
     Pending,
-    Observed(DepartureClients, Instant),
+    Observed(T, Instant),
 }
 
-pub(super) struct DepartureInventory {
+pub(super) struct Inventory {
+    pub(super) owner: ProbeOwner,
     slot: Slot,
     expected: Witness,
     socket: PathBuf,
@@ -146,7 +155,7 @@ pub(super) struct DepartureInventory {
     pub(super) started: bool,
 }
 
-impl DepartureInventory {
+impl Inventory {
     pub(super) fn before_first(&self) -> bool {
         self.rows.is_empty()
     }
@@ -196,6 +205,47 @@ impl ClientProof {
             pid: child.pid,
             tty: worker_tty(master)?,
         })
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum LaunchClients {
+    Empty,
+    Exact,
+}
+
+fn launch_clients(session: &str, clients: &[u8], candidate: &ClientProof) -> Result<LaunchClients> {
+    if clients.is_empty() {
+        return Ok(LaunchClients::Empty);
+    }
+    candidate.verify(session, clients)?;
+    Ok(LaunchClients::Exact)
+}
+
+#[test]
+fn launch_inventory_classifies_only_empty_or_exact_client() {
+    let candidate = ClientProof {
+        pid: 123,
+        tty: b"/dev/pts/4".to_vec(),
+    };
+    let matching = b"$2|123|/dev/pts/4\n";
+    assert_eq!(
+        launch_clients("$2", b"", &candidate).unwrap(),
+        LaunchClients::Empty
+    );
+    assert_eq!(
+        launch_clients("$2", matching, &candidate).unwrap(),
+        LaunchClients::Exact
+    );
+    for invalid in [
+        b"\n".as_slice(),
+        b"$3|123|/dev/pts/4\n",
+        b"$2|324|/dev/pts/4\n",
+        b"$2|123|/dev/pts/5\n",
+        b"$2|123|/dev/pts/4\n$2|123|/dev/pts/4\n",
+        b"$2|123",
+    ] {
+        assert!(launch_clients("$2", invalid, &candidate).is_err());
     }
 }
 
@@ -435,15 +485,16 @@ impl Native {
         Ok((witness, session))
     }
 
-    pub(super) fn reserve_departure(&self, slot: Slot) -> Result<DepartureInventory> {
+    pub(super) fn reserve_inventory(&self, slot: Slot, owner: ProbeOwner) -> Result<Inventory> {
         let expected = slot.witness.ok_or(UNAVAILABLE)?;
         let socket = self.socket(slot)?;
         let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
-        if probe.departure || probe.child.is_some() {
+        if probe.owner.is_some() || probe.child.is_some() {
             return Err(UNAVAILABLE);
         }
-        probe.departure = true;
-        Ok(DepartureInventory {
+        probe.owner = Some(owner);
+        Ok(Inventory {
+            owner,
             slot,
             expected,
             socket,
@@ -452,26 +503,56 @@ impl Native {
         })
     }
 
-    pub(super) fn departure_child(&self) -> Option<(u32, Instant)> {
+    pub(super) fn inventory_child(&self, owner: ProbeOwner) -> Option<(u32, Instant)> {
         let probe = self.probe.lock().ok()?;
-        let child = probe.child.as_ref()?;
+        let child = probe.child.as_ref().filter(|child| child.owner == owner)?;
         Some((child.child.child.id(), child.deadline))
     }
 
     pub(super) fn advance_departure(
         &self,
-        inventory: &mut DepartureInventory,
+        inventory: &mut Inventory,
         now: Instant,
         deadline: Instant,
         prior: Option<&ClientProof>,
         inject_lingering: impl FnOnce() -> bool,
-    ) -> ProbeResult<DepartureStep> {
+    ) -> ProbeResult<InventoryStep<DepartureClients>> {
+        self.advance_inventory(inventory, now, deadline, |session, clients| {
+            if clients.is_empty()
+                && let Some(prior) = prior
+                && inject_lingering()
+            {
+                return departure_clients(session, &prior.fixture_row(session), Some(prior));
+            }
+            departure_clients(session, clients, prior)
+        })
+    }
+
+    pub(super) fn advance_launch(
+        &self,
+        inventory: &mut Inventory,
+        now: Instant,
+        deadline: Instant,
+        candidate: &ClientProof,
+    ) -> ProbeResult<InventoryStep<LaunchClients>> {
+        self.advance_inventory(inventory, now, deadline, |session, clients| {
+            launch_clients(session, clients, candidate)
+        })
+    }
+
+    fn advance_inventory<T>(
+        &self,
+        inventory: &mut Inventory,
+        now: Instant,
+        deadline: Instant,
+        classify: impl FnOnce(&str, &[u8]) -> Result<T>,
+    ) -> ProbeResult<InventoryStep<T>> {
         let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
         let now = now.max(Instant::now());
         if now >= deadline {
-            return Err(ProbeFailure::DepartureDeadline(now));
+            return Err(ProbeFailure::InventoryDeadline(now));
         }
-        if !probe.departure {
+        if probe.owner != Some(inventory.owner) {
             return Err(UNAVAILABLE.into());
         }
         let stage = inventory.rows.len();
@@ -485,7 +566,7 @@ impl Native {
             command.args(INVENTORY[stage]);
             let now = now.max(Instant::now());
             if now >= deadline {
-                return Err(ProbeFailure::DepartureDeadline(now));
+                return Err(ProbeFailure::InventoryDeadline(now));
             }
             let launched = self.spawn_probe(
                 &mut probe,
@@ -495,10 +576,10 @@ impl Native {
             );
             inventory.started |= probe.child.is_some();
             launched?;
-            return Ok(DepartureStep::Pending);
+            return Ok(InventoryStep::Pending);
         }
         let Some(output) = Self::advance_probe(&mut probe, now) else {
-            return Ok(DepartureStep::Pending);
+            return Ok(InventoryStep::Pending);
         };
         inventory.rows.push(output?);
         match stage {
@@ -518,37 +599,31 @@ impl Native {
                     nodes,
                     [&inventory.rows[0], &inventory.rows[1]],
                 )?;
-                let mut clients = inventory.rows[2].as_slice();
-                let injected;
-                if clients.is_empty()
-                    && let Some(prior) = prior
-                    && inject_lingering()
-                {
-                    injected = prior.fixture_row(session);
-                    clients = &injected;
-                }
-                let observed = departure_clients(session, clients, prior);
+                let observed = classify(session, &inventory.rows[2]);
                 self.check_credentials()?;
                 if self.nodes(&inventory.socket)? != nodes {
                     return Err(UNAVAILABLE.into());
                 }
                 let observed_at = now.max(Instant::now());
                 if observed_at >= deadline {
-                    return Err(ProbeFailure::DepartureDeadline(observed_at));
+                    return Err(ProbeFailure::InventoryDeadline(observed_at));
                 }
-                return Ok(DepartureStep::Observed(observed?, observed_at));
+                return Ok(InventoryStep::Observed(observed?, observed_at));
             }
         }
-        Ok(DepartureStep::Pending)
+        Ok(InventoryStep::Pending)
     }
 
-    pub(super) fn release_departure(&self) {
+    pub(super) fn release_inventory(&self, owner: ProbeOwner) {
         let mut probe = self
             .probe
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        probe.departure = false;
-        if let Some(child) = probe.child.as_mut() {
+        if probe.owner != Some(owner) {
+            return;
+        }
+        probe.owner = None;
+        if let Some(child) = probe.child.as_mut().filter(|child| child.owner == owner) {
             child.fail();
         }
     }
@@ -688,7 +763,7 @@ impl Native {
             return Err(UNAVAILABLE);
         }
         let mut probe = self.probe.lock().map_err(|_| UNAVAILABLE)?;
-        if probe.departure || probe.child.is_some() {
+        if probe.owner.is_some() || probe.child.is_some() {
             return Err(UNAVAILABLE);
         }
         let mut command = self.command(socket, no_start)?;
@@ -720,6 +795,7 @@ impl Native {
                 .spawn()?,
         );
         let running = probe.child.insert(ProbeChild {
+            owner: probe.owner.unwrap_or(ProbeOwner::Standalone),
             child,
             pipe: None,
             output: Vec::with_capacity(MAX_OUTPUT),
@@ -755,15 +831,25 @@ impl Native {
             .probe
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        probe.departure || probe.child.is_some()
+        probe.owner.is_some() || probe.child.is_some()
     }
 
-    pub(super) fn reap_probe(&self) {
+    pub(super) fn failed_probe_owner(&self) -> Option<ProbeOwner> {
+        let probe = self.probe.lock().ok()?;
+        probe
+            .child
+            .as_ref()
+            .filter(|child| child.failed)
+            .map(|child| child.owner)
+    }
+
+    pub(super) fn reap_probe(&self, owner: ProbeOwner) {
         let mut probe = self
             .probe
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(child) = probe.child.as_mut()
+            && child.owner == owner
             && child.failed
             && child.reap.step(|| child.child.shutdown_step())
         {
@@ -1000,7 +1086,7 @@ mod probe_tests {
             let until = Instant::now() + PROBE;
             while native.probe_pending() {
                 assert!(Instant::now() < until);
-                native.reap_probe();
+                native.reap_probe(ProbeOwner::Standalone);
                 std::thread::sleep(Duration::from_millis(2));
             }
         }
