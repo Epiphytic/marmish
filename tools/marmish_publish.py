@@ -90,8 +90,9 @@ def release_notes(records, source):
              'Linux ARM64 and macOS ARM64: native builds, provenance and installation checks only; confined execution remains unvalidated.', '',
              'Python 3.11+ and platform confinement prerequisites are required. Run `marmish --doctor`.',
              'No Intel macOS artifact, Developer ID signature or notarization is included.', '',
-             'Install from Radicle/Iris:', '',
-             '```sh', 'curl -fsSL https://iris.radicle.network/raw/rad:z3x7GVHywRtV2nR9qA5V4VqAVvCDg/head/scripts/install.sh | sh', '```', '',
+             'Install from GitHub', '',
+             '```sh', "curl --proto '=https' --tlsv1.2 -fsSL "
+             'https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh | sh', '```', '',
              'GitHub: https://github.com/Epiphytic/marmish',
              'Radicle: https://radicle.network/nodes/iris.radicle.network/rad:z3x7GVHywRtV2nR9qA5V4VqAVvCDg', '',
              'Checksums provide integrity from the release channel, not independent signatures.', '']

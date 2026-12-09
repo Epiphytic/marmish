@@ -18,15 +18,15 @@ def context():
         'workflow_commit': 'b' * 40, 'candidate_run': '8', 'candidate_attempt': '2',
         'source_commit': 'a' * 40, 'bootstrap_commit': 'b' * 40,
         'bootstrap_sha256': 'c' * 64, 'version': '0.2.0',
-        'manifest_pins': {target: 'd' * 64 for target in check.TARGETS}}
+        'manifest_pins': {target: digit * 64 for target, digit in zip(check.TARGETS, 'def')}}
 
 
-def report(value, target, source):
+def report(value, target):
     result = {key: True for key in check.BOOL_KEYS}
-    result.update(schema=1, kind='native_https_installer', context_sha256=check.sha(check.encoded(value)),
+    result.update(schema=2, kind='native_https_installer', context_sha256=check.sha(check.encoded(value)),
         qualification_run=value['qualification_run'], qualification_attempt=value['qualification_attempt'],
         source_commit=value['source_commit'], bootstrap_commit=value['bootstrap_commit'],
-        bootstrap_sha256=value['bootstrap_sha256'], source=source, target=target, ok=True,
+        bootstrap_sha256=value['bootstrap_sha256'], source='github', target=target, ok=True,
         stage='complete', failure=None, manifest_sha256=value['manifest_pins'][target], elapsed_ms=10)
     return result
 
@@ -229,21 +229,21 @@ class HttpsInstallerContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'script'; path.write_bytes(b'installer')
             with mock.patch.object(check.supervisor, 'execute', return_value=(0, b'')) as execute:
-                self.assertEqual(check.fetch_script(check.SOURCES['iris'], path, {}, check.Budget()),
+                self.assertEqual(check.fetch_script(check.GITHUB_BOOTSTRAP_URL, path, {}, check.Budget()),
                     b'installer')
             args = execute.call_args.args[0]
             self.assertEqual(args[:2], ['curl', '-q'])
             self.assertIn('--proto-redir', args)
-            self.assertEqual(args[-1], check.SOURCES['iris'])
+            self.assertEqual(args[-1], check.GITHUB_BOOTSTRAP_URL)
             path.write_bytes(b'x' * 65537)
             with mock.patch.object(check.supervisor, 'execute', return_value=(0, b'')):
                 with self.assertRaises(check.Refused):
-                    check.fetch_script(check.SOURCES['github'], path, {}, check.Budget())
+                    check.fetch_script(check.GITHUB_BOOTSTRAP_URL, path, {}, check.Budget())
 
     def test_download_failure_propagates(self):
         with mock.patch.object(check.supervisor, 'execute', side_effect=check.Refused('operation_failed')):
             with self.assertRaisesRegex(check.Refused, 'operation_failed'):
-                check.fetch_script(check.SOURCES['iris'], Path('unused'), {}, check.Budget())
+                check.fetch_script(check.GITHUB_BOOTSTRAP_URL, Path('unused'), {}, check.Budget())
 
     def test_setup_fresh_and_repeat_joined_contracts(self):
         value = dict(schema=1, role='both', inbound_enabled=False, backend='file', npub='npub1example',
@@ -328,9 +328,9 @@ class HttpsInstallerContracts(unittest.TestCase):
         # Keep the nested macOS runtime path plus its 53-byte socket reserve
         # below 104 bytes, with eleven bytes of remaining allowed margin.
         parent = Path('/private/tmp' if os.uname().sysname == 'Darwin' else '/tmp').resolve(strict=True)
-        for source, locked, runtime in (('iris', False, False), ('github', False, False),
-                ('iris', True, False), ('iris', False, True)):
-            with self.subTest(source=source, locked=locked, runtime=runtime), \
+        for locked, runtime, corrupt in ((False, False, False), (True, False, False),
+                (False, True, False), (False, False, True)):
+            with self.subTest(locked=locked, runtime=runtime, corrupt=corrupt), \
                     tempfile.TemporaryDirectory(prefix='mh-', dir=parent) as directory:
                 root = Path(directory); value = context()
                 fixture = root / 'fixture'; fixture.mkdir()
@@ -344,7 +344,7 @@ class HttpsInstallerContracts(unittest.TestCase):
                     engine_stop_complete=True, mdk_stop_complete=True, runtime_cleanup_complete=True)
                 paths, leases = {}, []
                 def terminal(arguments, environment, timeout):
-                    self.assertTrue(arguments[0].endswith('/' + source + '.sh'))
+                    self.assertTrue(arguments[0].endswith('/install.sh'))
                     self.assertNotIn('--asset-dir', arguments)
                     self.assertIn('--quickstart', arguments)
                     self.assertEqual(set(environment), {'HOME', 'USER', 'LOGNAME', 'PATH', 'LC_ALL', 'TMPDIR'})
@@ -391,56 +391,104 @@ class HttpsInstallerContracts(unittest.TestCase):
                 account = argparse.Namespace(pw_dir=str(root), pw_name='test')
                 with mock.patch.object(check.pwd, 'getpwuid', return_value=account), \
                         mock.patch.object(check, 'target_host', return_value=check.TARGETS[0]), \
-                        mock.patch.object(check, 'fetch_script', return_value=script) as fetch, \
-                        mock.patch.object(check, 'terminal', side_effect=terminal), \
-                        mock.patch.object(check.supervisor, 'execute', side_effect=execute), \
+                        mock.patch.object(check, 'fetch_script',
+                            return_value=b'wrong script' if corrupt else script) as fetch, \
+                        mock.patch.object(check, 'terminal', side_effect=terminal) as run, \
+                        mock.patch.object(check.supervisor, 'execute', side_effect=execute) as command, \
                         mock.patch.dict(os.environ, GITHUB_RUN_ID='9', GITHUB_RUN_ATTEMPT='1',
                             GITHUB_SHA='b' * 40):
-                    status = check.cell(argparse.Namespace(context=context_path, source=source,
+                    status = check.cell(argparse.Namespace(context=context_path,
                         target=check.TARGETS[0], report=output_path))
                 report_bytes = output_path.read_bytes()
                 for descriptor in leases:
                     os.close(descriptor)
-                self.assertEqual(status, 1 if locked or runtime else 0, report_bytes)
+                self.assertEqual(status, 1 if locked or runtime or corrupt else 0, report_bytes)
                 result = json.loads(report_bytes)
-                self.assertEqual(result['owned_state_removed'], not (locked or runtime))
-                self.assertEqual(fetch.call_count, 2)
+                self.assertEqual(set(result), check.REPORT_KEYS)
+                self.assertEqual(result['schema'], 2)
+                self.assertEqual(result['source'], 'github')
+                self.assertEqual(result['bootstrap_verified'], not corrupt)
+                self.assertEqual(result['owned_state_removed'], not (locked or runtime or corrupt))
+                fetch.assert_called_once()
+                self.assertEqual(fetch.call_args.args[0],
+                    'https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh')
+                self.assertEqual(fetch.call_args.args[1].name, 'install.sh')
                 self.assertNotIn(str(root).encode(), report_bytes)
                 self.assertNotIn(b'npub1private', report_bytes)
-                self.assertEqual(paths['state'].exists(), locked or runtime)
+                if corrupt:
+                    self.assertEqual((result['stage'], result['failure']), ('download', 'source_digest'))
+                    run.assert_not_called()
+                    command.assert_not_called()
+                else:
+                    run.assert_called_once()
+                    self.assertEqual(paths['state'].exists(), locked or runtime)
 
-    def test_rollup_requires_exact_six_successes_and_bindings(self):
+    def test_rollup_requires_exact_three_successes_and_bindings(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); path = root / 'context'; path.write_bytes(check.encoded(context()))
             reports = root / 'reports'; reports.mkdir(); out = root / 'rollup'
             records = []
             for target in check.TARGETS:
-                for source in check.SOURCES:
-                    record_path = reports / (target + '-' + source + '.json')
-                    value = report(context(), target, source)
-                    record_path.write_bytes(check.encoded(value)); records.append((record_path, value))
+                record_path = reports / (target + '.json')
+                value = report(context(), target)
+                record_path.write_bytes(check.encoded(value)); records.append((record_path, value))
             check.rollup(path, reports, out)
-            self.assertTrue(json.loads(out.read_bytes())['ok'])
+            self.assertEqual(json.loads(out.read_bytes()), {
+                'schema': 2, 'kind': 'native_https_rollup', 'ok': True,
+                'context_sha256': check.sha(path.read_bytes()), 'cells': 3,
+                'qualification_run': '9', 'qualification_attempt': '1',
+            })
+
             changed, original = records[0]
-            for key, value in (('qualification_attempt', '2'), ('ok', False), ('failure', 'timeout'),
-                    ('stage', 'cleanup'), ('owned_state_removed', False), ('context_sha256', 'e' * 64),
-                    ('extra', True), ('source', 'other'), ('elapsed_ms', 1320001)):
+            for key, value in (
+                    ('schema', 1), ('schema', 2.0), ('qualification_run', '10'),
+                    ('qualification_attempt', '2'), ('ok', False), ('failure', 'timeout'),
+                    ('stage', 'cleanup'), ('owned_state_removed', False), ('bootstrap_verified', False),
+                    ('context_sha256', 'e' * 64), ('bootstrap_sha256', 'e' * 64),
+                    ('manifest_sha256', context()['manifest_pins'][check.TARGETS[1]]),
+                    ('source_commit', 'e' * 40), ('bootstrap_commit', 'e' * 40), ('extra', True),
+                    ('source', 'iris'), ('target', 'x86_64-apple-darwin'), ('elapsed_ms', 1320001)):
                 changed.write_bytes(check.encoded(dict(original, **{key: value})))
-                with self.subTest(key=key), self.assertRaises(check.Refused):
+                with self.subTest(key=key, value=value), self.assertRaises(check.Refused):
                     check.rollup(path, reports, out)
+            changed.write_bytes(check.encoded(original))
+            extra = reports / 'extra.json'
+            extra.write_bytes(check.encoded(original))
+            with self.assertRaisesRegex(check.Refused, 'cell_report_count'):
+                check.rollup(path, reports, out)
+            extra.unlink()
             changed.unlink()
             with self.assertRaisesRegex(check.Refused, 'cell_report_count'):
                 check.rollup(path, reports, out)
 
-    def test_rollup_duplicate_cannot_replace_missing_source(self):
+    def test_rollup_duplicate_cannot_replace_missing_target(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); path = root / 'context'; path.write_bytes(check.encoded(context()))
             reports = root / 'reports'; reports.mkdir()
-            for index in range(6):
+            for index, target in enumerate((check.TARGETS[0], check.TARGETS[1], check.TARGETS[1])):
                 (reports / str(index)).with_suffix('.json').write_bytes(
-                    check.encoded(report(context(), check.TARGETS[0], 'iris')))
+                    check.encoded(report(context(), target)))
             with self.assertRaisesRegex(check.Refused, 'cell_report_duplicate'):
                 check.rollup(path, reports, root / 'out')
+
+    def test_rollup_cli_failure_uses_schema_two_and_bind_keeps_schema_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            context_path, output_path = root / 'context', root / 'out'
+            context_path.write_bytes(check.encoded(context()))
+            reports = root / 'reports'; reports.mkdir()
+            for command, arguments, schema, failure in (
+                    ('rollup', ['--reports', str(reports), '--output', str(output_path)],
+                        2, 'cell_report_count'),
+                    ('bind', ['--artifact', str(reports)], 1, 'bootstrap_artifact_entries')):
+                with self.subTest(command=command), mock.patch('sys.argv',
+                        ['check', command, '--context', str(context_path), *arguments]), \
+                        mock.patch('builtins.print') as printed:
+                    self.assertEqual(check.main(), 1)
+                    expected = {'schema': schema, 'ok': False, 'failure': failure}
+                    self.assertEqual(json.loads(printed.call_args.args[0]), expected)
+                    if command == 'rollup':
+                        self.assertEqual(json.loads(output_path.read_bytes()), expected)
 
 
 if __name__ == '__main__':

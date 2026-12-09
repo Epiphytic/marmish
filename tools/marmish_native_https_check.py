@@ -37,21 +37,18 @@ quick = load_helper('marmish_native_quickstart_check')
 supervisor = load_helper('marmish_native_keychain_check')
 Refused, require = supervisor.Refused, supervisor.require
 TARGETS = ('x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin')
-SOURCES = {
-    'iris': 'https://iris.radicle.network/raw/rad:z3x7GVHywRtV2nR9qA5V4VqAVvCDg/head/scripts/install.sh',
-    'github': 'https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh',
-}
+GITHUB_BOOTSTRAP_URL = 'https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh'
 FILES = ('marmish', 'marmishd', 'marmish-worker', 'THIRD-PARTY-LICENSES')
 CONTEXT_KEYS = {'schema', 'qualification_run', 'qualification_attempt', 'workflow_commit',
     'candidate_run', 'candidate_attempt', 'source_commit', 'bootstrap_commit',
     'bootstrap_sha256', 'version', 'manifest_pins'}
 REPORT_KEYS = {'schema', 'kind', 'context_sha256', 'qualification_run', 'qualification_attempt',
     'source_commit', 'bootstrap_commit', 'source', 'target', 'ok', 'stage', 'failure',
-    'both_sources_verified', 'bootstrap_sha256', 'manifest_sha256', 'install_verified',
+    'bootstrap_verified', 'bootstrap_sha256', 'manifest_sha256', 'install_verified',
     'setup_verified', 'status_verified', 'repeat_verified', 'provenance_verified',
     'owned_processes_stopped', 'profile_lease_released', 'runtime_removed',
     'owned_state_removed', 'elapsed_ms'}
-BOOL_KEYS = ('both_sources_verified', 'install_verified', 'setup_verified', 'status_verified',
+BOOL_KEYS = ('bootstrap_verified', 'install_verified', 'setup_verified', 'status_verified',
     'repeat_verified', 'provenance_verified', 'owned_processes_stopped',
     'profile_lease_released', 'runtime_removed', 'owned_state_removed')
 STAGES = ('context', 'download', 'install', 'setup', 'manifest', 'provenance', 'status',
@@ -414,13 +411,13 @@ def fetch_script(url, path, environment, budget):
 def cell(options):
     begin, root = time.monotonic(), None
     result = {key: False for key in BOOL_KEYS}
-    result.update(schema=1, kind='native_https_installer', context_sha256='',
+    result.update(schema=2, kind='native_https_installer', context_sha256='',
         qualification_run='', qualification_attempt='', source_commit='', bootstrap_commit='',
-        source=options.source, target=options.target, ok=False, stage='context', failure=None,
+        source='github', target=options.target, ok=False, stage='context', failure=None,
         bootstrap_sha256='', manifest_sha256='', elapsed_ms=0)
     try:
         context, digest = load_context(options.context)
-        require(options.source in SOURCES and options.target == target_host(), 'cell_target')
+        require(options.target == target_host(), 'cell_target')
         require(context['qualification_run'] == os.environ.get('GITHUB_RUN_ID')
             and context['qualification_attempt'] == os.environ.get('GITHUB_RUN_ATTEMPT')
             and context['workflow_commit'] == os.environ.get('GITHUB_SHA'), 'cell_run_binding')
@@ -443,15 +440,12 @@ def cell(options):
             'PATH': str(utilities), 'LC_ALL': 'C', 'TMPDIR': str(temporary)}
         prefix, bins, state = (root / name for name in ('p', 'b', 's'))
         result['stage'] = 'download'
-        scripts = {}
-        for source, url in SOURCES.items():
-            path = root / (source + '.sh')
-            scripts[source] = fetch_script(url, path, environment, budget)
-            require(sha(scripts[source]) == context['bootstrap_sha256'], 'source_digest')
-        require(scripts['iris'] == scripts['github'], 'source_equality')
-        result['both_sources_verified'] = True
+        bootstrap = root / 'install.sh'
+        raw = fetch_script(GITHUB_BOOTSTRAP_URL, bootstrap, environment, budget)
+        require(sha(raw) == context['bootstrap_sha256'], 'source_digest')
+        result['bootstrap_verified'] = True
         result['stage'] = 'install'
-        output = terminal([str(root / (options.source + '.sh')), '--quickstart', '--debug',
+        output = terminal([str(bootstrap), '--quickstart', '--debug',
             '--key-storage', 'file', '--prefix', str(prefix), '--bin-dir', str(bins),
             '--state-dir', str(state)], environment, budget.remaining(1020))
         result['install_verified'] = True
@@ -512,26 +506,26 @@ def cell(options):
 def rollup(context_path, directory, output):
     context, digest = load_context(context_path)
     paths = list(directory.rglob('*.json'))
-    require(len(paths) == 6, 'cell_report_count')
+    require(len(paths) == len(TARGETS), 'cell_report_count')
     cells = set()
     for path in paths:
         value = decode(bounded_read(path, 8192))
         require(type(value) is dict and set(value) == REPORT_KEYS, 'cell_report_schema')
-        pair = (value['target'], value['source'])
-        require(pair in {(target, source) for target in TARGETS for source in SOURCES}
-            and pair not in cells, 'cell_report_duplicate')
-        cells.add(pair)
-        require(value['schema'] == 1 and value['kind'] == 'native_https_installer'
+        target = value['target']
+        require(target in TARGETS and target not in cells, 'cell_report_duplicate')
+        cells.add(target)
+        require(type(value['schema']) is int and value['schema'] == 2
+            and value['kind'] == 'native_https_installer' and value['source'] == 'github'
             and value['context_sha256'] == digest
             and all(value[key] == context[key] for key in ('qualification_run', 'qualification_attempt',
                 'source_commit', 'bootstrap_commit', 'bootstrap_sha256'))
-            and value['manifest_sha256'] == context['manifest_pins'][value['target']]
+            and value['manifest_sha256'] == context['manifest_pins'][target]
             and value['stage'] == 'complete' and value['failure'] is None
             and value['ok'] is True and all(value[key] is True for key in BOOL_KEYS)
             and type(value['elapsed_ms']) is int and 0 <= value['elapsed_ms'] <= 1320000,
             'cell_report_failed_or_foreign')
-    output.write_bytes(encoded({'schema': 1, 'kind': 'native_https_rollup', 'ok': True,
-        'context_sha256': digest, 'cells': 6, 'qualification_run': context['qualification_run'],
+    output.write_bytes(encoded({'schema': 2, 'kind': 'native_https_rollup', 'ok': True,
+        'context_sha256': digest, 'cells': len(cells), 'qualification_run': context['qualification_run'],
         'qualification_attempt': context['qualification_attempt']}))
 
 
@@ -547,7 +541,6 @@ def main():
     binder.add_argument('--artifact', required=True, type=Path)
     runner = commands.add_parser('cell')
     runner.add_argument('--context', required=True, type=Path)
-    runner.add_argument('--source', required=True, choices=tuple(SOURCES))
     runner.add_argument('--target', required=True, choices=TARGETS)
     runner.add_argument('--report', required=True, type=Path)
     roll = commands.add_parser('rollup')
@@ -567,7 +560,8 @@ def main():
         return 0
     except Exception as error:
         category = str(error) if isinstance(error, Refused) else 'validation_failed'
-        failure = {'schema': 1, 'ok': False, 'failure': category}
+        failure = {'schema': 2 if options.command == 'rollup' else 1,
+            'ok': False, 'failure': category}
         if options.command == 'rollup':
             options.output.write_bytes(encoded(failure))
         print(json.dumps(failure))

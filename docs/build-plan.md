@@ -91,8 +91,8 @@ manifest records its build source. Baseline test results are not new-source
 results, and unchanged source does not imply byte-identical binaries or provenance.
 
 See the [README](../README.md) for the native POSIX-shell/curl quickstart and its
-current validation caveat. Iris and GitHub provide independent script source
-URLs; release assets use GitHub Releases. Native installation/runtime require
+current validation caveat. The bootstrap comes from GitHub and release assets
+come from GitHub Releases. Native installation and runtime require
 no Python, uv, Cargo or Rust compiler. Tor command qualification remains optional,
 experimental work; the v0.3 release number does not establish support. PTY/tmux,
 forwarding, multi-device conformance and
@@ -178,7 +178,7 @@ safe user-local installation, and native release automation/publication for
 Linux AMD64, Linux ARM64 and macOS ARM64. Initial installation uses the script
 route; Cargo CLI publication requires a separate dependency/packaging design.
 Release assets remain experimental and report existing native runtime blockers.
-The installer is served from Iris by default and downloads checksummed GitHub
+The current installer is served from GitHub and downloads checksummed GitHub
 Release archives. Both source remotes must receive completed increments.
 
 Marmish provides asynchronous remote command execution and resumable interactive shells over Marmot. The first release runs noninteractive commands; a subsequent release adds PTYs and tmux. A disconnected client does not stop a command. All network traffic uses explicitly configured relay URLs; there is no public relay fallback.

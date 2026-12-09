@@ -25,23 +25,15 @@ Source: [GitHub](https://github.com/Epiphytic/marmish) ·
 Run as your normal user, from a terminal:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://iris.radicle.network/raw/rad:z3x7GVHywRtV2nR9qA5V4VqAVvCDg/head/scripts/install.sh | sh -s -- --quickstart --debug
-```
-
-If Iris is unavailable, the same installer is available independently on GitHub:
-
-```sh
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh | sh -s -- --quickstart --debug
 ```
 
-The installer pins v0.3.1 and verifies its manifest and binary checksums.
-The Iris and GitHub URLs are independent script sources; versioned binary assets
-are downloaded from GitHub Releases. The [public HTTPS installer run](https://github.com/Epiphytic/marmish/actions/runs/45729584608)
-passed all six GitHub/Iris × platform quickstart installations and its combined
-validation. These checks use file-backed test identities; interactive Keychain
-consent remains unverified. See [Scope and validation](#scope-and-validation)
-for the evidence boundary. No Python, uv, Cargo or Rust compiler is needed to
-install or run it.
+The installer downloads v0.3.1 from GitHub Releases and verifies its manifest
+and binary checksums. GitHub quickstart passed on Linux AMD64, Linux ARM64 and
+macOS ARM64 using file-backed test identities. Interactive Keychain consent
+remains unverified. No Python, uv, Cargo or Rust compiler is needed to install
+or run it. See [the public HTTPS installer run](https://github.com/Epiphytic/marmish/actions/runs/45729584608)
+and [Scope and validation](#scope-and-validation).
 
 The native 0.2.1 installer adds automatic upgrades of recognized v0.1 installer
 launchers. It verifies the old marker and exact wrappers, replaces the launchers,
@@ -390,7 +382,7 @@ For an already configured installation, update the binaries without rerunning
 quickstart, then restart the daemon:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://iris.radicle.network/raw/rad:z3x7GVHywRtV2nR9qA5V4VqAVvCDg/head/scripts/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh | sh
 marmishd --debug
 ```
 

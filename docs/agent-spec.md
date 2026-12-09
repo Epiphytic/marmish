@@ -833,9 +833,9 @@ Rollback selection does not imply older binaries can read newer state. Unsupport
 formats refuse before profile opening; no compatibility marker is rewritten to
 force acceptance. Runtime requires the installed sibling marmish-worker.
 
-The release bootstrap is served byte-for-byte from Radicle/Iris and GitHub,
-with GitHub the independent script backup. Both routes download GitHub-hosted
-release assets. The v0.3.0 bootstrap SHA256 was
+Public setup downloads the bootstrap from GitHub and its versioned assets
+from GitHub Releases. HTTPS installer qualification uses the GitHub bootstrap
+on each of the three supported platforms. The v0.3.0 bootstrap SHA256 was
 `d766bf1078de5f721c97e79ee7af675bd2d8b2cbcdedb88195087050c288d16b`;
 both public routes matched it and passed all six install/setup checks in
 run 42557032770 attempt 1. The [v0.3.1 release evidence](validation/v0.3.1-release.md)

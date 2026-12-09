@@ -20,7 +20,7 @@
 {"path":".github/workflows/streaming-macos-cold-multiprincipal.yml","language":"inventory","mode":"100644","sha256":"2aac3c17900229f0c1c9df56c5af8a9ca7ca92ceb01c926a1b574f7872711429","parse_status":"inventory"}
 {"path":".github/workflows/streaming-macos-diagnostic.yml","language":"inventory","mode":"100644","sha256":"7756520397c0d7229fab4088a5b3d8698bb2534fa1b515f02dabe2076310fbc7","parse_status":"inventory"}
 {"path":".github/workflows/v02-installed.yml","language":"inventory","mode":"100644","sha256":"30912f0364c09dd51669cd0cbc4e0efc9ab165f3992317b2fc051da853539b6a","parse_status":"inventory"}
-{"path":".github/workflows/v02-installer-https.yml","language":"inventory","mode":"100644","sha256":"5401924cadf3c65a377bb745d43d67cd366e38fe7df65b9fa5ac146764fab533","parse_status":"inventory"}
+{"path":".github/workflows/v02-installer-https.yml","language":"inventory","mode":"100644","sha256":"edf28f270bf99e5c8cd0000d4b9ac876a59af068d6bdb92d05efd9a953159e3f","parse_status":"inventory"}
 {"path":".github/workflows/v02-macos-fixture-diagnostic.yml","language":"inventory","mode":"100644","sha256":"bb4cce6d7bb952a2bb79210fe86e7f383926a6582b38bcd5212467492e3af993","parse_status":"inventory"}
 {"path":".github/workflows/v02-macos-link-diagnostic.yml","language":"inventory","mode":"100644","sha256":"a6d2f5e7329bfcc2b519a12cb059f9f8326675d1421e6da03e3a78f05282f384","parse_status":"inventory"}
 {"path":".github/workflows/v02-native.yml","language":"inventory","mode":"100644","sha256":"f400a411b621219d7f47e591dd5b00072b137f79f95acf7dc1491534f3636633","parse_status":"inventory"}
@@ -34,7 +34,7 @@
 {"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"9c5f7dde5c0f7d340e22dbefaa8a1c6ddb94c119011ba3e49ac8044c9b4cb0b3","parse_status":"inventory"}
 {"path":"Cargo.toml","language":"inventory","mode":"100644","sha256":"bf726da78321c6f465902f679bbd05557374091458208fe5531be8b3cc2e4f53","parse_status":"inventory"}
 {"path":"LICENSE","language":"inventory","mode":"100644","sha256":"ddc153151fc1785d01da48d4ef2adbe64de83d047158eef538c8434d3c6175dc","parse_status":"inventory"}
-{"path":"README.md","language":"inventory","mode":"100644","sha256":"edef245103e8539636baf564d397df59bc44a3dbab32a9dc07a52b8e692dc9af","parse_status":"inventory"}
+{"path":"README.md","language":"inventory","mode":"100644","sha256":"54bb7fbded6e8523d0feb37bc2088bf3d550f6b30b977bffdb835c5239b496b7","parse_status":"inventory"}
 {"path":"crates/marmish-core/Cargo.toml","language":"inventory","mode":"100644","sha256":"902f311af435a59a6929bc1a55677caa68491ead24aff5f20277884dddc10377","parse_status":"inventory"}
 {"path":"crates/marmish-core/src/config.rs","language":"rust","mode":"100644","sha256":"2d39557b91c89de5c7790a53e35fd76f3ab94fbb5a8df43ed348da749cc81140","parse_status":"parsed"}
 {"path":"crates/marmish-core/src/frame.rs","language":"rust","mode":"100644","sha256":"3023d3947b16d6d108cf741a057df7214dba9a2985d6b0e3e9a6703af02576ba","parse_status":"parsed"}
@@ -164,7 +164,7 @@
 {"path":"crates/marmish-native/src/installed_edges.rs","language":"rust","mode":"100644","sha256":"741d4a7e757006efc948f0b5c7076a77e00c47d79d65e69cbb853319ecab5391","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_fixture.rs","language":"rust","mode":"100644","sha256":"50cf2a2e6acd5e0470351dbda93c4e76583efef8622d1d0d9e9cef5e010e19a2","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_lifecycle_provider.rs","language":"rust","mode":"100644","sha256":"d741699cad305fb266748949e5e47952d61244e8084c1e4d1da5cc90dd080f0f","parse_status":"parsed"}
-{"path":"crates/marmish-native/src/installed_local.rs","language":"rust","mode":"100644","sha256":"eb107cc93024f6f448c87b34a0954a048771781c5f8c1d182f86e619e8d453e6","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/installed_local.rs","language":"rust","mode":"100644","sha256":"bf19b56a4e0b5b9fe182a19ef1d381fb7394c3681ef74824ca3f0931571db68b","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_macos_cold_multiprincipal.rs","language":"rust","mode":"100644","sha256":"28fb2da81e5ebe860344cc94f42dc73e6c2b74bee9e3d983e5619a10cf2bb91e","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_macos_cold_multiprincipal_tests.rs","language":"rust","mode":"100644","sha256":"dbd8a3a540b7af2d186e6a1c8a6325b79f680df707665e3be5048f889a9746bd","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_macos_diagnostic.rs","language":"rust","mode":"100644","sha256":"a02501ea49631f39af35eacadc6853ba2977be4517d782dbb4bcd7756ceb86bb","parse_status":"parsed"}
@@ -336,7 +336,7 @@
 {"path":"tools/marmish_macos_probe_diagnostic.py","language":"python","mode":"100644","sha256":"abbaced14b848299e4a6696d8265a454bc203e8b47486d812fd5f1d69e1475ed","parse_status":"parsed"}
 {"path":"tools/marmish_managed_runtime_spike.py","language":"python","mode":"100644","sha256":"ac973191c95a270a250b702732d4669e0910b076052c950d41ae417fc87b8b3b","parse_status":"parsed"}
 {"path":"tools/marmish_mdk_build.py","language":"python","mode":"100644","sha256":"d239399c005658b2d69cb18a7daa1470346ffc76331ca50b4fbefe64a0a3a93f","parse_status":"parsed"}
-{"path":"tools/marmish_native_https_check.py","language":"python","mode":"100644","sha256":"a792aa7edf215f2a58d40addf7f2e3bedede02e7d29e2727ad89ab3a8b58b6a8","parse_status":"parsed"}
+{"path":"tools/marmish_native_https_check.py","language":"python","mode":"100644","sha256":"74fb2e4029af3c213dc92826ce937d8957d62ed3fa73e9f17f0545e900095eab","parse_status":"parsed"}
 {"path":"tools/marmish_native_keychain_check.py","language":"python","mode":"100644","sha256":"1cbd46bc377c9ef059b57cf4bf62008a04dc1ee78f13444951a9115fa0080509","parse_status":"parsed"}
 {"path":"tools/marmish_native_licenses.py","language":"python","mode":"100644","sha256":"7f44c1bc90947df24695d61fd17a3ca129836f145092c3c87edbb4b386be28ad","parse_status":"parsed"}
 {"path":"tools/marmish_native_quickstart_check.py","language":"python","mode":"100644","sha256":"3fc8405b9d7ae6b312506a6937505192dd5c8d8e3def334a4c165a706d80e92c","parse_status":"parsed"}
@@ -346,7 +346,7 @@
 {"path":"tools/marmish_platform.py","language":"python","mode":"100644","sha256":"c251aacf1a8f3d8e2f3dc044095ebf05f656b2412df4e033158bf5fc8d9488f8","parse_status":"parsed"}
 {"path":"tools/marmish_policy.py","language":"python","mode":"100644","sha256":"70b832c76db115535d92ffff564235361f6d5dd0c7eeae3a84581d11c3d2553d","parse_status":"parsed"}
 {"path":"tools/marmish_protocol.py","language":"python","mode":"100644","sha256":"6e0ab945396a0af6e5c8c3266daad5ccbaf98ee95a41309e48d0ad1f486c55c7","parse_status":"parsed"}
-{"path":"tools/marmish_publish.py","language":"python","mode":"100644","sha256":"a9a0faa32bf10f32373a03f71ecb1a9505745fcba2572468572b149130b26944","parse_status":"parsed"}
+{"path":"tools/marmish_publish.py","language":"python","mode":"100644","sha256":"640c73159f4401d0206b35600130fb165581c04a51334a4fa82a29300060eb0d","parse_status":"parsed"}
 {"path":"tools/marmish_release.py","language":"python","mode":"100644","sha256":"f39da35d8dc7e49e8deaf621f89fcbe65cc89310ccce537c5b67b448a4bf6bcc","parse_status":"parsed"}
 {"path":"tools/marmish_release_acceptance.py","language":"python","mode":"100644","sha256":"27012c6b6600d703db7d41bc2ebfa15d08d894f194803be9db2e1f0b6398de12","parse_status":"parsed"}
 {"path":"tools/marmish_release_licenses.py","language":"python","mode":"100644","sha256":"bb0b48d23fddb9f8d354f810edda6b5bb169e0f65e3e9d895024d6f37212b463","parse_status":"parsed"}
@@ -393,7 +393,7 @@
 {"path":"tools/test_marmish_macos_probe_diagnostic.py","language":"python","mode":"100644","sha256":"8c63c8c4274587a7c13754e993713b0ae4f1ea70e8ecd614c90acfcca27e220e","parse_status":"parsed"}
 {"path":"tools/test_marmish_managed_runtime_spike.py","language":"python","mode":"100644","sha256":"24ba9e9cc6dc80662ecfdd45293791959f770f43ba20ff75e6dd5f9ee6deef72","parse_status":"parsed"}
 {"path":"tools/test_marmish_managed_workflow.py","language":"python","mode":"100644","sha256":"4b83aa741cd29cbbc124e651581d809516bacae5f32d24ad576bc38211b9c708","parse_status":"parsed"}
-{"path":"tools/test_marmish_native_https_check.py","language":"python","mode":"100644","sha256":"73a0c45dfc1dbb197c9b071b9b35959b81a6be8c7019606978519e16d47618f3","parse_status":"parsed"}
+{"path":"tools/test_marmish_native_https_check.py","language":"python","mode":"100644","sha256":"4de5a93c0de794276e99acf6e941a4e66785d7c9f1962b10f9438ee3900da108","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_inspection.py","language":"python","mode":"100644","sha256":"904a395a07b73b9b4b05e7725c5125b728134fe41e26bbf6f6db4b8528108601","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_keychain_check.py","language":"python","mode":"100644","sha256":"03a9e5e5c235203250d9a16a990b575c4fdadf12ff207ed0b8de358c7a3dee60","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_licenses.py","language":"python","mode":"100644","sha256":"7b4f5d356c94bcb37096f226b21f321fde5c409a228feca483dc76067f0a0c9f","parse_status":"parsed"}

@@ -177,7 +177,6 @@ pub(super) fn rollup(
         "default-auto keychains",
         "asset publication",
         "HTTPS GitHub",
-        "HTTPS Iris",
     ]
     .into_iter()
     .filter(|name| *name != cohort)
