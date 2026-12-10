@@ -17,16 +17,16 @@ macOS keychain isolation and all acceptance checks. The deployed laptop supervis
 the nine directed client/server pairs in waves within the available slots. Four-way
 macOS execution was verified in [the concurrency pilot](https://github.com/Epiphytic/.github/actions/runs/43499790396).
 
-**[v0.3.1 is the current release](https://github.com/Epiphytic/marmish/releases/tag/v0.3.1).**
-Public setup and upgrades fetch the bootstrap from GitHub and install v0.3.1
-from GitHub Releases. The [current installer validation](validation/github-only-setup.md)
-records the Linux AMD64 install, quickstart and repeat update. The
-[GitHub-only setup phase](phases/github-only-setup.md) defines qualification
-for future candidates. The
-[v0.3.1 release evidence](validation/v0.3.1-release.md) records the historical
-GitHub and Iris installer cases on all three platforms, the eight installed
-transfer cohorts and the finite command benchmark. An explicit stable native
-version bump on `master` goes through the
+**[v0.3.2 is the current release](https://github.com/Epiphytic/marmish/releases/tag/v0.3.2).**
+Public setup and upgrades fetch the bootstrap and release from GitHub. The
+[v0.3.2 release evidence](validation/v0.3.2-release.md) records the three-platform
+HTTPS installer smoke, eight installed transfer cohorts, and finite command
+benchmark. The [GitHub-only setup phase](phases/github-only-setup.md) defines
+installer qualification. The [Linux AMD64 installer validation](validation/github-only-setup.md)
+also records repeat update behavior. The
+[v0.3.1 release evidence](validation/v0.3.1-release.md) preserves the historical
+GitHub and Iris installer cases. An explicit stable native version bump on
+`master` goes through the
 [automatic release gate](phases/automatic-release-gate.md).
 
 **Historical [v0.3.0 prerelease](https://github.com/Epiphytic/marmish/releases/tag/v0.3.0).**

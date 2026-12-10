@@ -34,7 +34,7 @@
 {"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"50a42228f507b793163fb8ec4c0cd322a018246f014fabdf26079b4085503a21","parse_status":"inventory"}
 {"path":"Cargo.toml","language":"inventory","mode":"100644","sha256":"bf726da78321c6f465902f679bbd05557374091458208fe5531be8b3cc2e4f53","parse_status":"inventory"}
 {"path":"LICENSE","language":"inventory","mode":"100644","sha256":"ddc153151fc1785d01da48d4ef2adbe64de83d047158eef538c8434d3c6175dc","parse_status":"inventory"}
-{"path":"README.md","language":"inventory","mode":"100644","sha256":"54bb7fbded6e8523d0feb37bc2088bf3d550f6b30b977bffdb835c5239b496b7","parse_status":"inventory"}
+{"path":"README.md","language":"inventory","mode":"100644","sha256":"92900b3f365101746e816bebf36cece71bfdfcad37316f3b1f6f7bce71a945a2","parse_status":"inventory"}
 {"path":"crates/marmish-core/Cargo.toml","language":"inventory","mode":"100644","sha256":"902f311af435a59a6929bc1a55677caa68491ead24aff5f20277884dddc10377","parse_status":"inventory"}
 {"path":"crates/marmish-core/src/config.rs","language":"rust","mode":"100644","sha256":"2d39557b91c89de5c7790a53e35fd76f3ab94fbb5a8df43ed348da749cc81140","parse_status":"parsed"}
 {"path":"crates/marmish-core/src/frame.rs","language":"rust","mode":"100644","sha256":"3023d3947b16d6d108cf741a057df7214dba9a2985d6b0e3e9a6703af02576ba","parse_status":"parsed"}

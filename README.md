@@ -4,14 +4,14 @@ Run remote commands over Marmot's MLS-encrypted Nostr transport. Marmish uses
 native Rust clients and daemons, with one named Nostr identity per daemon.
 The same identity can send commands and accept authorized commands.
 
-**[Download Marmish v0.3.1](https://github.com/Epiphytic/marmish/releases/tag/v0.3.1)**
+**[Download Marmish v0.3.2](https://github.com/Epiphytic/marmish/releases/tag/v0.3.2)**
 for Linux AMD64, Linux ARM64 and macOS Apple Silicon. v0.3 supports binary
 streaming, rsync remote-shell operation, resumable regular-file copy, optional
 compression and explicit stream cancellation. Both peers need v0.3 for these
 commands. For native copy, both peers need the same exact version.
 
-v0.3.1 passed all eight live transfer cohorts and the finite command benchmark.
-See [validation and benchmarks](docs/validation/v0.3.1-release.md) for the
+v0.3.2 passed all eight live transfer cohorts and the finite command benchmark.
+See [validation and benchmarks](docs/validation/v0.3.2-release.md) for the
 results and [v0.3.0 release evidence](docs/validation/v0.3-release.md) for the
 earlier prerelease.
 
@@ -28,11 +28,11 @@ Run as your normal user, from a terminal:
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh | sh -s -- --quickstart --debug
 ```
 
-The installer downloads v0.3.1 from GitHub Releases and verifies its manifest
+The installer downloads v0.3.2 from GitHub Releases and verifies its manifest
 and binary checksums. GitHub quickstart passed on Linux AMD64, Linux ARM64 and
 macOS ARM64 using file-backed test identities. Interactive Keychain consent
 remains unverified. No Python, uv, Cargo or Rust compiler is needed to install
-or run it. See [the public HTTPS installer run](https://github.com/Epiphytic/marmish/actions/runs/45729584608)
+or run it. See [the public HTTPS installer run](https://github.com/Epiphytic/marmish/actions/runs/48453525786)
 and [Scope and validation](#scope-and-validation).
 
 The native 0.2.1 installer adds automatic upgrades of recognized v0.1 installer
@@ -426,7 +426,7 @@ expiry is not a guarantee that every relay or backup erases a message.
 
 The v0.3 implementation provides noninteractive remote execution, durable command
 recovery, binary streams, rsync remote-shell operation, resumable single-file
-copy, compression and explicit cancellation. See the [v0.3.1 qualification and measurements](docs/validation/v0.3.1-release.md)
+copy, compression and explicit cancellation. See the [v0.3.2 qualification and measurements](docs/validation/v0.3.2-release.md)
 for the tested configurations.
 The cause of the historical macOS first-TERM `RecoveryUncertain` failure remains
 unknown. [macOS preflight](docs/validation/v0.3.1-preflight.md)
