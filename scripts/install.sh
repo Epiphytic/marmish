@@ -6,10 +6,10 @@ main() {
     umask 077
     LC_ALL=C
     export LC_ALL
-    version='0.3.1'
-    sha_amd64='07a1070d733ec470dd5a3c2a9405514421eb910d45e1f6c684c9b4e48a98a164'
-    sha_arm64='d9d91925a42657843764a77ecd8e1ebc0108f8d35f2f8fba8e65734d7bdb4e09'
-    sha_macos='0dc390ce796449b9402957a8cde29a39244f448179b340a0d4373fc662ac55d1'
+    version='0.3.2'
+    sha_amd64='d1cd32a14f2cd67d4b586d5af1f812fe4b18599f210371dd70b9507ffbaa7b90'
+    sha_arm64='1282c8b599d3114aabcfaef4c38f58a2793070ef6d528b3154d18ef57b456ab1'
+    sha_macos='bec87e300279b483ef86376df3258a58d7d75246b498f15d6b15676767dd4472'
     debug=no
     quickstart=no
     asset_dir=
