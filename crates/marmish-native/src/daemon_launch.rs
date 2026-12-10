@@ -309,7 +309,7 @@ fn close_macos_fds(mut capacity: usize) -> Result<()> {
             return Err(failure("daemon descriptor snapshot unavailable"));
         }
         let count = count as usize;
-        if count > bytes || count % std::mem::size_of::<libc::proc_fdinfo>() != 0 {
+        if count > bytes || !count.is_multiple_of(std::mem::size_of::<libc::proc_fdinfo>()) {
             return Err(failure("daemon descriptor snapshot invalid"));
         }
         if count == bytes {

@@ -775,19 +775,28 @@ fn restricted_commands_refuse_traversal_and_symlink_spelling_without_creating_jo
     let token = h.engine().issue_execute_token(&ctx).unwrap();
     let alias = h._directory.path().join("alias");
     std::os::unix::fs::symlink("/usr/bin/true", &alias).unwrap();
+    let id = InvocationId([241; 16]);
     for path in [
         alias.as_os_str().as_bytes(),
         b"/usr/bin/./true",
         b"/usr/bin/../bin/true",
         b"/usr//bin/true",
-        b"/nonexistent-marmish",
     ] {
-        assert!(matches!(
+        assert_eq!(
             h.engine()
-                .submit(&ctx, &token, InvocationId([241; 16]), &exec(&[path])),
-            Err(EngineError::InvalidRequest)
-        ));
+                .submit(&ctx, &token, id, &exec(&[path]))
+                .unwrap_err(),
+            EngineError::InvalidRequest,
+            "unexpected error for path bytes {path:?}"
+        );
     }
+    let missing = h._directory.path().join("missing-executable");
+    assert_eq!(
+        h.engine()
+            .submit(&ctx, &token, id, &exec(&[missing.as_os_str().as_bytes()]))
+            .unwrap_err(),
+        EngineError::CommandNotFound(NotFoundReason::ExecutableMissing)
+    );
     assert_eq!(
         std::fs::read_dir(h.policy.state_root.join("jobs"))
             .unwrap()
@@ -795,18 +804,11 @@ fn restricted_commands_refuse_traversal_and_symlink_spelling_without_creating_jo
         0
     );
     let canonical = std::fs::canonicalize("/usr/bin/true").unwrap();
-    h.jobs.push(InvocationId([241; 16]));
+    h.jobs.push(id);
     retry(|| {
-        h.engine().submit(
-            &ctx,
-            &token,
-            InvocationId([241; 16]),
-            &exec(&[canonical.as_os_str().as_bytes()]),
-        )
+        h.engine()
+            .submit(&ctx, &token, id, &exec(&[canonical.as_os_str().as_bytes()]))
     })
     .unwrap();
-    assert_eq!(
-        h.finished(&ctx, InvocationId([241; 16])).outcome,
-        Some(ExitOutcome::Code(0))
-    );
+    assert_eq!(h.finished(&ctx, id).outcome, Some(ExitOutcome::Code(0)));
 }
