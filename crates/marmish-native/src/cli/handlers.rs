@@ -90,6 +90,16 @@ pub(super) fn install(args: &Args) -> Result<u8> {
         "{}",
         serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
     );
+    if report.generation > 1
+        && matches!(
+            report.operation,
+            crate::native_install::Operation::Install | crate::native_install::Operation::Select
+        )
+    {
+        eprintln!(
+            "If you stopped an embedded-keyring profile for this update, unlock it again with marmishd --foreground."
+        );
+    }
     Ok(0)
 }
 pub(super) async fn setup(

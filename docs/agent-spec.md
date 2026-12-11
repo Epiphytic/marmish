@@ -537,7 +537,7 @@ cannot grant command execution.
 
 ## Keys and storage
 
-`--key-storage auto|keychain|file` selects native custody. Auto may choose file
+`--key-storage auto|keychain|file|embedded` selects native custody. Auto may choose file
 storage for a genuinely unavailable provider when creating a fresh identity.
 A configured keychain profile does not downgrade, regenerate keys or fall back
 to plaintext/file custody after locked, denied or erroneous provider access.
@@ -549,6 +549,15 @@ custody. Keychain-backed profiles retain references, not serialized secret
 copies. Named identities use distinct entries, including independent Nostr and
 SQLCipher material. Both product frontends embed the private vault-helper
 entrypoint; no separately installed helper executable is required.
+
+Embedded storage uses an Argon2id-derived key and oo7's encrypted file format
+inside the named profile. It stores the Nostr and SQLCipher credentials as one
+durable pair before committing the public binding. Interactive setup and a
+directly invoked foreground daemon read the passphrase from the controlling
+terminal. Clients use the unlocked daemon through local IPC. File custody
+supports unattended startup. An embedded profile with a missing or invalid
+keyring or an incorrect passphrase refuses access. The behavior and qualification
+requirements are in the [embedded-keyring plan](phases/embedded-keyring-and-static-linux.md).
 
 Secret-bearing engine, journal and MDK storage uses SQLCipher. One process-wide
 initialization barrier precedes all linked SQLite consumers, including Arti's

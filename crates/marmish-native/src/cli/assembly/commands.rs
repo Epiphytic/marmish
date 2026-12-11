@@ -94,11 +94,9 @@ route!(
     either,
     |a| matches!(a.command, Some(Cmd::Daemon)),
     async |i| {
-        daemon::run_with_startup(
-            i.config.take().ok_or(Error::Invalid("assembly_config"))?,
-            i.take()?.startup,
-        )
-        .await?;
+        let config = i.config.take().ok_or(Error::Invalid("assembly_config"))?;
+        let args = i.take()?;
+        daemon::run_with_startup(config, args.startup, args.foreground).await?;
         Ok(0)
     }
 );

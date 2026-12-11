@@ -25,6 +25,7 @@ enum Backend {
     Auto,
     Keychain,
     File,
+    Embedded,
 }
 
 impl From<Backend> for BackendChoice {
@@ -33,6 +34,7 @@ impl From<Backend> for BackendChoice {
             Backend::Auto => Self::Auto,
             Backend::Keychain => Self::Keychain,
             Backend::File => Self::File,
+            Backend::Embedded => Self::Embedded,
         }
     }
 }
@@ -66,6 +68,7 @@ struct Args {
     relay: Vec<String>,
     #[arg(long, global = true)]
     tor: Option<String>,
+    /// Select credential storage. Embedded profiles unlock in a foreground daemon.
     #[arg(long, value_enum, default_value = "auto", global = true)]
     key_storage: Backend,
     #[arg(long, global = true)]
@@ -386,7 +389,7 @@ async fn run(
         if matches!(args.command, Some(FrontendCommand::Init)) {
             return handlers::initialize(config).await;
         }
-        daemon::run_with_startup(config, args.startup).await?;
+        daemon::run_with_startup(config, args.startup, args.foreground).await?;
         return Ok(0);
     }
     if daemon_binary {
@@ -648,6 +651,7 @@ async fn autostart_daemon(
             Backend::Auto => "auto",
             Backend::Keychain => "keychain",
             Backend::File => "file",
+            Backend::Embedded => "embedded",
         })
         .arg("--tor")
         .arg(match config.relay_policy().mode() {
@@ -1120,7 +1124,23 @@ fn run_async(
 
 fn print_error(error: &Error) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr().lock(), "marmish: {error}");
+    const FOREGROUND: &str = "embedded_foreground_required";
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "marmish: {error}");
+    if matches!(
+        error,
+        Error::Identity("embedded_interactive_setup_required")
+    ) {
+        let _ = writeln!(stderr, "Run marmish setup --interactive for this profile.");
+    }
+    if matches!(error, Error::Identity(FOREGROUND))
+        || matches!(error, Error::DaemonStartup(message) if message == "identity: embedded_foreground_required")
+    {
+        let _ = writeln!(
+            stderr,
+            "Run marmishd --foreground for this profile to unlock its embedded keyring."
+        );
+    }
 }
 
 #[cfg(test)]

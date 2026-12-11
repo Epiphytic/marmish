@@ -368,6 +368,27 @@ chosen backend remains bound to that profile. Use `--key-storage keychain` to
 require the keychain, or `--key-storage file` explicitly for a new file-backed
 profile. Both the Nostr secret and the SQLCipher master key use that backend.
 
+Use the embedded encrypted keyring when you want a passphrase without a system
+keychain. It is available in every native build that supports
+`--key-storage embedded`. To create and run a new named profile:
+
+```sh
+marmish -i work setup --interactive --key-storage embedded
+marmishd -i work --foreground
+```
+
+The installer accepts `--quickstart --key-storage embedded`. Setup asks for a
+passphrase and confirmation in the terminal. Each daemon start asks for the
+passphrase again. Once the daemon is running, clients use it without a second
+prompt. Start it again in the foreground after stopping it, after a crash, or
+after an upgrade that requires a stop. Use `--key-storage file` when the
+daemon must start unattended.
+
+Choose a passphrase you can recover. If you lose it after setup, the identity
+and encrypted databases are inaccessible. If you lose it during the first
+setup, choose a fresh profile name. The original profile is preserved. Each
+profile fixes its storage backend at setup.
+
 Default profile roots are `~/.local/share/marmish/v2/NAME` on Linux (or
 `$XDG_DATA_HOME/marmish/v2/NAME`) and
 `~/Library/Application Support/Marmish/v2/NAME` on macOS. Override the root with

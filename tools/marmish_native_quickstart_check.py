@@ -9,6 +9,7 @@ import pty
 import pwd
 import re
 import select
+import secrets
 import shutil
 import signal
 import subprocess
@@ -218,13 +219,13 @@ def reports(output):
     return found
 
 
-def run(bootstrap, assets, report, *, default_relays=False):
+def run(bootstrap, assets, report, *, default_relays=False, key_storage='file'):
     account = pwd.getpwuid(os.geteuid())
     root = Path(tempfile.mkdtemp(prefix='.marmish-quickstart-check-', dir=account.pw_dir))
     root.chmod(0o700)
     completed = False
     result = {'schema': 1, 'kind': 'installed_quickstart_pty', 'ok': False,
-              'key_storage': 'file', 'network_activation': False,
+              'key_storage': key_storage, 'network_activation': False,
               'python_in_runtime_path': False, 'owned_state_removed': False,
               'relay_selection': 'default' if default_relays else 'explicit'}
     try:
@@ -241,9 +242,18 @@ def run(bootstrap, assets, report, *, default_relays=False):
         begin = time.monotonic()
         dialog = tuple((prompt, b'\n' if index == 1 and default_relays else answer)
                        for index, (prompt, answer) in enumerate(DIALOG))
-        output = interactive([str(bootstrap), '--quickstart', '--key-storage', 'file',
+        passphrase = None
+        if key_storage == 'embedded':
+            passphrase = secrets.token_hex(32).encode()
+            dialog += (
+                (b'Embedded keyring passphrase: ', passphrase + b'\n'),
+                (b'Confirm embedded keyring passphrase: ', passphrase + b'\n'),
+            )
+        output = interactive([str(bootstrap), '--quickstart', '--key-storage', key_storage,
             '--debug', '--asset-dir', str(assets), '--state-dir', str(state),
             '--prefix', str(prefix), '--bin-dir', str(bins)], environment, dialog=dialog)
+        if passphrase is not None and passphrase in output:
+            raise RuntimeError('quickstart_passphrase_echoed')
         initial = [value for value in reports(output) if 'identity_created' in value]
         if len(initial) != 1:
             raise RuntimeError('quickstart_missing_setup_report')
@@ -255,12 +265,12 @@ def run(bootstrap, assets, report, *, default_relays=False):
             raise RuntimeError('quickstart_relay_contract')
         if not (initial['identity_created'] and initial['owner_opened']
                 and initial['role'] == 'both' and not initial['inbound_enabled']
-                and initial['backend'] == 'file'
+                and initial['backend'] == key_storage
                 and all(initial[key] for key in ('engine_stop_complete',
                     'mdk_stop_complete', 'runtime_cleanup_complete'))):
             raise RuntimeError('quickstart_setup_contract')
         repeated = subprocess.run([str(bins / 'marmish'), '--state-dir', str(state),
-            '--key-storage', 'file', 'setup', '--no-grants'], env=environment,
+            '--key-storage', key_storage, 'setup', '--no-grants'], env=environment,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             timeout=45, check=True)
         repeated = json.loads(repeated.stdout)
@@ -270,7 +280,7 @@ def run(bootstrap, assets, report, *, default_relays=False):
                     'mdk_stop_complete', 'runtime_cleanup_complete'))):
             raise RuntimeError('quickstart_repeat_contract')
         result.update(ok=True, role='both', inbound_enabled=False,
-            prompts_completed=len(DIALOG), identity_created=True,
+            prompts_completed=len(dialog), identity_created=True,
             repeat_same_identity=True, repeat_owner_opened=False,
             stop_complete=True, elapsed_ms=round((time.monotonic() - begin) * 1000))
         completed = True
@@ -292,6 +302,8 @@ if __name__ == '__main__':
     parser.add_argument('--report', required=True, type=Path)
     parser.add_argument('--default-relays', action='store_true',
                         help='Candidate-only offline fixture accepting White Noise defaults')
+    parser.add_argument('--key-storage', choices=('file', 'embedded'), default='file')
     options = parser.parse_args()
     raise SystemExit(run(options.bootstrap.resolve(), options.assets_dir.resolve(),
-                         options.report.resolve(), default_relays=options.default_relays))
+                         options.report.resolve(), default_relays=options.default_relays,
+                         key_storage=options.key_storage))

@@ -440,6 +440,10 @@ jobs:
             --bootstrap "$PWD/candidate-bootstrap/install.sh" \
             --assets-dir "$PWD/candidate-assets" --default-relays \
             --report "$RUNNER_TEMP/quickstart-default-relays.json"
+          python3 tools/marmish_native_quickstart_check.py \
+            --bootstrap "$PWD/candidate-bootstrap/install.sh" \
+            --assets-dir "$PWD/candidate-assets" --key-storage embedded \
+            --report "$RUNNER_TEMP/embedded-quickstart.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

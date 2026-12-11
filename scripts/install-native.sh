@@ -26,7 +26,7 @@ main() {
             --debug) debug=yes; shift ;;
             --key-storage)
                 [ "$#" -ge 2 ] || fail missing_argument
-                case "$2" in auto|file|keychain) key_storage=$2 ;; *) fail invalid_key_storage ;; esac
+                case "$2" in auto|file|keychain|embedded) key_storage=$2 ;; *) fail invalid_key_storage ;; esac
                 shift 2 ;;
             --prefix|--bin-dir|--asset-dir|--state-dir)
                 option=$1
@@ -34,7 +34,7 @@ main() {
                 case "$2" in /*) ;; *) fail absolute_path_required ;; esac
                 case "$option" in --prefix) prefix=$2 ;; --bin-dir) bin_dir=$2 ;; --asset-dir) asset_dir=$2 ;; --state-dir) state_dir=$2 ;; esac
                 shift 2 ;;
-            --help) printf '%s\n' 'Marmish native installer: --quickstart --debug --prefix DIR --bin-dir DIR --asset-dir DIR --state-dir DIR --key-storage auto|file|keychain'; return 0 ;;
+            --help) printf '%s\n' 'Marmish native installer: --quickstart --debug --prefix DIR --bin-dir DIR --asset-dir DIR --state-dir DIR --key-storage auto|file|keychain|embedded'; return 0 ;;
             *) fail invalid_argument ;;
         esac
     done
@@ -149,6 +149,9 @@ main() {
         [ -z "$state_dir" ] || set -- "$@" --state-dir "$state_dir"
         [ "$debug" != yes ] || set -- "$@" --debug
         "$@" </dev/tty || fail native_setup_failed
+        if [ "$key_storage" = embedded ]; then
+            printf '%s\n' 'Run marmishd --foreground to unlock and start the new embedded-keyring profile.'
+        fi
     fi
     record complete
     printf 'Installed Marmish %s (%s). Launchers: %s\n' "$version" "$target" "$bin_dir"
