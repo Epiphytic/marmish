@@ -1,7 +1,8 @@
 # Embedded keyring source validation
 
 The Linux x86-64 GNU build passed focused Rust vault and identity tests
-(7), packaged installer quickstart in both embedded and file modes, and the
+(7), the full native library test suite (676 passed, 3 ignored), Clippy,
+packaged installer quickstart in both embedded and file modes, and the
 installed PTY lifecycle check against an explicitly selected White Noise WSS
 relay. The PTY check covered hidden input, cancellation and restoration,
 incorrect credentials, foreground unlock, daemon reuse and independent named

@@ -44,7 +44,21 @@ recover on the next installer invocation.
 Supported binaries are Linux AMD64 and ARM64 (glibc 2.39 or newer), and macOS 15
 or newer on Apple Silicon. Use a native ARM64 terminal on macOS. The macOS
 binaries are ad-hoc signed, not notarized; upgrades may require renewed Keychain
-approval. Linux musl and Intel macOS binaries are not provided.
+approval. v0.3.2 provides GNU Linux and Apple Silicon binaries.
+
+A static-capable release provides separate musl packages for Linux AMD64 and
+ARM64. The installer verifies the GNU manifest before comparing its minimum
+glibc version with the result of `getconf GNU_LIBC_VERSION`. It selects the
+verified static package if the reported version is too old. Use
+`sh marmish-install.sh --static --quickstart` to choose static explicitly,
+including on a Linux host without glibc. To switch an existing installation
+to GNU, pass `--dynamic` on a host that meets its glibc requirement. An
+ordinary upgrade keeps an existing static installation on the static build.
+Both variants support embedded and file credential storage. The static
+build uses local passwd entries for account resolution.
+
+Use a static-capable installer while a static version is active or a variant
+switch is pending. Installers through v0.3.2 reject those receipts.
 
 Quickstart creates the `default` identity and asks for:
 

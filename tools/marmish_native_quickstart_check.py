@@ -32,7 +32,7 @@ def parse_release_version(value):
 
 
 UTILITIES = ('curl', 'uname', 'id', 'mktemp', 'chmod', 'mkdir', 'rm', 'rmdir',
-             'mv', 'cat', 'wc', 'tr', 'awk', 'sh', 'sha256sum', 'shasum', 'sysctl')
+             'mv', 'cat', 'wc', 'tr', 'awk', 'sh', 'sha256sum', 'shasum', 'sysctl', 'readlink', 'getconf')
 DIALOG = (
     (b'Role [c]lient/[s]erver/[b]oth [b]: ', b'\n'),
     (b'Explicit relay URL(s), separated by spaces: ', b'wss://relay.invalid/\n'),

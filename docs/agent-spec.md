@@ -29,6 +29,17 @@ GitHub and Iris installer cases. An explicit stable native version bump on
 `master` goes through the
 [automatic release gate](phases/automatic-release-gate.md).
 
+**Static Linux distribution.** The [static installer design](phases/static-linux-install.md)
+defines separate verified musl assets for both Linux architectures. When a
+verified GNU manifest requires a newer glibc than the host reports, the
+bootstrap selects the matching pinned static package before fetching GNU
+executables. `--static` works without version detection. `--dynamic` explicitly
+chooses GNU. Without a flag, an existing static installation stays static.
+Native installation checks a compatibility-driven variant change against the
+locked receipt and selector. Package and runtime qualification use the
+existing hosted release slots, with no extra concurrent runners. The public
+v0.3.2 bootstrap still uses its original asset layout.
+
 **Historical [v0.3.0 prerelease](https://github.com/Epiphytic/marmish/releases/tag/v0.3.0).**
 The reviewed [publication amendment](phases/v0.3-caveated-publication.md) permits
 this explicitly caveated release of the existing streaming, rsync and native

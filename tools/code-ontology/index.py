@@ -78,6 +78,10 @@ INSTALLER_BINDINGS = {
     b"sha_arm64": (rb"[0-9a-f]{64}", b"@MARMISH_SHA_ARM64@"),
     b"sha_macos": (rb"[0-9a-f]{64}", b"@MARMISH_SHA_MACOS@"),
 }
+STATIC_INSTALLER_BINDINGS = {
+    b"sha_amd64_musl": (rb"[0-9a-f]{64}", b"@MARMISH_SHA_AMD64_MUSL@"),
+    b"sha_arm64_musl": (rb"[0-9a-f]{64}", b"@MARMISH_SHA_ARM64_MUSL@"),
+}
 
 
 def git(*args, data=None):
@@ -141,11 +145,14 @@ def blobs(objects):
     return found
 
 
-def installer_values(source):
+def installer_assignments(key, source):
+    return re.findall(rb"^[ \t]*" + key + rb"[ \t]*=[^\n]*$", source, re.MULTILINE)
+
+
+def installer_values(source, bindings=INSTALLER_BINDINGS):
     values = {}
-    for key, (pattern, _) in INSTALLER_BINDINGS.items():
-        assignment = re.compile(rb"^[ \t]*" + key + rb"[ \t]*=[^\n]*$", re.MULTILINE)
-        found = assignment.findall(source)
+    for key, (pattern, _) in bindings.items():
+        found = installer_assignments(key, source)
         match = re.fullmatch(rb" {4}" + key + rb"='(" + pattern + rb")'", found[0]) if len(found) == 1 else None
         if not match:
             raise ValueError(f"unexpected generated installer binding {key.decode('ascii')}")
@@ -160,14 +167,20 @@ def verify_installer(objects, contents):
     if mode != "100755":
         raise ValueError("public installer must be executable")
     source = contents[oid]
-    values = installer_values(source)
-    tag = f"refs/tags/v{values[b'version'].decode('ascii')}"
+    version = installer_values(source, {b"version": INSTALLER_BINDINGS[b"version"]})[b"version"]
+    tag = f"refs/tags/v{version.decode('ascii')}"
     try:
         template = git("show", f"{tag}^{{commit}}:{INSTALLER_TEMPLATE}")
     except subprocess.CalledProcessError as error:
         raise ValueError(f"cannot read '{tag}'; fetch Marmish release tags") from error
-    for key, (_, placeholder) in INSTALLER_BINDINGS.items():
-        if template.count(placeholder) != 1:
+    bindings = INSTALLER_BINDINGS
+    if any(token in template or installer_assignments(key, template)
+            for key, (_, token) in STATIC_INSTALLER_BINDINGS.items()):
+        bindings = {**bindings, **STATIC_INSTALLER_BINDINGS}
+    values = installer_values(source, bindings)
+    for key, (_, placeholder) in bindings.items():
+        canonical = b"    " + key + b"='" + placeholder + b"'"
+        if template.count(placeholder) != 1 or installer_assignments(key, template) != [canonical]:
             raise ValueError(f"unexpected renderer placeholder in {tag}: {placeholder.decode('ascii')}")
         template = template.replace(placeholder, values[key])
     if b"@MARMISH_" in template or template != source:

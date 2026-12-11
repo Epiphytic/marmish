@@ -7,13 +7,14 @@ fn legacy_fixture(f: &Fixture, suffix: &str) -> (InstallOptions, PathBuf, Vec<Ve
         source_dir: f.source.clone(),
         manifest: f.manifest.clone(),
         manifest_sha256: f.hash,
+        variant_policy: VariantPolicy::Explicit,
     });
     options.bin_dir = root.join("bin");
     fs::create_dir(&options.bin_dir).unwrap();
     let record = legacy::Legacy {
         root: root.clone(),
         version: "0.1.0-experimental.2".into(),
-        target: env!("MARMISH_BUILD_TARGET").into(),
+        target: env!("MARMISH_BUILD_TARGET").replace("-musl", "-gnu"),
         launchers: LAUNCHERS.iter().map(|n| (*n).into()).collect(),
     };
     let runtime = record.version_root();
@@ -63,6 +64,7 @@ fn legacy_install(f: &Fixture, bin: &Path) -> Result<InstallReport> {
         source_dir: f.source.clone(),
         manifest: f.manifest.clone(),
         manifest_sha256: f.hash,
+        variant_policy: VariantPolicy::Explicit,
     });
     options.bin_dir = bin.to_owned();
     run(options)
@@ -292,10 +294,10 @@ fn legacy_wrapper_template_and_path_validation_match_published_contract() {
     let mut v = legacy::Legacy {
         root: "/home/example/old".into(),
         version: "0.1.0-experimental.1".into(),
-        target: env!("MARMISH_BUILD_TARGET").into(),
+        target: env!("MARMISH_BUILD_TARGET").replace("-musl", "-gnu"),
         launchers: vec!["marmish".into()],
     };
-    assert_eq!(v.wrapper("marmish").unwrap(),format!("#!/bin/sh\n# marmish installer format 1\nexec /home/example/old/versions/marmish-0.1.0-experimental.1-{}/bin/marmish \"$@\"\n",env!("MARMISH_BUILD_TARGET")).as_bytes());
+    assert_eq!(v.wrapper("marmish").unwrap(),format!("#!/bin/sh\n# marmish installer format 1\nexec /home/example/old/versions/marmish-0.1.0-experimental.1-{}/bin/marmish \"$@\"\n",v.target).as_bytes());
     v.root = PathBuf::from(std::ffi::OsString::from_vec(b"/home/invalid-\xff".to_vec()));
     assert!(v.validate().is_err());
     v.root = "/home/example/../old".into();

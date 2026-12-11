@@ -8,7 +8,7 @@ import {ArtifactTransport, boundedFile, digest, safeBlobUrl, childEnvironment, R
 import {checkRun, checkTooling, sourceDigest} from './workflow.mjs';
 import {loadInspection} from './release-render.mjs';
 import {verifyEligibility, versionAt} from './eligibility.mjs';
-import {TARGETS, REPOSITORY, HEX40, HEX64, MAX_ASSET, validId, parseVersion, exactKeys, canonicalInventory, releaseNames, requireRelease as need, validateEligibility} from './release-schema.mjs';
+import {TARGETS, STATIC_TARGETS, STATIC_LAYOUT, CANDIDATE_LAYOUTS, MAX_STATIC_PAYLOAD, REPOSITORY, HEX40, MAX_ASSET, validId, parseVersion, exactKeys, canonicalInventory, releaseNames, expectedArtifacts, requireRelease as need, validateEligibility} from './release-schema.mjs';
 const LIMIT = 800 * 1024 * 1024;
 export async function unpack(zip, expected) {
   need(Buffer.isBuffer(zip) && zip.length <= LIMIT, 'archive_bound');
@@ -16,10 +16,7 @@ export async function unpack(zip, expected) {
   need(files.size === expected.length && expected.every(name => files.has(name)), 'invalid_archive');
   return files;
 }
-export function expectedArtifacts(run, attempt) {
-  const suffix = `${run}-${attempt}`;
-  return [`v02-eligibility-${suffix}`, ...TARGETS.flatMap(t => [`v02-candidate-${t}-${suffix}`, `v02-installed-tools-${t}-${suffix}`, `v02-quickstart-${t}-${suffix}`, `v02-provider-${t}-${suffix}`]), `v02-render-tool-${suffix}`, `v02-pinned-bootstrap-${suffix}`];
-}
+export {expectedArtifacts};
 const CANDIDATE_WORKFLOW = '.github/workflows/v02-release.yml';
 const WORKFLOW_LIMIT = 256 * 1024;
 const LAYOUT_MARKER = 'MARMISH_CANDIDATE_LAYOUT';
@@ -45,17 +42,18 @@ export async function candidateLayout(source, git) {
   const next = lines.findIndex((line, index) => index > start && /^[^\s]/.test(line));
   const end = next === -1 ? lines.length : next;
   const marker = lines.findIndex(line => line.includes(LAYOUT_MARKER));
-  need(marker > start && marker < end && lines[marker] === `  ${LAYOUT_MARKER}: split-v1`, 'invalid_candidate_layout');
-  return 'split-v1';
+  const layout = CANDIDATE_LAYOUTS.slice(1).find(layout => lines[marker] === `  ${LAYOUT_MARKER}: ${layout}`);
+  need(marker > start && marker < end && layout, 'invalid_candidate_layout');
+  return layout;
 }
 export function checkJobs(jobs, options) {
-  need(options && ['legacy-v1', 'split-v1'].includes(options.layout) && typeof options.skip === 'boolean', 'invalid_candidate_layout');
+  need(options && CANDIDATE_LAYOUTS.includes(options.layout) && typeof options.skip === 'boolean', 'invalid_candidate_layout');
   need(Array.isArray(jobs), 'invalid_jobs');
   const {layout, skip} = options;
   const runners = ['ubuntu-24.04', 'ubuntu-24.04-arm', 'macos-15'];
   const names = ['release-eligibility', 'render', ...TARGETS.flatMap((t, i) => [
     `package (${runners[i]}, ${t}, ${i === 2 ? 'adhoc, macos=15.0' : 'none, glibc=2.39'})`,
-    ...(layout === 'split-v1' ? [`installed-tools (${runners[i]}, ${t})`] : []),
+    ...(layout !== 'legacy-v1' ? [`installed-tools (${runners[i]}, ${t})`] : []),
     `install-quickstart (${runners[i]}, ${t})`, `provider-qualification (${runners[i]}, ${t})`])];
   if (skip) {
     checkSkippedJobs(jobs, names, layout);
@@ -73,7 +71,7 @@ function checkSkippedJobs(jobs, names, layout) {
   const remaining = jobs.filter(job => job.name !== 'release-eligibility');
   need(remaining.every(job => job.status === 'completed' && job.conclusion === 'skipped'), 'candidate_jobs_incomplete');
   const expected = ['render'];
-  for (const category of ['package', ...(layout === 'split-v1' ? ['installed-tools'] : []), 'install-quickstart','provider-qualification']) {
+  for (const category of ['package', ...(layout !== 'legacy-v1' ? ['installed-tools'] : []), 'install-quickstart','provider-qualification']) {
     const expanded = names.filter(name => name.startsWith(`${category} (`));
     const actual = remaining.filter(job => job.name === category || expanded.includes(job.name));
     const collapsed = actual.length === 1 && actual[0].name === category;
@@ -120,10 +118,11 @@ export function releaseFormats(version) {
 export function checkManifest(bytes, files, version, source, target) {
   need(bytes.length <= 4096, 'manifest_bound');
   const text = bytes.toString('ascii'), lines = text.split('\n');
+  const minimum = STATIC_TARGETS.includes(target) ? 'libc=static' : target.endsWith('darwin') ? 'macos=15.0' : 'glibc=2.39';
   need(Buffer.from(text, 'ascii').equals(bytes) && lines.length === 13 && lines[12] === ''
     && lines[0] === 'marmish-manifest 1' && lines[1] === `version ${version}` && lines[2] === `target ${target}`
     && lines[3] === `commit ${source}` && lines[4] === `signing ${target.endsWith('darwin') ? 'adhoc' : 'none'} notarized=no`
-    && lines[5] === `minimum ${target.endsWith('darwin') ? 'macos=15.0' : 'glibc=2.39'}`
+    && lines[5] === `minimum ${minimum}`
     && lines[6] === `state ${['profile','journal','engine','config','commands'].map((key, i) => `${key}=${releaseFormats(version)[i]}`).join(' ')}` && lines[11] === 'end', 'manifest_provenance');
   for (const [i, prefix] of ['marmish','marmishd','marmish-worker','THIRD-PARTY-LICENSES'].entries()) {
     const name = `${prefix}-${version}-${target}`, payload = files.get(name);
@@ -131,6 +130,56 @@ export function checkManifest(bytes, files, version, source, target) {
     need(match && match[4] === prefix && match[3] === (i === 3 ? '0444' : '0555') && payload
       && payload.length === Number(match[2]) && digest(payload) === match[1], 'manifest_payload');
   }
+}
+const STATIC_IMAGES = {
+  [STATIC_TARGETS[0]]: 'sha256:e43cb585942232ae19e9f351f01fa543038f289a4479ab4e3166eff7fc3ad0d8',
+  [STATIC_TARGETS[1]]: 'sha256:9718100ff7217efa5ca60124454e008f03c5c49bf6b7bdde259f79e020b77c4d',
+};
+const STATIC_CHECKS = ['elf_static', 'unprivileged', 'auto_static', 'explicit_static', 'embedded_unlock',
+  'file_unattended', 'static_server', 'static_client', 'cleanup'];
+const STATIC_TIMING_BOUNDS = {static_startup_ms: 300000, gnu_startup_ms: 300000,
+  static_command_ms: 300000, gnu_command_ms: 300000, static_stream_bytes_per_second: 1000000000,
+  gnu_stream_bytes_per_second: 1000000000};
+const sortedRecord = value => Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+export function checkStaticReport(bytes, {target, source, version, run_id, run_attempt, bootstrap, payload}) {
+  need(bytes.length > 0 && bytes.length <= 8192, 'static_report_bound');
+  let value;
+  try { value = JSON.parse(bytes); } catch { throw new Error('invalid_static_report_json'); }
+  exactKeys(value, ['schema', 'target', 'source_commit', 'version', 'run_id', 'run_attempt', 'image_digest',
+    'bootstrap_sha256', 'static_manifest_sha256', 'gnu_manifest_sha256', 'glibc', 'kernel', 'checks', 'timings'], 'invalid_static_report');
+  const manifest = target => payload.get(`marmish-${version}-${target}.manifest`);
+  need(STATIC_TARGETS.includes(target) && value.schema === 1 && value.target === target && value.source_commit === source
+    && value.version === version && value.run_id === run_id && value.run_attempt === run_attempt
+    && value.image_digest === STATIC_IMAGES[target] && value.glibc === '2.34' && typeof value.kernel === 'string'
+    && value.kernel.length > 0 && value.kernel.length <= 128 && !/[^A-Za-z0-9._+~-]/.test(value.kernel)
+    && value.bootstrap_sha256 === digest(bootstrap)
+    && value.static_manifest_sha256 === digest(manifest(target))
+    && value.gnu_manifest_sha256 === digest(manifest(target.replace(/musl$/, 'gnu'))), 'static_report_binding');
+  exactKeys(value.checks, STATIC_CHECKS, 'static_report_checks');
+  need(STATIC_CHECKS.every(key => value.checks[key] === true), 'static_report_checks');
+  exactKeys(value.timings, Object.keys(STATIC_TIMING_BOUNDS), 'static_report_timings');
+  for (const [key, maximum] of Object.entries(STATIC_TIMING_BOUNDS)) {
+    const number = value.timings[key];
+    need(Number.isSafeInteger(number) && number > 0 && number <= maximum, 'static_report_timings');
+  }
+  const canonical = sortedRecord({...value, checks: sortedRecord(value.checks), timings: sortedRecord(value.timings)});
+  need(Buffer.from(JSON.stringify(canonical) + '\n').equals(bytes), 'noncanonical_static_report');
+}
+async function checkStaticBootstrap(bootstrap, payload, version, source, git) {
+  let template = await git(['show', `${source}:scripts/install-native.sh`], {maxBuffer: 131072});
+  const bindings = [['version', 'VERSION', version],
+    ...['amd64', 'arm64', 'macos', 'amd64_musl', 'arm64_musl'].map((arch, index) => [
+      `sha_${arch}`, `SHA_${arch.toUpperCase()}`,
+      digest(payload.get(`marmish-${version}-${[...TARGETS, ...STATIC_TARGETS][index]}.manifest`))])];
+  for (const [name, key, value] of bindings) {
+    const placeholder = `@MARMISH_${key}@`;
+    const assignment = new RegExp(`^[ \\t]*${name}[ \\t]*=.*$`, 'gm');
+    const lines = template.match(assignment);
+    need(template.split(placeholder).length === 2 && lines?.length === 1
+      && lines[0] === `    ${name}='${placeholder}'`, 'invalid_bootstrap_template');
+    template = template.replace(placeholder, value);
+  }
+  need(!template.includes('@MARMISH_') && Buffer.from(template).equals(bootstrap), 'bootstrap_manifest_binding');
 }
 async function download(transport, artifact, names, context, deadline) {
   need(artifact && !artifact.expired && Number.isSafeInteger(artifact.id) && artifact.id > 0
@@ -178,20 +227,28 @@ export async function inspectCandidate(input, {api, git, transport, harnessDiges
   const jobsReply = await api(`${base}/actions/runs/${input.run_id}/attempts/${input.run_attempt}/jobs?per_page=100`);
   need(jobsReply.total_count === jobsReply.jobs?.length && jobsReply.total_count <= 100, 'jobs_bound');
   const skip = eligibility.decision === 'skip-by-design';
-  checkJobs(jobsReply.jobs, {layout: await candidateLayout(context.source, git), skip});
+  const layout = await candidateLayout(context.source, git), hasStatic = layout === STATIC_LAYOUT;
+  checkJobs(jobsReply.jobs, {layout, skip});
   if (skip) return {skip: true, reason: eligibility.reason};
   need(eligibility.decision === 'build', 'candidate_ineligible');
-  const names = expectedArtifacts(input.run_id, input.run_attempt);
+  const names = expectedArtifacts(input.run_id, input.run_attempt, layout);
   need(artifacts.length === names.length && names.every(n => artifacts.some(a => a.name === n)), 'candidate_artifact_inventory');
   const version = await versionAt(context.source, git);
   need(version === eligibility.version, 'candidate_version_changed');
   const payload = new Map(), reports = [{name: eligibilityName, sha256: digest(eligibilityBytes)}];
-  for (const [index, target] of TARGETS.entries()) {
+  let payloadBytes = 0;
+  const targets = hasStatic ? [...TARGETS, ...STATIC_TARGETS] : TARGETS;
+  for (const [index, target] of targets.entries()) {
     const suffix = `${target}-${input.run_id}-${input.run_attempt}`;
-    const productNames = releaseNames(version).filter(n => n.endsWith(target) || n.endsWith(`${target}.manifest`));
+    const productNames = releaseNames(version, layout).filter(n => n.endsWith(target) || n.endsWith(`${target}.manifest`));
     const product = await take(`v02-candidate-${suffix}`, productNames);
     checkManifest(product.get(`marmish-${version}-${target}.manifest`), product, version, context.source, target);
-    for (const [name, bytes] of product) payload.set(name, bytes);
+    for (const [name, bytes] of product) {
+      payloadBytes += bytes.length;
+      need(bytes.length <= MAX_ASSET && (!hasStatic || payloadBytes <= MAX_STATIC_PAYLOAD), 'candidate_payload_bound');
+      payload.set(name, bytes);
+    }
+    if (STATIC_TARGETS.includes(target)) continue;
     const tooling = await take(`v02-installed-tools-${suffix}`, [`${ROLES[index]}-tooling.json`, 'marmish-installed-check','marmish-installed-fixture']);
     const record = JSON.parse(tooling.get(`${ROLES[index]}-tooling.json`));
     checkTooling(record, ROLES[index], context.source, harnessDigest(context.source));
@@ -205,8 +262,17 @@ export async function inspectCandidate(input, {api, git, transport, harnessDiges
   }
   const bootstrap = (await take(`v02-pinned-bootstrap-${input.run_id}-${input.run_attempt}`, ['install.sh'])).get('install.sh');
   need(bootstrap.length > 0 && bootstrap.length <= 131072, 'bootstrap_bound');
+  if (hasStatic) {
+    await checkStaticBootstrap(bootstrap, payload, version, context.source, git);
+    for (const target of STATIC_TARGETS) {
+      const name = `v02-static-qualification-${target}-${input.run_id}-${input.run_attempt}`;
+      const bytes = (await take(name, ['static-qualification.json'])).get('static-qualification.json');
+      checkStaticReport(bytes, {...context, target, version, bootstrap, payload});
+      reports.push({name, sha256: digest(bytes)});
+    }
+  }
   const renderer = (await take(`v02-render-tool-${input.run_id}-${input.run_attempt}`, ['marmish-release-tool'])).get('marmish-release-tool');
-  const inventory = {schema: 1, repository: REPOSITORY, publisher_sha: context.source, source: context.source, version,
+  const inventory = {schema: hasStatic ? 2 : 1, ...(hasStatic ? {layout} : {}), repository: REPOSITORY, publisher_sha: context.source, source: context.source, version,
     candidate: {run_id: input.run_id, run_attempt: input.run_attempt},
     artifacts: artifacts.map(a => ({id: a.id,name: a.name,digest: a.digest})),
     assets: [...payload].map(([name, bytes]) => ({name,size: bytes.length,sha256: digest(bytes)})),

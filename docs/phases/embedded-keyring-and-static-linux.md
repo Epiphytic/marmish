@@ -120,18 +120,19 @@ regressions to the routine CI subset. Record actual macOS and Linux results.
 At phase start review the exact constrained runner and release contracts.
 Qualify fully static Linux x86-64 and ARM64 Rust musl builds for the CLI,
 daemon and worker, including C dependencies from the current lockfile.
-Choose pinned build tools compatible with the existing self-hosted runner
-capacity. Inspect the actual final ELF files for the absence of an interpreter
+Choose pinned build tools and reuse the existing Linux release runner
+slots to bound additional load. Inspect the actual final ELF files for the absence of an interpreter
 and shared-library dependencies. Execute them in their target environments.
 Avoid imposing a libc dependency through packaging or launcher checks.
 
-Select variants explicitly with `--static` on Linux, using the matching musl
-target, separately pinned manifest and verified release assets. Ordinary
-Linux and macOS selection continues with its current targets. On macOS,
-`--static` returns an unsupported-variant error before downloads. No silent
-variant retry. Existing installations preserve their selected Linux variant
-on upgrade. Design an explicit switch back to the GNU asset and diagnose
-known glibc incompatibilities with the `--static` selection hint. Define the
+On Linux, compare detected glibc with the minimum in the verified GNU manifest
+before downloading GNU executables. A known older glibc selects the matching
+musl target and its separately pinned manifest. Provide `--static` for explicit
+selection and an explicit switch back to GNU. Preserve an existing static
+installation on ordinary upgrades. On macOS, `--static` fails before downloads.
+Unsupported, unreadable or mismatched assets produce bounded diagnostics.
+Test the compiler minimum boundary and avoid treating a general execution
+failure as proof of an old glibc. Define the
 static runtime minimum and manifest grammar from
 verified kernel and architecture evidence. Extend both Rust and shell parsing,
 renderer, candidate inventory and automated GitHub Release publication

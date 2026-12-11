@@ -203,6 +203,10 @@ enum FrontendCommand {
         manifest: Option<PathBuf>,
         #[arg(long, requires = "source_dir")]
         manifest_sha256: Option<String>,
+        #[arg(long, hide = true, requires = "source_dir", value_parser = ["preserve", "compatibility"])]
+        variant_policy: Option<String>,
+        #[arg(long, hide = true, requires = "variant_policy")]
+        expected_selector: Option<String>,
         #[arg(long, conflicts_with = "source_dir")]
         select: Option<String>,
         #[arg(long)]
@@ -970,7 +974,7 @@ fn parse_public(raw: &[OsString]) -> std::result::Result<Args, clap::Error> {
 }
 
 pub fn main(daemon_binary: bool) -> ExitCode {
-    let raw = std::env::args_os().collect::<Vec<_>>();
+    let mut raw = std::env::args_os().collect::<Vec<_>>();
     if raw
         .get(1)
         .is_some_and(|arg| arg == OsStr::new(marmish_stream::copy_protocol::HELPER_ENTRYPOINT))
@@ -999,6 +1003,9 @@ pub fn main(daemon_binary: bool) -> ExitCode {
             }
             _ => marmish_vault::helper::run(),
         };
+    }
+    if !daemon_binary && raw.len() == 1 {
+        raw.push(OsString::from("--help"));
     }
     let mut args = match parse_public(&raw) {
         Ok(args) => args,

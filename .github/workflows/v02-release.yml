@@ -27,7 +27,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   MARMISH_NATIVE_TOOLCHAIN: '1'
-  MARMISH_CANDIDATE_LAYOUT: split-v1
+  MARMISH_CANDIDATE_LAYOUT: split-static-v2
 
 jobs:
   release-eligibility:
@@ -54,6 +54,11 @@ jobs:
           SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
           ELIGIBILITY_REPORT: ${{ runner.temp }}/eligibility.json
         run: node tools/v02-actions/eligibility.mjs
+      - name: Bind static release workflow to the reviewed source
+        if: steps.eligibility.outputs.decision == 'build' && !inputs.caveated_release
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
+        run: git diff --quiet "$GITHUB_SHA" "$SOURCE_COMMIT" -- .github/workflows/v02-release.yml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -82,7 +87,7 @@ jobs:
             signing: adhoc
             minimum: macos=15.0
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       MARMISH_BUILD_COMMIT: ${{ inputs.source_commit || github.sha }}
     steps:
@@ -249,6 +254,26 @@ jobs:
           path: target/release/marmish-release-tool
           if-no-files-found: error
           retention-days: 14
+      - name: Build and inspect the native static Linux variant
+        id: static-product
+        if: runner.os == 'Linux' && !inputs.caveated_release
+        env:
+          GNU_TARGET: ${{ matrix.target }}
+        run: |
+          bash scripts/v02-build-static.sh "$RUNNER_TEMP/static-build" "$RUNNER_TEMP/static-assets" \
+            "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+          printf 'target=%s-musl\n' "${GNU_TARGET%-gnu}" >> "$GITHUB_OUTPUT"
+      - name: Preserve the static product separately
+        if: runner.os == 'Linux' && !inputs.caveated_release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: v02-candidate-${{ steps.static-product.outputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/static-assets/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove static build intermediates before native cache maintenance
+        if: always() && runner.os == 'Linux' && !inputs.caveated_release
+        run: rm -rf -- "$RUNNER_TEMP/static-build"
       - name: Record dependency build sizes
         if: ${{ always() && !inputs.caveated_release }}
         shell: bash
@@ -345,6 +370,8 @@ jobs:
             .github/workflows/streaming-installed.yml .github/workflows/v02-installed.yml .github/workflows/v02-version-lifecycle.yml \
             tools/marmish_v02_lifecycle_build.py tools/test_marmish_v02_lifecycle_build.py tools/marmish_native_https_check.py \
             tools/marmish_native_keychain_check.py tools/marmish_native_quickstart_check.py \
+            tools/marmish_embedded_runtime_check.py \
+            tools/marmish_static_qualification.py \
             tools/test_marmish_native_inspection.py \
             tools/marmish_native_licenses.py tools/test_marmish_native_licenses.py tools/release-version-vectors.json \
             | shasum -a 256 | cut -d ' ' -f 1)
@@ -388,10 +415,12 @@ jobs:
         with:
           name: v02-render-tool-${{ github.run_id }}-${{ github.run_attempt }}
           path: tool
-      - name: Verify complete provenance tuple and render three pinned manifests
+      - name: Verify complete provenance tuple and render the pinned manifests
         run: |
           chmod 0555 tool/marmish-release-tool
-          tool/marmish-release-tool render --assets-dir "$PWD/assets" --output "$PWD/install.sh"
+          flags=()
+          if [ "${{ inputs.caveated_release }}" != true ]; then flags+=(--with-static); fi
+          tool/marmish-release-tool render --assets-dir "$PWD/assets" --output "$PWD/install.sh" "${flags[@]}"
           sh -n install.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -413,7 +442,9 @@ jobs:
           - runner: macos-15
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 35
+    env:
+      MARMISH_BUILD_COMMIT: ${{ inputs.source_commit || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -449,6 +480,43 @@ jobs:
         with:
           name: v02-quickstart-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/quickstart*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Resolve the matching static Linux target
+        id: static-target
+        if: runner.os == 'Linux'
+        env:
+          GNU_TARGET: ${{ matrix.target }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$MARMISH_BUILD_COMMIT"
+          case "$GNU_TARGET:$(uname -m)" in
+            x86_64-unknown-linux-gnu:x86_64|aarch64-unknown-linux-gnu:aarch64) ;;
+            *) exit 1 ;;
+          esac
+          printf 'target=%s-musl\n' "${GNU_TARGET%-gnu}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: runner.os == 'Linux'
+        with:
+          name: v02-candidate-${{ steps.static-target.outputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-static
+      - name: Qualify installed static Linux and GNU interoperability
+        if: runner.os == 'Linux'
+        timeout-minutes: 25
+        env:
+          STATIC_TARGET: ${{ steps.static-target.outputs.target }}
+          TEST_RELAY: ${{ vars.MARMISH_RELEASE_TEST_RELAY || 'wss://relay.us.whitenoise.chat/' }}
+        run: |
+          python3 tools/marmish_static_qualification.py \
+            --bootstrap "$PWD/candidate-bootstrap/install.sh" \
+            --gnu-assets "$PWD/candidate-assets" --static-assets "$PWD/candidate-static" \
+            --target "$STATIC_TARGET" --source "$MARMISH_BUILD_COMMIT" \
+            --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --relay "$TEST_RELAY" \
+            --report "$RUNNER_TEMP/static-qualification.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.os == 'Linux'
+        with:
+          name: v02-static-qualification-${{ steps.static-target.outputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/static-qualification.json
           if-no-files-found: error
           retention-days: 14
   provider-qualification:
