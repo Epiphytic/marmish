@@ -1,6 +1,6 @@
 //! Local consuming quiescence proof for owned fixture state.
 use crate::launcher::{FrontendGuard, IoGuard, JobGuard, StateRoot};
-use crate::{platform, store::Store, EngineError, InvocationState, JobId, Result};
+use crate::{EngineError, InvocationState, JobId, Result, platform, store::Store};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -9,7 +9,7 @@ use std::time::Duration;
 pub struct CleanupGuard {
     _root: StateRoot,
     _frontend: FrontendGuard,
-    _locks: Vec<(JobGuard, IoGuard)>,
+    locks: Vec<(JobGuard, IoGuard)>,
     migration: Option<(crate::NativeBinding, [u8; 32])>,
 }
 impl CleanupGuard {
@@ -21,7 +21,7 @@ impl CleanupGuard {
         Self {
             _root: root,
             _frontend: frontend,
-            _locks: locks,
+            locks,
             migration: None,
         }
     }
@@ -43,6 +43,15 @@ impl CleanupGuard {
     }
 }
 
+impl Drop for CleanupGuard {
+    fn drop(&mut self) {
+        while let Some((job, io)) = self.locks.pop() {
+            drop(io);
+            drop(job);
+        }
+    }
+}
+
 fn terminal(store: &mut Store, jobs: &[JobId]) -> Result<()> {
     for job in jobs {
         if store.job_state(*job)? != InvocationState::Exited {
@@ -51,7 +60,7 @@ fn terminal(store: &mut Store, jobs: &[JobId]) -> Result<()> {
         if let Some(recorded) = store.worker_identity(*job)? {
             match platform::process_identity(recorded.pid) {
                 Ok(actual) if crate::launcher::same_identity(&recorded, &actual) => {
-                    return Err(EngineError::Busy)
+                    return Err(EngineError::Busy);
                 }
                 Ok(_) | Err(EngineError::WorkerUnavailable) => (),
                 Err(error) => return Err(error),

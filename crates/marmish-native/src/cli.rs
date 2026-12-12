@@ -220,11 +220,15 @@ enum FrontendCommand {
         #[arg(long)]
         bin_dir: PathBuf,
     },
+    /// Remove the installed launchers and deactivate Marmish.
     Uninstall {
         #[arg(long)]
-        prefix: PathBuf,
+        prefix: Option<PathBuf>,
         #[arg(long)]
-        bin_dir: PathBuf,
+        bin_dir: Option<PathBuf>,
+        /// Confirm binary removal without an interactive prompt.
+        #[arg(long)]
+        yes: bool,
     },
     /// Create or update this named identity and its offline command configuration.
     Setup {
@@ -984,8 +988,12 @@ pub fn main(daemon_binary: bool) -> ExitCode {
     // The provider helper has its own private protocol; validate its canonical
     // executable before entering it, without parsing public CLI arguments.
     let helper_action = raw.get(1).map(OsString::as_os_str);
-    if matches!(helper_action, Some(value) if value == OsStr::new("_vault-helper") || value == OsStr::new("_vault-authorize") || value == OsStr::new("_vault-verify-authorization"))
-    {
+    if helper_action.and_then(OsStr::to_str).is_some_and(|value| {
+        matches!(
+            value,
+            "_vault-helper" | "_vault-authorize" | "_vault-verify-authorization" | "_vault-purge"
+        )
+    }) {
         if let Err(error) = crate::validate_executable_layout() {
             eprintln!("marmish: {error}");
             return ExitCode::from(255);
@@ -1000,6 +1008,9 @@ pub fn main(daemon_binary: bool) -> ExitCode {
                 marmish_vault::helper::run_authorization(
                     marmish_vault::helper::AuthorizationMode::Verify,
                 )
+            }
+            Some(value) if value == OsStr::new("_vault-purge") => {
+                marmish_vault::helper::run_purge()
             }
             _ => marmish_vault::helper::run(),
         };

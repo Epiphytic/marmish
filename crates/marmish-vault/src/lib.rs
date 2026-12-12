@@ -4,6 +4,7 @@ use std::fmt;
 use zeroize::Zeroizing;
 
 pub mod helper;
+mod purge;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Namespace {

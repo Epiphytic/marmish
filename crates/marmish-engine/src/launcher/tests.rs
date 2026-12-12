@@ -79,6 +79,40 @@ fn root_locks_are_ofd_and_presence_does_not_acquire() {
 }
 
 #[test]
+fn interrupted_purge_checks_the_engine_directory_and_retains_worker_locks() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let path = temp.path().join("state");
+    let root = StateRoot::open(&path).unwrap();
+    let identity = root.identity().unwrap();
+    let job = JobId([1; 16]);
+    root.prepare_job(job, &WorkerCredential([2; 32])).unwrap();
+    assert!(matches!(
+        StateRoot::lock_purge_remainder(&path, (identity.0, identity.1 ^ 1)),
+        Err(EngineError::UnsafePath)
+    ));
+    let held = root.lock_job(job).unwrap();
+    assert!(matches!(
+        StateRoot::lock_purge_remainder(&path, identity),
+        Err(EngineError::Busy)
+    ));
+    drop(held);
+
+    let partial = temp.path().join("partial");
+    let partial_root = StateRoot::open(&partial).unwrap();
+    let job_path = partial.join("jobs").join(job_hex(job));
+    partial_root
+        .prepare_job(job, &WorkerCredential([2; 32]))
+        .unwrap();
+    std::fs::remove_file(job_path.join("io.lock")).unwrap();
+    let _guard =
+        StateRoot::lock_purge_remainder(&partial, partial_root.identity().unwrap()).unwrap();
+    assert!(matches!(partial_root.lock_job(job), Err(EngineError::Busy)));
+    assert!(!job_path.join("io.lock").exists());
+    assert!(!partial.join("engine.sqlite3").exists());
+}
+
+#[test]
 fn private_modes_and_symlinks_are_rejected() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -305,11 +339,12 @@ fn storage_bootstrap_staging_recovery_and_missing_key_refusal() {
     std::fs::remove_file(root.path.join("engine.key")).unwrap();
     assert!(root.initialize_storage(&guard).is_err());
     assert!(!root.path.join("engine.key").exists());
-    assert!(root
-        .path
-        .join("jobs")
-        .join(job_hex(JobId([8; 16])))
-        .is_dir());
+    assert!(
+        root.path
+            .join("jobs")
+            .join(job_hex(JobId([8; 16])))
+            .is_dir()
+    );
 }
 
 #[test]
@@ -403,9 +438,10 @@ fn journal_only_expiry_remainder_is_removed_but_not_opened() {
     let io = root.lock_io(job).unwrap();
     let dir = root.job_dir(job).unwrap();
     drop(root.file(&dir, "stdout.db-journal", true).unwrap());
-    assert!(root
-        .prepare_spool_db(job, Stream::Stdout, true, &io)
-        .is_err());
+    assert!(
+        root.prepare_spool_db(job, Stream::Stdout, true, &io)
+            .is_err()
+    );
     assert!(!exists_at(&dir, "stdout.db").unwrap());
     root.expire_spool(job, &io).unwrap();
     assert!(!exists_at(&dir, "stdout.db-journal").unwrap());
