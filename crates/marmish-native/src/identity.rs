@@ -8,7 +8,7 @@ use std::{
     fs::{self, DirBuilder, File, OpenOptions},
     io::{Read, Write},
     os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
+        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
         io::AsRawFd,
     },
     path::{Path, PathBuf},
@@ -20,6 +20,9 @@ use std::{
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
+
+mod purge;
+pub(crate) use purge::remove_profile;
 
 pub(crate) const PROFILE_FORMAT: u8 = 2;
 const MANIFEST_LIMIT: u64 = 8192;
@@ -542,44 +545,7 @@ impl ProfileLease {
     /// Explicit fixture cleanup after the daemon and its transport have stopped.
     /// Never recursively removes runtime contents; the profile lease remains held.
     pub fn cleanup_runtime(&self) -> Result<()> {
-        match fs::symlink_metadata(&self.runtime) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(e.into()),
-            Ok(_) => (),
-        }
-        if socket_path_for(
-            self.root
-                .parent()
-                .ok_or(Error::Identity("unsafe_profile_path"))?,
-            &self.name,
-        )? != self.socket_path()
-        {
-            return Err(Error::Identity("runtime_collision"));
-        }
-        for entry in fs::read_dir(&self.runtime)? {
-            let entry = entry?;
-            if entry.file_name() != "binding.json" && entry.file_name() != "s" {
-                return Err(Error::Identity("unexpected_runtime_file"));
-            }
-        }
-        let socket = self.socket_path();
-        match fs::symlink_metadata(&socket) {
-            Ok(m) => {
-                if !m.file_type().is_socket()
-                    || m.uid() != unsafe { libc::geteuid() }
-                    || m.nlink() != 1
-                    || m.mode() & 0o777 != 0o600
-                {
-                    return Err(Error::Identity("unsafe_runtime_socket"));
-                }
-                fs::remove_file(&socket)?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(e.into()),
-        }
-        fs::remove_file(self.runtime.join("binding.json"))?;
-        fs::remove_dir(&self.runtime)?;
-        Ok(())
+        cleanup_bound_runtime(&self.runtime, &self.root, &self.profile_id, false)
     }
     pub fn mark_ready(&mut self, opened: &crate::mdk_adapter::OpenedAccountBinding) -> Result<()> {
         if opened.profile_id() != self.profile_id || Some(opened.public_key()) != self.public_key()
@@ -619,7 +585,11 @@ pub fn socket_path_for(base: &Path, name: &str) -> Result<PathBuf> {
         unsafe { libc::geteuid() },
         m.profile_id
     ));
-    check_dir(&runtime)?;
+    checked_runtime_socket(&runtime, &root, &m.profile_id)
+}
+
+fn checked_runtime_socket(runtime: &Path, root: &Path, profile_id: &str) -> Result<PathBuf> {
+    check_dir(runtime)?;
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Binding {
@@ -633,7 +603,7 @@ pub fn socket_path_for(base: &Path, name: &str) -> Result<PathBuf> {
         .read_to_end(&mut bytes)?;
     let binding: Binding =
         serde_json::from_slice(&bytes).map_err(|_| Error::Identity("runtime_collision"))?;
-    if binding.format != 2 || binding.profile_id != m.profile_id || binding.root != root {
+    if binding.format != 2 || binding.profile_id != profile_id || binding.root != root {
         return Err(Error::Identity("runtime_collision"));
     }
     let socket = runtime.join("s");
@@ -642,6 +612,60 @@ pub fn socket_path_for(base: &Path, name: &str) -> Result<PathBuf> {
     }
     Ok(socket)
 }
+
+fn cleanup_bound_runtime(
+    runtime: &Path,
+    root: &Path,
+    profile_id: &str,
+    allow_empty: bool,
+) -> Result<()> {
+    use crate::native_install::anchored::Anchors;
+    let anchors = Anchors::default();
+    let runtime_parent = runtime
+        .parent()
+        .ok_or(Error::Identity("runtime_collision"))?;
+    let runtime = runtime_parent.canonicalize()?.join(
+        runtime
+            .file_name()
+            .ok_or(Error::Identity("runtime_collision"))?,
+    );
+    let directory = match anchors.directory(&runtime) {
+        Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        result => result?,
+    };
+    use crate::owned_tree::{entry_names, entry_stat, fd_stat, safe_entry};
+    safe_entry(&fd_stat(&directory)?, true)?;
+    let entries = entry_names(&directory)?;
+    if entries.is_empty() && allow_empty {
+        // The previous attempt can be interrupted between these two unlinks.
+        // The empty, private directory contains no data to preserve.
+        return anchors.unlink(&runtime, true);
+    }
+    let socket = checked_runtime_socket(&runtime, root, profile_id)?;
+    for entry in entries {
+        match entry.as_c_str() {
+            name if name == c"binding.json" => (),
+            name if name == c"s" => {
+                let metadata = entry_stat(&directory, name)?;
+                if metadata.st_mode & libc::S_IFMT != libc::S_IFSOCK
+                    || metadata.st_uid != unsafe { libc::geteuid() }
+                    || metadata.st_nlink != 1
+                    || metadata.st_mode & 0o777 != 0o600
+                {
+                    return Err(Error::Identity("unsafe_runtime_socket"));
+                }
+            }
+            _ => return Err(Error::Identity("unexpected_runtime_file")),
+        }
+    }
+    match anchors.unlink(&socket, false) {
+        Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => (),
+        result => result?,
+    }
+    anchors.unlink(&runtime.join("binding.json"), false)?;
+    anchors.unlink(&runtime, true)
+}
+
 fn validate_manifest(m: &Manifest, name: &str) -> Result<()> {
     if m.format != PROFILE_FORMAT {
         return Err(Error::Storage("incompatible_state"));
@@ -953,6 +977,7 @@ enum HelperKind {
     Ordinary,
     Authorize,
     Verify,
+    Purge,
 }
 impl HelperKind {
     fn argument(self) -> &'static str {
@@ -960,6 +985,7 @@ impl HelperKind {
             Self::Ordinary => "_vault-helper",
             Self::Authorize => "_vault-authorize",
             Self::Verify => "_vault-verify-authorization",
+            Self::Purge => "_vault-purge",
         }
     }
 }
@@ -1069,7 +1095,11 @@ fn controlled_helper_exchange(
             if status.code() == Some(124) {
                 result = Err(Error::Timeout);
             } else if status.code().is_none() {
-                result = Err(Error::Identity("keychain_authorize_interrupted"));
+                result = Err(Error::Identity(if matches!(kind, HelperKind::Purge) {
+                    "keychain_purge_interrupted"
+                } else {
+                    "keychain_authorize_interrupted"
+                }));
             }
         }
         let _ = child.kill();

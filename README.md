@@ -541,6 +541,26 @@ format 7, even without file copy; v0.2.3 cannot open that journal. Preserve
 private state and restore only a compatible backup or use a separate profile;
 never change format markers to force access.
 
+## Uninstall
+
+Run `marmish uninstall` from a terminal. The confirmation defaults to No.
+The default binary prefix is `~/.local/share/marmish-native`, and the default
+launcher directory is `~/.local/bin` on macOS and Linux. A confirmed binary
+uninstall removes the launchers and deactivates the installed version. Verified
+rollback versions remain available. A second prompt defaults to keeping your
+keys, configuration and local history. Answer yes there to erase the selected
+profile. Use `marmish -i NAME uninstall` to select a named profile. Stop that
+profile’s daemon and commands before erasing it. If erasure fails, rerun the
+same command to retry. For a keychain-backed profile, restore access to the
+original unlocked keychain before retrying. Keep the remaining Marmish key
+items in that keychain so an interrupted removal can verify its progress.
+
+For a binary-only uninstall without a prompt, use `marmish uninstall --yes`.
+If you installed to custom locations, pass the original `--prefix` and
+`--bin-dir` together. That explicit form is also noninteractive. The profile
+directory under `~/Library/Application Support/Marmish/v2` on macOS
+contains identity state. Use the binary prefix for uninstall.
+
 ## Release process
 
 An explicit, reviewed native Cargo version bump on `master` starts candidate

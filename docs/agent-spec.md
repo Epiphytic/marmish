@@ -851,8 +851,18 @@ Native setup is offline and uses installed product entrypoints for identity,
 role, trust and grant configuration. Installation does not initialize identities.
 
 Versioned installations use owned receipts and checked filesystem transactions;
-selecting a retained version reverifies it. Uninstall removes owned launchers
-while preserving identity/config/database state and installed version contents.
+selecting a retained version reverifies it. Bare uninstall uses the native
+bootstrap defaults and prompts on the foreground terminal with No as the
+default. A missing native receipt is an inactive result with no writes.
+The explicit two-path form and `--yes` provide binary-only automation.
+Binary removal deactivates the install and removes owned launchers while
+preserving verified installed versions. A separate default-No prompt can erase
+the keys, configuration and local history for the selected profile only.
+Erasure requires an inactive profile and keeps sibling profiles and unrelated
+keychain items. The purge record blocks reopening a partially erased profile
+and lets the user retry via uninstall. A Linux native keychain retry verifies
+the same keyring collections and exact items, even after a Secret Service
+restart. Unlock those collections before retrying.
 Rollback selection does not imply older binaries can read newer state. Unsupported
 formats refuse before profile opening; no compatibility marker is rewritten to
 force acceptance. Runtime requires the installed sibling marmish-worker.

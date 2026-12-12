@@ -1,3 +1,4 @@
+pub use crate::purge::{PurgeProof, PurgePurpose, PurgeRequest, PurgeResponse};
 use crate::{Error, KeyRef, Label, Metadata, Namespace, Purpose, Secret, Vault};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -476,6 +477,36 @@ pub fn run() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(_) | Err(_) => ExitCode::FAILURE,
+    }
+}
+
+/// Remove exact, previously verified named v2 entries without platform UI.
+pub fn run_purge() -> ExitCode {
+    let result = harden()
+        .map_err(crate::purge::Failure::from)
+        .and_then(|()| {
+            let mut bytes = Vec::with_capacity(REQUEST_LIMIT + 1);
+            std::io::stdin()
+                .lock()
+                .take((REQUEST_LIMIT + 1) as u64)
+                .read_to_end(&mut bytes)
+                .map_err(|_| Error::Malformed)?;
+            if bytes.len() > REQUEST_LIMIT {
+                return Err(Error::Malformed.into());
+            }
+            serde_json::from_slice(&bytes).map_err(|_| Error::Malformed.into())
+        })
+        .and_then(crate::purge::execute);
+    let success = result.is_ok();
+    let response = result.unwrap_or_else(|failure| PurgeResponse::Failure {
+        version: 1,
+        error: failure.category().into(),
+    });
+    match serialize_response(&response, REQUEST_LIMIT) {
+        Ok(bytes) if std::io::stdout().lock().write_all(&bytes).is_ok() && success => {
+            ExitCode::SUCCESS
+        }
+        _ => ExitCode::FAILURE,
     }
 }
 

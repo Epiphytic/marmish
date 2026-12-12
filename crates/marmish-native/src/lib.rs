@@ -35,6 +35,7 @@ mod native_install;
 mod native_manifest;
 mod native_preflight;
 mod native_setup;
+mod owned_tree;
 
 mod command_srv;
 mod native_layout;

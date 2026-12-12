@@ -158,11 +158,11 @@ fn proposed(mut old: Option<Value>, o: &SetupOptions) -> Result<(Value, bool, Se
     }
     Ok((value, changed, role))
 }
-struct Tty {
+pub(crate) struct Tty {
     file: File,
 }
 impl Tty {
-    fn open() -> Result<Self> {
+    pub(crate) fn open() -> Result<Self> {
         let f = OpenOptions::new()
             .read(true)
             .write(true)
@@ -176,6 +176,10 @@ impl Tty {
             return Err(Error::Invalid("no_tty"));
         }
         Ok(Self { file: f })
+    }
+    pub(crate) fn confirm(&mut self, prompt: &str) -> Result<bool> {
+        let answer = self.line(prompt)?;
+        Ok(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes"))
     }
     fn line(&mut self, prompt: &str) -> Result<String> {
         self.file.write_all(prompt.as_bytes())?;

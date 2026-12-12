@@ -1,5 +1,5 @@
 //! Unix same-user launch and directory-relative private storage primitives.
-use crate::cipher::{StorageKeys, KEY_MAGIC};
+use crate::cipher::{KEY_MAGIC, StorageKeys};
 use crate::model::*;
 use crate::platform;
 use crate::store::{AccountSpec, OrphanPage, ProcessIdentity, WorkerCredential};
@@ -212,6 +212,18 @@ pub(crate) fn parse_job(value: &OsStr) -> Result<JobId> {
         id[index] = digit(pair[0]) * 16 + digit(pair[1]);
     }
     Ok(JobId(id))
+}
+
+/// Retains the existing engine lifetime locks until interrupted removal finishes.
+pub struct ResumedCleanupGuard {
+    locks: Vec<File>,
+    _directory: File,
+}
+
+impl Drop for ResumedCleanupGuard {
+    fn drop(&mut self) {
+        while self.locks.pop().is_some() {}
+    }
 }
 
 impl StateRoot {
@@ -486,7 +498,15 @@ impl StateRoot {
         Ok(dir)
     }
     pub fn lock_frontend(&self) -> Result<FrontendGuard> {
-        let file = self.file(&self.directory, "frontend.lock", true)?;
+        self.lock_frontend_inner(true)
+    }
+
+    pub(crate) fn lock_existing_frontend(&self) -> Result<FrontendGuard> {
+        self.lock_frontend_inner(false)
+    }
+
+    fn lock_frontend_inner(&self, create: bool) -> Result<FrontendGuard> {
+        let file = self.file(&self.directory, "frontend.lock", create)?;
         platform::lock_exclusive(&file).map_err(|error| {
             if matches!(error, EngineError::Busy) {
                 EngineError::AlreadyOpen
@@ -500,6 +520,76 @@ impl StateRoot {
             root: (meta.dev(), meta.ino()),
         })
     }
+    pub(crate) fn lock_purge_remainder(
+        path: &Path,
+        expected: (u64, u64),
+    ) -> Result<ResumedCleanupGuard> {
+        fn retain_lock(
+            locks: &mut ResumedCleanupGuard,
+            directory: &File,
+            name: &str,
+            owner: u32,
+        ) -> Result<()> {
+            if !exists_at(directory, name)? {
+                return Ok(());
+            }
+            let file = openat(
+                directory,
+                OsStr::new(name),
+                libc::O_RDWR | libc::O_NONBLOCK,
+                0,
+            )?;
+            let meta = file.metadata().map_err(io_error)?;
+            private(&meta, owner, false)?;
+            if meta.nlink() != 1 {
+                return Err(EngineError::UnsafePath);
+            }
+            platform::lock_exclusive(&file)?;
+            locks.locks.push(file);
+            Ok(())
+        }
+
+        let owner = uid()?;
+        let directory = directory_path(&platform::state_path(path)?, owner, false)?;
+        platform::validate_storage(&directory)?;
+        let meta = directory.metadata().map_err(io_error)?;
+        if (meta.dev(), meta.ino()) != expected {
+            return Err(EngineError::UnsafePath);
+        }
+        let mut locks = ResumedCleanupGuard {
+            locks: Vec::new(),
+            _directory: directory.try_clone().map_err(io_error)?,
+        };
+        retain_lock(&mut locks, &directory, "frontend.lock", owner)?;
+        if !exists_at(&directory, "jobs")? {
+            return Ok(locks);
+        }
+        let jobs = openat(
+            &directory,
+            OsStr::new("jobs"),
+            libc::O_RDONLY | libc::O_DIRECTORY,
+            0,
+        )?;
+        private(&jobs.metadata().map_err(io_error)?, owner, true)?;
+        let mut names = BTreeSet::new();
+        for name in platform::DirectoryEntries::open(&jobs)? {
+            let name = name?;
+            parse_job(&name)?;
+            names.insert(name);
+            if names.len() > 256 {
+                return Err(EngineError::QuotaExceeded);
+            }
+        }
+        platform::cleanup_descriptor_budget(names.len())?;
+        for name in names {
+            let job = openat(&jobs, &name, libc::O_RDONLY | libc::O_DIRECTORY, 0)?;
+            private(&job.metadata().map_err(io_error)?, owner, true)?;
+            retain_lock(&mut locks, &job, "worker.lock", owner)?;
+            retain_lock(&mut locks, &job, "io.lock", owner)?;
+        }
+        Ok(locks)
+    }
+
     pub fn prepare_job(&self, job: JobId, credential: &WorkerCredential) -> Result<()> {
         let name = CString::new(job_hex(job)).map_err(|_| EngineError::UnsafePath)?;
         if unsafe { libc::mkdirat(self.jobs.as_raw_fd(), name.as_ptr(), 0o700) } == -1 {
@@ -1334,7 +1424,7 @@ impl StateRoot {
         self.marker_matches("engine.native.json", binding)
     }
     fn publish_native(&self, binding: &crate::NativeBinding, allow_torn: bool) -> Result<()> {
-        use crate::fault::{fault_point, FaultPoint};
+        use crate::fault::{FaultPoint, fault_point};
         if exists_at(&self.directory, "engine.native.json")? {
             self.marker_matches("engine.native.json", binding)?;
             if exists_at(&self.directory, ".engine.native.pending")? {
@@ -1424,7 +1514,7 @@ impl StateRoot {
         binding: &crate::NativeBinding,
         fingerprint: &[u8; 32],
     ) -> Result<()> {
-        use crate::fault::{fault_point, FaultPoint};
+        use crate::fault::{FaultPoint, fault_point};
         self.check_frontend(guard)?;
         if exists_at(&self.directory, ".engine.key.pending")? {
             return Err(EngineError::StorageFailure);

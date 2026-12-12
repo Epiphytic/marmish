@@ -35,8 +35,23 @@ pub(super) fn release_info() -> Result<u8> {
     );
     Ok(0)
 }
+fn uninstall_paths(prefix: Option<&Path>, bin_dir: Option<&Path>) -> Result<(PathBuf, PathBuf)> {
+    if let (Some(prefix), Some(bin_dir)) = (prefix, bin_dir) {
+        return Ok((prefix.to_owned(), bin_dir.to_owned()));
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or(Error::Invalid("unsafe_install_path"))?;
+    Ok((
+        prefix.map_or_else(|| home.join(".local/share/marmish-native"), Path::to_owned),
+        bin_dir.map_or_else(|| home.join(".local/bin"), Path::to_owned),
+    ))
+}
+
 pub(super) fn install(args: &Args) -> Result<u8> {
     use crate::native_install::VariantPolicy;
+    let mut remove_profile = None;
     let action = match &args.command {
         Some(FrontendCommand::Install {
             source_dir,
@@ -82,22 +97,71 @@ pub(super) fn install(args: &Args) -> Result<u8> {
             prefix.clone(),
             bin_dir.clone(),
         )),
-        Some(FrontendCommand::Uninstall { prefix, bin_dir }) => Some((
-            crate::native_install::InstallAction::Uninstall,
-            prefix.clone(),
-            bin_dir.clone(),
-        )),
+        Some(FrontendCommand::Uninstall { prefix, bin_dir, yes }) => {
+            let confirm = !yes && (prefix.is_none() || bin_dir.is_none());
+            let (prefix, bin_dir) = uninstall_paths(prefix.as_deref(), bin_dir.as_deref())?;
+            if confirm {
+                let mut tty = crate::native_setup::Tty::open().inspect_err(|_| {
+                    eprintln!("Marmish needs a foreground terminal to confirm uninstall. Use marmish uninstall --yes for binary-only removal with the same path options.");
+                })?;
+                if !tty.confirm(&format!(
+                    "Uninstall Marmish from {prefix:?} and remove its launchers from {bin_dir:?}? [y/N]: "
+                ))? {
+                    println!("Uninstall cancelled.");
+                    return Ok(0);
+                }
+                crate::identity::validate_name(&args.identity)?;
+                let base = super::state_dir(args.state_dir.clone())?;
+                let profile = base.join(&args.identity);
+                if tty.confirm(&format!(
+                    "Erase the keys, configuration and local history for {profile:?}? [y/N]: "
+                ))? {
+                    remove_profile = Some(base);
+                }
+            }
+            Some((crate::native_install::InstallAction::Uninstall, prefix, bin_dir))
+        }
         _ => None,
     }
     .ok_or(Error::Invalid("install_arguments"))?;
-    let report = crate::native_install::run(crate::native_install::InstallOptions {
+    let options = crate::native_install::InstallOptions {
         action: action.0,
         prefix: action.1,
         bin_dir: action.2,
         state_dir: args.state_dir.clone(),
         debug: args.debug,
-    })
+    };
+    let mut erased = false;
+    let report = if let Some(base) = remove_profile {
+        crate::native_install::run_with_purge(
+            options,
+            Some(|| {
+                let result = (|| {
+                    let layout = crate::native_layout::resolve(&std::env::current_exe()?)?;
+                    tokio::task::block_in_place(|| {
+                        crate::identity::remove_profile(&base, &args.identity, &layout.helper)
+                    })
+                })();
+                match &result {
+                    Ok(Some(_)) => {
+                        erased = true;
+                        eprintln!("Local profile keys and configuration erased.");
+                    }
+                    Ok(None) => eprintln!("There was no local profile to erase."),
+                    Err(_) => eprintln!(
+                        "Profile removal did not finish. Re-run the same interactive uninstall command and confirm both prompts to retry."
+                    ),
+                }
+                result
+            }),
+        )
+    } else {
+        crate::native_install::run(options)
+    }
     .inspect_err(|error| {
+        if erased {
+            eprintln!("Retry binary removal with marmish uninstall --yes and the same path options.");
+        }
         if matches!(error, Error::Invalid("install_variant_changed")) {
             eprintln!("The active Marmish installation changed. Retry the installer or select the Linux variant with --static or --dynamic.");
         }
