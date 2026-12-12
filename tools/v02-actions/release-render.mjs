@@ -35,7 +35,8 @@ export async function reproduce(root, expected, output, env, execute = execFileS
   await fs.mkdir(output,{mode:0o700});
   await fs.chmod(checked.renderer,0o555);
   const target = path.join(output,'install.sh');
-  execute(checked.renderer,['render','--assets-dir',path.join(root,'assets'),'--output',target],
+  execute(checked.renderer,['render','--assets-dir',path.join(root,'assets'),'--output',target,
+    ...(checked.inventory.schema === 2 ? ['--with-static'] : [])],
     {env:rendererEnvironment(env),timeout:60000,killSignal:'SIGKILL',maxBuffer:4096,stdio:['ignore','pipe','pipe']});
   const rendered = await readPublicFile(target,131072);
   need(rendered.equals(checked.bootstrap), 'renderer_reproduction_mismatch');

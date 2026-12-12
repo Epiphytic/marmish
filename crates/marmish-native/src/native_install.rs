@@ -48,12 +48,18 @@ pub(crate) enum InstallAction {
         source_dir: PathBuf,
         manifest: PathBuf,
         manifest_sha256: [u8; 32],
+        variant_policy: VariantPolicy,
     },
     Select {
         version: String,
     },
     Status,
     Uninstall,
+}
+pub(crate) enum VariantPolicy {
+    Explicit,
+    Preserve,
+    Compatibility { expected_selector: Option<String> },
 }
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -360,6 +366,52 @@ fn selector(prefix: &Path, allowed: &[Option<String>]) -> Result<()> {
     let meta = fs::symlink_metadata(current)?;
     if meta.uid() != unsafe { libc::geteuid() } {
         return Err(invalid("install_recovery_required"));
+    }
+    Ok(())
+}
+fn validate_variant_policy(
+    receipt: &Receipt,
+    incoming: &Manifest,
+    policy: &VariantPolicy,
+    legacy: bool,
+) -> Result<()> {
+    if matches!(policy, VariantPolicy::Explicit) {
+        return Ok(());
+    }
+    if !legacy {
+        validate_links(receipt, false)?;
+    }
+    let active = receipt
+        .active
+        .as_deref()
+        .map(|id| {
+            let current = fs::read_link(receipt.prefix.join("current"))
+                .map_err(|_| invalid("install_recovery_required"))?;
+            if current.as_os_str() != format!("versions/{id}").as_str() {
+                return Err(invalid("install_recovery_required"));
+            }
+            read_version(&receipt.prefix, id, &receipt.install_id).map(|(active, _)| active)
+        })
+        .transpose()?;
+    let allowed = match policy {
+        VariantPolicy::Explicit => unreachable!(),
+        VariantPolicy::Preserve => active.as_ref().is_none_or(|m| m.target == incoming.target),
+        VariantPolicy::Compatibility { expected_selector } => {
+            let gnu = incoming
+                .target
+                .strip_suffix("-musl")
+                .map(|t| format!("{t}-gnu"));
+            match (gnu.as_deref(), active, expected_selector.as_deref()) {
+                (Some(_), None, None) => true,
+                (Some(gnu), Some(active), Some(expected)) => {
+                    active.target == gnu && expected == format!("versions/{}", active.id())
+                }
+                _ => false,
+            }
+        }
+    };
+    if !allowed {
+        return Err(invalid("install_variant_changed"));
     }
     Ok(())
 }
@@ -703,6 +755,7 @@ pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
             source_dir,
             manifest,
             manifest_sha256,
+            ..
         } => {
             let m = manifest::verify_downloads(
                 source_dir,
@@ -751,6 +804,10 @@ pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
         eprintln!("marmish installer debug: stage=recovery");
     }
     let restored_legacy = recover(ctx, &receipt)?;
+    receipt = read_receipt(&o.prefix)?;
+    if receipt.bin_dir != o.bin_dir {
+        return Err(invalid("install_bin_binding"));
+    }
     metadata_temps(ctx, &o.prefix, false)?;
     let operation = match o.action {
         InstallAction::Install { .. } => Operation::Install,
@@ -762,6 +819,11 @@ pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
         let legacy_plan = legacy::discover(ctx, &o, &receipt)?;
         if legacy_plan.is_none() {
             validate_links(&receipt, true)?;
+        }
+        if let (Some(incoming), InstallAction::Install { variant_policy, .. }) =
+            (&incoming, &o.action)
+        {
+            validate_variant_policy(&receipt, incoming, variant_policy, legacy_plan.is_some())?;
         }
         let (next, hash) = match &o.action {
             InstallAction::Install {
@@ -931,6 +993,8 @@ mod tests {
                 },
                 if cfg!(target_os = "macos") {
                     "macos=15.0"
+                } else if cfg!(target_env = "musl") {
+                    "libc=static"
                 } else {
                     "glibc=2.39"
                 },
@@ -976,15 +1040,100 @@ mod tests {
             }
         }
         fn install(&self) -> Result<InstallReport> {
+            self.install_with_policy(VariantPolicy::Explicit)
+        }
+        fn install_with_policy(&self, variant_policy: VariantPolicy) -> Result<InstallReport> {
             run(self.options(InstallAction::Install {
                 source_dir: self.source.clone(),
                 manifest: self.manifest.clone(),
                 manifest_sha256: self.hash,
+                variant_policy,
             }))
         }
         fn prefix(&self) -> PathBuf {
             self.root.path().join("prefix")
         }
+    }
+
+    #[test]
+    fn compatibility_binds_exact_same_arch_gnu_snapshot() {
+        let f = Fixture::new();
+        f.install().unwrap();
+        let receipt = read_receipt(&f.prefix()).unwrap();
+        let active = receipt.active.as_deref().unwrap();
+        let mut installed = read_version(&receipt.prefix, active, &receipt.install_id)
+            .unwrap()
+            .0;
+        if !installed.target.ends_with("-gnu") {
+            return;
+        }
+        let gnu_version = installed.version.clone();
+        let gnu_target = installed.target.clone();
+        installed.target = installed.target.replace("-gnu", "-musl");
+        let policy = |snapshot| VariantPolicy::Compatibility {
+            expected_selector: snapshot,
+        };
+        let correct = Some(format!("versions/{active}"));
+        assert!(
+            validate_variant_policy(&receipt, &installed, &policy(correct.clone()), false).is_ok()
+        );
+        for snapshot in [
+            None,
+            Some(format!("versions//{active}")),
+            Some(format!("/versions/{active}")),
+            Some(format!("versions/{gnu_version}-rc.1-{gnu_target}")),
+        ] {
+            assert!(matches!(
+                validate_variant_policy(&receipt, &installed, &policy(snapshot), false),
+                Err(Error::Invalid("install_variant_changed"))
+            ));
+        }
+        installed.target = if gnu_target.starts_with("x86_64") {
+            "aarch64-unknown-linux-musl"
+        } else {
+            "x86_64-unknown-linux-musl"
+        }
+        .into();
+        assert!(matches!(
+            validate_variant_policy(&receipt, &installed, &policy(correct), false),
+            Err(Error::Invalid("install_variant_changed"))
+        ));
+    }
+
+    #[test]
+    fn implicit_install_revalidates_receipt_after_recovering_selector() {
+        let f = Fixture::new();
+        f.install().unwrap();
+        let before = read_receipt(&f.prefix()).unwrap();
+        let current = f.prefix().join("current");
+        let saved = fs::read_link(&current).unwrap();
+        let bin = before.bin_dir.join("marmish");
+        let link = fs::read_link(&bin).unwrap();
+        // Model a provisional read of no selector while an uninstall is in
+        // progress; its uncommitted transaction rolls back before authorization.
+        FAULT.with(|fault| *fault.borrow_mut() = Some("selector"));
+        let interrupted = run(f.options(InstallAction::Uninstall));
+        FAULT.with(|fault| *fault.borrow_mut() = None);
+        assert!(matches!(interrupted, Err(Error::Invalid("interrupted"))));
+        assert!(!exists(&current).unwrap());
+        assert!(matches!(
+            f.install_with_policy(VariantPolicy::Compatibility {
+                expected_selector: None,
+            }),
+            Err(Error::Invalid("install_variant_changed"))
+        ));
+        let after = read_receipt(&f.prefix()).unwrap();
+        assert_eq!(after.generation, before.generation);
+        assert_eq!(after.active, before.active);
+        assert_eq!(fs::read_link(&bin).unwrap(), link);
+        assert_eq!(fs::read_link(&current).unwrap(), saved);
+        assert!(!exists(&f.prefix().join(TRANSACTION)).unwrap());
+        assert_eq!(
+            f.install_with_policy(VariantPolicy::Preserve)
+                .unwrap()
+                .generation,
+            before.generation + 1
+        );
     }
     #[test]
     fn transaction_unlocks_even_while_an_inherited_description_remains_open() {
@@ -1142,13 +1291,17 @@ mod tests {
                     .replace("@MARMISH_VERSION@", version)
                     .replace("@MARMISH_SHA_AMD64@", &"a".repeat(64))
                     .replace("@MARMISH_SHA_ARM64@", &"a".repeat(64))
-                    .replace("@MARMISH_SHA_MACOS@", &"a".repeat(64));
+                    .replace("@MARMISH_SHA_MACOS@", &"a".repeat(64))
+                    .replace("@MARMISH_SHA_AMD64_MUSL@", "")
+                    .replace("@MARMISH_SHA_ARM64_MUSL@", "");
                 let script = root.path().join("bootstrap.sh");
                 fs::write(&script, template).unwrap();
                 let output = std::process::Command::new("/bin/sh")
                     .arg(&script)
                     .arg("--asset-dir")
                     .arg(&assets)
+                    .arg("--prefix")
+                    .arg(root.path().join("prefix"))
                     .env("TMPDIR", root.path())
                     .output()
                     .unwrap();
@@ -1279,6 +1432,7 @@ mod tests {
             "sha256sum",
             "shasum",
             "sysctl",
+            "readlink",
         ] {
             if let Some(path) = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
                 .iter()
@@ -1306,7 +1460,8 @@ mod tests {
             (
                 valid
                     .replace("glibc=2.39", "glibc=18446744073709551616.0")
-                    .replace("macos=15.0", "macos=18446744073709551616.0"),
+                    .replace("macos=15.0", "macos=18446744073709551616.0")
+                    .replace("libc=static", "libc=18446744073709551616.0"),
                 false,
             ),
         ]);
@@ -1322,12 +1477,18 @@ mod tests {
                 .replace("@MARMISH_VERSION@", metadata.version)
                 .replace("@MARMISH_SHA_AMD64@", &hash)
                 .replace("@MARMISH_SHA_ARM64@", &hash)
-                .replace("@MARMISH_SHA_MACOS@", &hash);
+                .replace("@MARMISH_SHA_MACOS@", &hash)
+                .replace("@MARMISH_SHA_AMD64_MUSL@", &hash)
+                .replace("@MARMISH_SHA_ARM64_MUSL@", &hash);
             let script = f.root.path().join("bootstrap.sh");
             fs::write(&script, template).unwrap();
             let marker = f.root.path().join(format!("marker-{index}"));
-            let output = std::process::Command::new("/bin/sh")
-                .arg(&script)
+            let mut command = std::process::Command::new("/bin/sh");
+            command.arg(&script);
+            if cfg!(target_env = "musl") {
+                command.arg("--static");
+            }
+            let output = command
                 .args(["--asset-dir"])
                 .arg(&f.source)
                 .args(["--prefix"])

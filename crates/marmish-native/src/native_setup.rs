@@ -1,7 +1,7 @@
 //! Local setup only: no relay activation, execution worker, or service startup.
 use crate::command_config::CommandConfig;
 use crate::command_lifecycle::{OwnedIdentity, stop_owned};
-use crate::identity::{BackendChoice, ProfileLease};
+use crate::identity::{BackendChoice, EmbeddedTerminal, ProfileLease};
 use crate::mdk_adapter::MdkOwner;
 use crate::transport::{ArtiDirs, RelayConnector, default_relays};
 use crate::{Error, Result};
@@ -347,13 +347,21 @@ pub(crate) async fn run(mut o: SetupOptions) -> Result<SetupReport> {
             false,
         )
     } else {
+        if !o.interactive
+            && (o.backend == BackendChoice::Embedded
+                || snapshot.backend == Some(BackendChoice::Embedded))
+        {
+            return Err(Error::Identity("embedded_interactive_setup_required"));
+        }
         let choice = o.backend;
         let helper = o.helper;
+        let terminal = o.interactive.then_some(EmbeddedTerminal::Setup);
         let (mut profile, material) = tokio::task::spawn_blocking(move || {
-            let material = profile.prepare(
+            let material = profile.prepare_with_terminal(
                 choice,
                 &helper,
                 std::time::Instant::now() + Duration::from_secs(30),
+                terminal,
             )?;
             Ok::<_, Error>((profile, material))
         })
@@ -407,10 +415,11 @@ pub(crate) async fn run(mut o: SetupOptions) -> Result<SetupReport> {
         schema: 1,
         identity: o.identity,
         npub: key.to_bech32().map_err(|_| Error::Identity("public_key"))?,
-        backend: if backend == BackendChoice::Keychain {
-            "keychain"
-        } else {
-            "file"
+        backend: match backend {
+            BackendChoice::Keychain => "keychain",
+            BackendChoice::File => "file",
+            BackendChoice::Embedded => "embedded",
+            BackendChoice::Auto => return Err(Error::Identity("invalid_manifest")),
         }
         .into(),
         role,

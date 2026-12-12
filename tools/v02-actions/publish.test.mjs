@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {publishRelease, githubAdapters, verifyArtifactZip, transferDeadlineMs} from './publish.mjs';
-import {canonicalInventory, inventoryDigest, releaseNames, releaseReportNames} from './release-schema.mjs';
+import {canonicalInventory, expectedArtifacts, inventoryDigest, releaseNames, releaseReportNames, STATIC_LAYOUT, STATIC_TARGETS, TARGETS} from './release-schema.mjs';
 function zipFiles(files) {
   const parts = [], central = []; let offset = 0;
   for (const [name, content] of files) {
@@ -21,15 +21,29 @@ function zipFiles(files) {
   end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([...parts, directory, end]);
 }
-function fixture(version = '0.2.3') {
+function fixture(version = '0.2.3', layout) {
   const source = 'a'.repeat(40), bootstrapCommit = 'b'.repeat(40), tagObject = 'c'.repeat(40);
   const bootstrap = Buffer.from('#!/bin/sh\necho pinned\n');
-  const archives = new Map([[10, zipFiles(releaseNames(version).map(name => [name, Buffer.from(name)]))],
-    [11, zipFiles([['install.sh', bootstrap]])]]);
-  const inventory = {schema: 1, repository: 'Epiphytic/marmish', publisher_sha: source, source, version,
-    candidate: {run_id: '101', run_attempt: '1'}, artifacts: [...archives].map(([id, bytes]) => ({id, name: id === 10 ? 'candidate-101-1' : 'v02-pinned-bootstrap-101-1', digest: `sha256:${inventoryDigest(bytes)}`})),
-    assets: releaseNames(version).map(name => ({name, size: Buffer.byteLength(name), sha256: inventoryDigest(Buffer.from(name))})),
-    bootstrap_sha256: inventoryDigest(bootstrap), reports: releaseReportNames(version, {run_id:'101',run_attempt:'1'}).map(name => ({name,sha256:'e'.repeat(64)}))};
+  const full=layout===STATIC_LAYOUT, names=releaseNames(version,layout);
+  const candidate={run_id:'101',run_attempt:'1'};
+  const artifactNames=full ? expectedArtifacts(candidate.run_id,candidate.run_attempt,layout) : ['candidate-101-1','v02-pinned-bootstrap-101-1'];
+  const archives=new Map();
+  const artifacts=artifactNames.map((name,index)=>{
+    const id=index+10;
+    let entries;
+    if(name.startsWith('v02-pinned-bootstrap-')) entries=[['install.sh',bootstrap]];
+    else if (!full) entries=names.map(name=>[name,Buffer.from(name)]);
+    else {
+      const target=[...TARGETS,...STATIC_TARGETS].find(target=>name===`v02-candidate-${target}-101-1`);
+      entries=target ? names.filter(name=>name.endsWith(target)||name.endsWith(`${target}.manifest`))
+        .map(name=>[name,Buffer.from(name)]) : [['fixture.json',Buffer.from('{}\n')]];
+    }
+    const bytes=zipFiles(entries);archives.set(id,bytes);
+    return {id,name,digest:`sha256:${inventoryDigest(bytes)}`};
+  });
+  const inventory = {schema: full ? 2 : 1, ...(full ? {layout} : {}), repository: 'Epiphytic/marmish', publisher_sha: source, source, version,
+    candidate, artifacts, assets: names.map(name => ({name, size: Buffer.byteLength(name), sha256: inventoryDigest(Buffer.from(name))})),
+    bootstrap_sha256: inventoryDigest(bootstrap), reports: releaseReportNames(version, candidate, layout).map(name => ({name,sha256:'e'.repeat(64)}))};
   const inventoryBytes = canonicalInventory(inventory), hash = inventoryDigest(inventoryBytes);
   const proof = `Marmish-Publication: ${JSON.stringify({schema: 1, source, version, run_id: '101', run_attempt: '1', inventory_sha256: hash})}`;
   const state = {master: source, tag: null, release: null, assets: [], drafts: [], tags: [], rulesets: [], writes: [], uploads: [], snapshots: [], hook: () => {}};
@@ -89,6 +103,18 @@ test('publishes exact fifteen immutable assets and script-only direct-child boot
   assert.equal(f.state.writes.find(w => w.route === '/git/trees').body.tree[0].mode, '100755');
   assert.deepEqual(f.state.writes.find(w => w.route === '/git/commits').body.parents, [f.source]);
   assert.equal(f.state.writes.find(w => w.route === '/releases').body.make_latest, 'false');
+});
+test('five-target publication resumes safely with all 25 verified public assets', async () => {
+  const f=fixture('0.3.3',STATIC_LAYOUT);
+  f.seed(false);
+  f.state.assets.push(f.asset(f.inventory.assets[0]));
+  assert.equal((await publishRelease(f.input,f.adapters)).publication_state,'complete');
+  assert.equal(f.state.uploads.length,24);
+  assert.equal(f.state.assets.length,25);
+  f.state.writes=[]; f.state.uploads=[]; f.input.publisherSha=f.bootstrapCommit;
+  await publishRelease(f.input,f.adapters);
+  assert.deepEqual(f.state.writes,[]);
+  assert.deepEqual(f.state.uploads,[]);
 });
 test('hidden higher or equal unrelated draft is rejected by write authority before any write', async () => {
   for (const version of ['v0.2.4', 'v0.2.3']) {

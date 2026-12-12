@@ -365,13 +365,15 @@ pub(super) fn utilities(path: &Path) -> Result<()> {
         "sha256sum",
         "shasum",
         "sysctl",
+        "readlink",
+        "getconf",
     ] {
         let source = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
             .into_iter()
             .map(|p| Path::new(p).join(name))
             .find(|p| p.is_file());
         let Some(source) = source else {
-            if matches!(name, "sha256sum" | "shasum" | "sysctl") {
+            if matches!(name, "sha256sum" | "shasum" | "sysctl" | "getconf") {
                 continue;
             }
             return Err(Error::Invalid("installed_utility"));

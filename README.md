@@ -44,7 +44,21 @@ recover on the next installer invocation.
 Supported binaries are Linux AMD64 and ARM64 (glibc 2.39 or newer), and macOS 15
 or newer on Apple Silicon. Use a native ARM64 terminal on macOS. The macOS
 binaries are ad-hoc signed, not notarized; upgrades may require renewed Keychain
-approval. Linux musl and Intel macOS binaries are not provided.
+approval. v0.3.2 provides GNU Linux and Apple Silicon binaries.
+
+A static-capable release provides separate musl packages for Linux AMD64 and
+ARM64. The installer verifies the GNU manifest before comparing its minimum
+glibc version with the result of `getconf GNU_LIBC_VERSION`. It selects the
+verified static package if the reported version is too old. Use
+`sh marmish-install.sh --static --quickstart` to choose static explicitly,
+including on a Linux host without glibc. To switch an existing installation
+to GNU, pass `--dynamic` on a host that meets its glibc requirement. An
+ordinary upgrade keeps an existing static installation on the static build.
+Both variants support embedded and file credential storage. The static
+build uses local passwd entries for account resolution.
+
+Use a static-capable installer while a static version is active or a variant
+switch is pending. Installers through v0.3.2 reject those receipts.
 
 Quickstart creates the `default` identity and asks for:
 
@@ -367,6 +381,27 @@ a locked, denied or failing keychain does not silently switch backends. The
 chosen backend remains bound to that profile. Use `--key-storage keychain` to
 require the keychain, or `--key-storage file` explicitly for a new file-backed
 profile. Both the Nostr secret and the SQLCipher master key use that backend.
+
+Use the embedded encrypted keyring when you want a passphrase without a system
+keychain. It is available in every native build that supports
+`--key-storage embedded`. To create and run a new named profile:
+
+```sh
+marmish -i work setup --interactive --key-storage embedded
+marmishd -i work --foreground
+```
+
+The installer accepts `--quickstart --key-storage embedded`. Setup asks for a
+passphrase and confirmation in the terminal. Each daemon start asks for the
+passphrase again. Once the daemon is running, clients use it without a second
+prompt. Start it again in the foreground after stopping it, after a crash, or
+after an upgrade that requires a stop. Use `--key-storage file` when the
+daemon must start unattended.
+
+Choose a passphrase you can recover. If you lose it after setup, the identity
+and encrypted databases are inaccessible. If you lose it during the first
+setup, choose a fresh profile name. The original profile is preserved. Each
+profile fixes its storage backend at setup.
 
 Default profile roots are `~/.local/share/marmish/v2/NAME` on Linux (or
 `$XDG_DATA_HOME/marmish/v2/NAME`) and

@@ -37,6 +37,10 @@ quick = load_helper('marmish_native_quickstart_check')
 supervisor = load_helper('marmish_native_keychain_check')
 Refused, require = supervisor.Refused, supervisor.require
 TARGETS = ('x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin')
+STATIC_TARGETS = ('x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl')
+ALL_TARGETS = TARGETS + STATIC_TARGETS
+RUNNERS = dict(zip(ALL_TARGETS, ('ubuntu-24.04', 'ubuntu-24.04-arm', 'macos-15',
+    'ubuntu-24.04', 'ubuntu-24.04-arm')))
 GITHUB_BOOTSTRAP_URL = 'https://raw.githubusercontent.com/Epiphytic/marmish/master/scripts/install.sh'
 FILES = ('marmish', 'marmishd', 'marmish-worker', 'THIRD-PARTY-LICENSES')
 CONTEXT_KEYS = {'schema', 'qualification_run', 'qualification_attempt', 'workflow_commit',
@@ -119,7 +123,8 @@ def validate_context(context):
     require(context['workflow_commit'] == context['bootstrap_commit'], 'workflow_commit_mismatch')
     hex_value(context['bootstrap_sha256'], 64)
     version_value(context['version'])
-    require(type(context['manifest_pins']) is dict and set(context['manifest_pins']) == set(TARGETS),
+    require(type(context['manifest_pins']) is dict
+        and set(context['manifest_pins']) in (set(TARGETS), set(ALL_TARGETS)),
         'manifest_pins')
     for pin in context['manifest_pins'].values():
         hex_value(pin, 64)
@@ -210,18 +215,33 @@ def pins_from_script(script, template, version):
         ('sha_amd64', '@MARMISH_SHA_AMD64@', None),
         ('sha_arm64', '@MARMISH_SHA_ARM64@', None),
         ('sha_macos', '@MARMISH_SHA_MACOS@', None))
+    static = (('sha_amd64_musl', '@MARMISH_SHA_AMD64_MUSL@', None),
+        ('sha_arm64_musl', '@MARMISH_SHA_ARM64_MUSL@', None))
+    targets = TARGETS
+    if any(token.encode() in template or installer_assignments(name, template) for name, token, _ in static):
+        targets = ALL_TARGETS
+        substitutions += static
     pins = []
     for name, placeholder, expected in substitutions:
-        matches = re.findall(rb"^    " + name.encode() + rb"='([^'\n]*)'$", script, re.MULTILINE)
-        require(len(matches) == 1 and template.count(placeholder.encode()) == 1, 'script_pins')
-        value = matches[0].decode('ascii')
+        canonical = b'    ' + name.encode() + b"='"
+        matches = installer_assignments(name, script)
+        original = placeholder.encode()
+        require(len(matches) == 1 and template.count(original) == 1
+            and installer_assignments(name, template) == [canonical + original + b"'"], 'script_pins')
+        match = re.fullmatch(re.escape(canonical) + rb"([^'\n]*)'", matches[0])
+        require(match is not None, 'script_pins')
+        value = match[1].decode('ascii')
         require(value == expected if expected is not None else bool(re.fullmatch('[0-9a-f]{64}', value)),
             'script_pins')
-        template = template.replace(placeholder.encode(), matches[0])
+        template = template.replace(original, match[1])
         if expected is None:
             pins.append(value)
-    require(template == script, 'script_template_mismatch')
-    return dict(zip(TARGETS, pins))
+    require(b'@MARMISH_' not in template and template == script, 'script_template_mismatch')
+    return dict(zip(targets, pins))
+
+
+def installer_assignments(name, script):
+    return re.findall(rb'^[ \t]*' + name.encode() + rb'[ \t]*=[^\n]*$', script, re.MULTILINE)
 
 
 def bind_context(options):
@@ -235,6 +255,9 @@ def bind_context(options):
     context['manifest_pins'] = pins_from_script(script,
         git(['show', context['source_commit'] + ':scripts/install-native.sh']), context['version'])
     options.context.write_bytes(encoded(validate_context(context)))
+    if getattr(options, 'print_matrix', False):
+        print(json.dumps([{'runner': RUNNERS[target], 'target': target}
+            for target in ALL_TARGETS if target in context['manifest_pins']], separators=(',', ':')))
 
 
 class Budget:
@@ -345,8 +368,11 @@ def check_manifest(raw, context, target, directory):
     require(len(lines) == 12 and lines[0] == 'marmish-manifest 1' and lines[11] == 'end'
         and lines[1] == 'version ' + context['version'] and lines[2] == 'target ' + target
         and lines[3] == 'commit ' + context['source_commit'], 'manifest_binding')
-    require(re.fullmatch(r'signing (none|adhoc|developer-id) notarized=(yes|no)', lines[4])
-        and re.fullmatch(r'minimum (glibc|macos)=[0-9]+\.[0-9]+', lines[5]), 'manifest_metadata')
+    if target in STATIC_TARGETS:
+        require(lines[4] == 'signing none notarized=no' and lines[5] == 'minimum libc=static', 'manifest_metadata')
+    else:
+        require(re.fullmatch(r'signing (none|adhoc|developer-id) notarized=(yes|no)', lines[4])
+            and re.fullmatch(r'minimum (glibc|macos)=[0-9]+\.[0-9]+', lines[5]), 'manifest_metadata')
     values = lines[6].split(' ')
     require(len(values) == 6 and values[0] == 'state', 'manifest_formats')
     formats = []
@@ -417,7 +443,10 @@ def cell(options):
         bootstrap_sha256='', manifest_sha256='', elapsed_ms=0)
     try:
         context, digest = load_context(options.context)
-        require(options.target == target_host(), 'cell_target')
+        host_target = options.target
+        if options.target in STATIC_TARGETS:
+            host_target = options.target.removesuffix('-musl') + '-gnu'
+        require(options.target in context['manifest_pins'] and host_target == target_host(), 'cell_target')
         require(context['qualification_run'] == os.environ.get('GITHUB_RUN_ID')
             and context['qualification_attempt'] == os.environ.get('GITHUB_RUN_ATTEMPT')
             and context['workflow_commit'] == os.environ.get('GITHUB_SHA'), 'cell_run_binding')
@@ -445,7 +474,12 @@ def cell(options):
         require(sha(raw) == context['bootstrap_sha256'], 'source_digest')
         result['bootstrap_verified'] = True
         result['stage'] = 'install'
-        output = terminal([str(bootstrap), '--quickstart', '--debug',
+        variant = []
+        if options.target in STATIC_TARGETS:
+            variant = ['--static']
+        elif options.target.endswith('-gnu') and len(context['manifest_pins']) == len(ALL_TARGETS):
+            variant = ['--dynamic']
+        output = terminal([str(bootstrap), '--quickstart', '--debug', *variant,
             '--key-storage', 'file', '--prefix', str(prefix), '--bin-dir', str(bins),
             '--state-dir', str(state)], environment, budget.remaining(1020))
         result['install_verified'] = True
@@ -506,13 +540,14 @@ def cell(options):
 def rollup(context_path, directory, output):
     context, digest = load_context(context_path)
     paths = list(directory.rglob('*.json'))
-    require(len(paths) == len(TARGETS), 'cell_report_count')
+    targets = context['manifest_pins']
+    require(len(paths) == len(targets), 'cell_report_count')
     cells = set()
     for path in paths:
         value = decode(bounded_read(path, 8192))
         require(type(value) is dict and set(value) == REPORT_KEYS, 'cell_report_schema')
         target = value['target']
-        require(target in TARGETS and target not in cells, 'cell_report_duplicate')
+        require(target in targets and target not in cells, 'cell_report_duplicate')
         cells.add(target)
         require(type(value['schema']) is int and value['schema'] == 2
             and value['kind'] == 'native_https_installer' and value['source'] == 'github'
@@ -539,9 +574,10 @@ def main():
     binder = commands.add_parser('bind')
     binder.add_argument('--context', required=True, type=Path)
     binder.add_argument('--artifact', required=True, type=Path)
+    binder.add_argument('--print-matrix', action='store_true')
     runner = commands.add_parser('cell')
     runner.add_argument('--context', required=True, type=Path)
-    runner.add_argument('--target', required=True, choices=TARGETS)
+    runner.add_argument('--target', required=True, choices=ALL_TARGETS)
     runner.add_argument('--report', required=True, type=Path)
     roll = commands.add_parser('rollup')
     roll.add_argument('--context', required=True, type=Path)

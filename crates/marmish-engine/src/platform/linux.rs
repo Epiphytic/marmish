@@ -92,7 +92,8 @@ pub(crate) fn parse_proc_stat(raw: &[u8], pid: i32) -> Result<u64> {
 
 pub(super) fn publish_file(directory: &File, from: &CStr, to: &CStr) -> Result<()> {
     if unsafe {
-        libc::renameat2(
+        libc::syscall(
+            libc::SYS_renameat2,
             directory.as_raw_fd(),
             from.as_ptr(),
             directory.as_raw_fd(),

@@ -36,11 +36,14 @@ pub(super) fn release_info() -> Result<u8> {
     Ok(0)
 }
 pub(super) fn install(args: &Args) -> Result<u8> {
+    use crate::native_install::VariantPolicy;
     let action = match &args.command {
         Some(FrontendCommand::Install {
             source_dir,
             manifest,
             manifest_sha256,
+            variant_policy,
+            expected_selector,
             select,
             prefix,
             bin_dir,
@@ -62,6 +65,14 @@ pub(super) fn install(args: &Args) -> Result<u8> {
                             .as_deref()
                             .ok_or(Error::Invalid("install_arguments"))?,
                     )?,
+                    variant_policy: match (variant_policy.as_deref(), expected_selector) {
+                        (None, None) => VariantPolicy::Explicit,
+                        (Some("preserve"), None) => VariantPolicy::Preserve,
+                        (Some("compatibility"), selector) => VariantPolicy::Compatibility {
+                            expected_selector: selector.clone(),
+                        },
+                        _ => return Err(Error::Invalid("install_arguments")),
+                    },
                 }
             };
             Some((action, prefix.clone(), bin_dir.clone()))
@@ -85,11 +96,26 @@ pub(super) fn install(args: &Args) -> Result<u8> {
         bin_dir: action.2,
         state_dir: args.state_dir.clone(),
         debug: args.debug,
+    })
+    .inspect_err(|error| {
+        if matches!(error, Error::Invalid("install_variant_changed")) {
+            eprintln!("The active Marmish installation changed. Retry the installer or select the Linux variant with --static or --dynamic.");
+        }
     })?;
     println!(
         "{}",
         serde_json::to_string(&report).map_err(|_| Error::Invalid("report_encoding"))?
     );
+    if report.generation > 1
+        && matches!(
+            report.operation,
+            crate::native_install::Operation::Install | crate::native_install::Operation::Select
+        )
+    {
+        eprintln!(
+            "If you stopped an embedded-keyring profile for this update, unlock it again with marmishd --foreground."
+        );
+    }
     Ok(0)
 }
 pub(super) async fn setup(

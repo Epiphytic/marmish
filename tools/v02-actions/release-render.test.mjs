@@ -5,20 +5,32 @@ import os from 'node:os';
 import path from 'node:path';
 import {reproduce, loadInspection, rendererEnvironment} from './release-render.mjs';
 import {writeInspection} from './release-candidate.mjs';
-import {releaseNames, releaseReportNames, inventoryDigest as sha} from './release-schema.mjs';
-async function fixture() {
+import {expectedArtifacts, releaseNames, releaseReportNames, STATIC_LAYOUT, inventoryDigest as sha} from './release-schema.mjs';
+async function fixture(layout) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'marmish-render-test-'));
-  const payload = new Map(releaseNames('0.2.3').map(name=>[name,Buffer.from(name)]));
+  const version=layout?'0.3.3':'0.2.3', candidate={run_id:'12',run_attempt:'1'};
+  const payload = new Map(releaseNames(version,layout).map(name=>[name,Buffer.from(name)]));
   const bootstrap = Buffer.from('#!/bin/sh\nexit 0\n'), renderer = Buffer.from('renderer');
-  const inventory = {schema:1,repository:'Epiphytic/marmish',publisher_sha:'a'.repeat(40),source:'a'.repeat(40),version:'0.2.3',
-    candidate:{run_id:'12',run_attempt:'1'},artifacts:[{id:1,name:'artifact',digest:`sha256:${'b'.repeat(64)}`}],
-    assets:[...payload].map(([name,b])=>({name,size:b.length,sha256:sha(b)})),bootstrap_sha256:sha(bootstrap),reports:releaseReportNames('0.2.3',{run_id:'12',run_attempt:'1'}).map(name=>({name,sha256:'c'.repeat(64)}))};
+  const artifactNames=layout?expectedArtifacts(candidate.run_id,candidate.run_attempt,layout):['artifact'];
+  const inventory = {schema:layout?2:1,...(layout?{layout}:{}),repository:'Epiphytic/marmish',publisher_sha:'a'.repeat(40),source:'a'.repeat(40),version,
+    candidate,artifacts:artifactNames.map((name,index)=>({id:index+1,name,digest:`sha256:${'b'.repeat(64)}`})),
+    assets:[...payload].map(([name,b])=>({name,size:b.length,sha256:sha(b)})),bootstrap_sha256:sha(bootstrap),reports:releaseReportNames(version,candidate,layout).map(name=>({name,sha256:'c'.repeat(64)}))};
   const inputs=path.join(root,'inputs'),hash=await writeInspection({skip:false,inventory,payload,bootstrap,renderer},inputs);
   return {root,inputs,hash,bootstrap};
 }
 test('renderer environment excludes tokens, action command files and arbitrary inherited state',()=>{
   assert.deepEqual(rendererEnvironment({HOME:'/tmp/home',TMPDIR:'/tmp',LANG:'C',PATH:'/evil',GH_TOKEN:'secret',ACTIONS_RUNTIME_TOKEN:'secret',GITHUB_OUTPUT:'/verdict',GITHUB_ENV:'/env'}),
     {PATH:'/usr/bin:/bin:/usr/sbin:/sbin',HOME:'/tmp/home',TMPDIR:'/tmp',LANG:'C'});
+});
+test('the authenticated five-target inventory explicitly opts into static pin rendering',async()=>{
+  const f=await fixture(STATIC_LAYOUT);
+  try {
+    await reproduce(f.inputs,f.hash,path.join(f.root,'out'),{},(file,args)=>{
+      if (!file.endsWith('marmish-release-tool')) return;
+      assert.equal(args.at(-1),'--with-static');
+      requireWrite(args[args.indexOf('--output')+1],f.bootstrap);
+    });
+  } finally {await fs.rm(f.root,{recursive:true,force:true});}
 });
 test('tokenless renderer validates every pin before execution and requires exact reproduced bytes',async()=>{
   const f=await fixture();const calls=[];

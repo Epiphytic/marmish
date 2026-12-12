@@ -31,7 +31,9 @@ The public installer is generated from its tracked shell template.
 The graph indexes `scripts/install-native.sh` and the versioned Cargo
 manifests. The generated `scripts/install.sh` is checked separately. Its
 full content must match the native template from the selected Git release
-tag with exactly four substitutions for the version and platform digests.
+tag with exact substitutions for the version and platform digests. Historical
+three-manifest releases use four substitutions. Static-capable five-manifest
+releases use six.
 This lets publication advance the generated installer while still rejecting
 unaccounted-for installer edits.
 

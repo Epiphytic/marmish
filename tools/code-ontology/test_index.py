@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
 
-from index import INSTALLER_BINDINGS, classify, installer_values
+from index import INSTALLER_BINDINGS, STATIC_INSTALLER_BINDINGS, classify, installer_values
 
 TOOL = Path(__file__).with_name("index.py").resolve()
 
@@ -189,6 +189,31 @@ class Freshness(unittest.TestCase):
         self.write("docs/ontology/symbols.jsonl", "")
         self.git("add", "docs/ontology/symbols.jsonl")
         self.assertIn("symbols.jsonl", self.call("check", expected=1).stderr)
+
+    def test_static_installer_binds_both_extra_manifest_pins_from_its_tag(self):
+        bindings = {**INSTALLER_BINDINGS, **STATIC_INSTALLER_BINDINGS}
+        template = "main() {\n" + "".join(
+            f"    {key.decode()}='{token.decode()}'\n" for key, (_, token) in bindings.items()
+        ) + "}\n"
+        rendered = template
+        for (_, token), value in zip(bindings.values(), ["0.3.3", *[digit * 64 for digit in "abcde"]], strict=True):
+            rendered = rendered.replace(token.decode(), value)
+        self.write("scripts/install-native.sh", template)
+        self.git("add", "scripts/install-native.sh")
+        self.update()
+        self.git("-c", "user.email=test@example.test", "-c", "user.name=Test", "commit", "-qm", "static release")
+        self.git("tag", "v0.3.3")
+
+        def stage_script(script):
+            self.write("scripts/install.sh", script)
+            self.git("add", "--chmod=+x", "scripts/install.sh")
+
+        stage_script(rendered)
+        self.call("check")
+        for invalid in (rendered.replace("d" * 64, ""), rendered.replace("e" * 64, "E" * 64),
+                        rendered + f"    sha_arm64_musl='{'e' * 64}'\n"):
+            stage_script(invalid)
+            self.assertIn("unexpected generated installer binding", self.call("check", expected=1).stderr)
 
 
 class InstallerBindings(unittest.TestCase):

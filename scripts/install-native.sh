@@ -1,5 +1,5 @@
 #!/bin/sh
-# Release template: replace version and three digest pins AFTER signing all assets.
+# Release template: replace version and manifest digest pins AFTER signing all assets.
 # The complete generated file is served independently by both source mirrors.
 main() {
     set -eu
@@ -10,6 +10,8 @@ main() {
     sha_amd64='@MARMISH_SHA_AMD64@'
     sha_arm64='@MARMISH_SHA_ARM64@'
     sha_macos='@MARMISH_SHA_MACOS@'
+    sha_amd64_musl='@MARMISH_SHA_AMD64_MUSL@'
+    sha_arm64_musl='@MARMISH_SHA_ARM64_MUSL@'
     debug=no
     quickstart=no
     asset_dir=
@@ -17,6 +19,7 @@ main() {
     bin_dir=
     state_dir=
     key_storage=auto
+    variant=auto
     stage=arguments
     fail() { printf 'marmish installer: %s (stage=%s)\n' "$1" "$stage" >&2; exit 1; }
     record() { stage=$1; if [ "$debug" = yes ]; then printf 'marmish installer debug: stage=%s\n' "$stage" >&2; fi; }
@@ -24,9 +27,14 @@ main() {
         case "$1" in
             --quickstart) quickstart=yes; shift ;;
             --debug) debug=yes; shift ;;
+            --static|--dynamic)
+                requested=${1#--}
+                [ "$variant" = auto ] || [ "$variant" = "$requested" ] || fail conflicting_variants
+                variant=$requested
+                shift ;;
             --key-storage)
                 [ "$#" -ge 2 ] || fail missing_argument
-                case "$2" in auto|file|keychain) key_storage=$2 ;; *) fail invalid_key_storage ;; esac
+                case "$2" in auto|file|keychain|embedded) key_storage=$2 ;; *) fail invalid_key_storage ;; esac
                 shift 2 ;;
             --prefix|--bin-dir|--asset-dir|--state-dir)
                 option=$1
@@ -34,7 +42,7 @@ main() {
                 case "$2" in /*) ;; *) fail absolute_path_required ;; esac
                 case "$option" in --prefix) prefix=$2 ;; --bin-dir) bin_dir=$2 ;; --asset-dir) asset_dir=$2 ;; --state-dir) state_dir=$2 ;; esac
                 shift 2 ;;
-            --help) printf '%s\n' 'Marmish native installer: --quickstart --debug --prefix DIR --bin-dir DIR --asset-dir DIR --state-dir DIR --key-storage auto|file|keychain'; return 0 ;;
+            --help) printf '%s\n' 'Marmish native installer: --quickstart --debug [--static|--dynamic] --prefix DIR --bin-dir DIR --asset-dir DIR --state-dir DIR --key-storage auto|file|keychain|embedded'; return 0 ;;
             *) fail invalid_argument ;;
         esac
     done
@@ -47,9 +55,10 @@ main() {
     system=$(uname -s)
     machine=$(uname -m)
     case "$system/$machine" in
-        Linux/x86_64) target=x86_64-unknown-linux-gnu; expected=$sha_amd64 ;;
-        Linux/aarch64|Linux/arm64) target=aarch64-unknown-linux-gnu; expected=$sha_arm64 ;;
+        Linux/x86_64) target=x86_64-unknown-linux-gnu; expected=$sha_amd64; musl_pin=$sha_amd64_musl ;;
+        Linux/aarch64|Linux/arm64) target=aarch64-unknown-linux-gnu; expected=$sha_arm64; musl_pin=$sha_arm64_musl ;;
         Darwin/*)
+            [ "$variant" = auto ] || fail linux_variant_required
             command -v sysctl >/dev/null 2>&1 || fail missing_utility
             translated=$(sysctl -in sysctl.proc_translated 2>/dev/null || :)
             [ "$translated" != 1 ] || fail native_arm64_shell_required
@@ -58,10 +67,44 @@ main() {
         *) fail unsupported_platform ;;
     esac
     valid_hex() { [ "${#1}" = 64 ] && case "$1" in *[!0-9a-f]*) return 1 ;; *) return 0 ;; esac; }
-    printf '%s\n' "$version" | awk '
-        function bounded(s) {return length(s)<20 || (length(s)==20 && ("x" s)<="x18446744073709551615")}
-        /^0\.[23]\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$/ {s=substr($0,5);n=split(s,a,"-rc[.]");ok=bounded(a[1])&&(n==1||bounded(a[2]))} END {exit NR!=1 || !ok}' || fail unqualified_release_template
+    valid_version() {
+        printf '%s\n' "$1" | awk '
+            function bounded(s) {return length(s)<20 || (length(s)==20 && ("x" s)<="x18446744073709551615")}
+            /^0\.[23]\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$/ {s=substr($0,5);n=split(s,a,"-rc[.]");ok=bounded(a[1])&&(n==1||bounded(a[2]))} END {exit NR!=1 || !ok}'
+    }
+    valid_version "$version" || fail unqualified_release_template
     valid_hex "$sha_amd64" && valid_hex "$sha_arm64" && valid_hex "$sha_macos" || fail unqualified_release_template
+    if [ -n "$sha_amd64_musl$sha_arm64_musl" ]; then
+        valid_hex "$sha_amd64_musl" && valid_hex "$sha_arm64_musl" || fail unqualified_release_template
+    fi
+    variant_policy=
+    snapshot=
+    use_musl() {
+        [ -n "$musl_pin" ] || fail static_variant_unavailable
+        target=$musl_target
+        expected=$musl_pin
+    }
+    if [ "$system" = Linux ]; then
+        musl_target=${target%-gnu}-musl
+        case "$variant" in
+            static) use_musl ;;
+            auto)
+                variant_policy=preserve
+                command -v readlink >/dev/null 2>&1 || fail missing_utility
+                # Keep any newline inside the selector itself for strict lexical validation.
+                if snapshot=$(readlink "$prefix/current" 2>/dev/null && printf '.'); then
+                    snapshot=${snapshot%?}
+                    snapshot=${snapshot%?}
+                    case "$snapshot" in
+                        versions/*-"$musl_target")
+                            slot=${snapshot#versions/}
+                            if valid_version "${slot%-"$musl_target"}"; then use_musl; fi ;;
+                    esac
+                else
+                    snapshot=
+                fi ;;
+        esac
+    fi
     if command -v sha256sum >/dev/null 2>&1; then
         checksum() { sha256sum "$1" | awk '{print $1}'; }
     elif command -v shasum >/dev/null 2>&1; then
@@ -90,12 +133,13 @@ main() {
         size=$(wc -c < "$temporary/$name" | tr -d ' ')
         [ "$size" -le "$limit" ] || fail asset_size
     }
-    manifest=marmish-$version-$target.manifest
-    record manifest
-    fetch "$manifest" 4096
-    [ "$(checksum "$temporary/$manifest")" = "$expected" ] || fail manifest_digest
-    # Exact grammar shared with native_manifest; no eval, sourced data, or metadata URLs.
-    awk -v version="$version" -v target="$target" '
+    fetch_manifest() {
+        manifest=marmish-$version-$target.manifest
+        record manifest
+        fetch "$manifest" 4096
+        [ "$(checksum "$temporary/$manifest")" = "$expected" ] || fail manifest_digest
+        # Exact grammar shared with native_manifest; no eval, sourced data, or metadata URLs.
+        awk -v version="$version" -v target="$target" '
         function dec(s,positive) { return s ~ /^(0|[1-9][0-9]*)$/ && (!positive || s != "0") && (length(s)<20 || (length(s)==20 && ("x" s)<="x18446744073709551615")) }
         function hex(s,n) {return length(s)==n && s !~ /[^0-9a-f]/}
         BEGIN {names[1]="marmish";names[2]="marmishd";names[3]="marmish-worker";names[4]="THIRD-PARTY-LICENSES";bad=0;total=0}
@@ -105,14 +149,51 @@ main() {
         NR==3 {if($0!="target "target)bad=1}
         NR==4 {if(NF!=2||$1!="commit"||!hex($2,40))bad=1}
         NR==5 {if(NF!=3||$1!="signing"||($3!="notarized=no"&&$3!="notarized=yes"))bad=1; signing=$2;notarized=$3}
-        NR==6 {if(NF!=2||$1!="minimum")bad=1;n=split($2,a,"=");m=split(a[2],b,"[.]");if(n!=2||m!=2||!dec(b[1],0)||!dec(b[2],0))bad=1;if(target ~ /linux-gnu$/){if(a[1]!="glibc"||signing!="none"||notarized!="notarized=no")bad=1}else{if(a[1]!="macos"||(signing!="adhoc"&&signing!="developer-id")||(signing=="adhoc"&&notarized!="notarized=no"))bad=1}}
+        NR==6 {
+            if(NF!=2||$1!="minimum")bad=1
+            if(target ~ /linux-musl$/) {
+                if($2!="libc=static"||signing!="none"||notarized!="notarized=no")bad=1
+            } else {
+                n=split($2,a,"=");m=split(a[2],b,"[.]")
+                if(n!=2||m!=2||!dec(b[1],0)||!dec(b[2],0))bad=1
+                if(target ~ /linux-gnu$/) {
+                    if(a[1]!="glibc"||signing!="none"||notarized!="notarized=no")bad=1
+                } else if(a[1]!="macos"||(signing!="adhoc"&&signing!="developer-id")||(signing=="adhoc"&&notarized!="notarized=no"))bad=1
+            }
+        }
         NR==7 {if(NF!=6||$1!="state")bad=1;keys[2]="profile";keys[3]="journal";keys[4]="engine";keys[5]="config";keys[6]="commands";for(i=2;i<=6;i++){n=split($i,a,"=");if(n!=2||a[1]!=keys[i]||!dec(a[2],1)||a[2]+0>4294967295)bad=1}}
         NR>=8&&NR<=11 {i=NR-7;if(NF!=5||$1!="file"||!hex($2,64)||!dec($3,1)||$5!=names[i]||$4!=(i==4?"0444":"0555")||$3+0>(i==4?16777216:268435456))bad=1;total+=$3}
         NR==12 {if($0!="end")bad=1}
         END {if(NR!=12||bad||total>822083584)exit 1}
-    ' "$temporary/$manifest" || fail manifest_grammar
-    # AWK accepts an unterminated final record; explicitly require final LF.
-    [ "$(wc -l < "$temporary/$manifest" | tr -d ' ')" = 12 ] || fail manifest_grammar
+        ' "$temporary/$manifest" || fail manifest_grammar
+        # AWK accepts an unterminated final record; explicitly require final LF.
+        [ "$(wc -l < "$temporary/$manifest" | tr -d ' ')" = 12 ] || fail manifest_grammar
+    }
+    fetch_manifest
+    if [ "${target##*-}" = gnu ]; then
+        minimum=$(awk 'NR==6 {print substr($2,7)}' "$temporary/$manifest")
+        # A failed or malformed getconf is unknown, never evidence to switch.
+        if host_libc=$(getconf GNU_LIBC_VERSION 2>/dev/null && printf '.'); then
+            host_libc=${host_libc%?}
+            if printf '%s' "$host_libc" | awk -v minimum="$minimum" '
+                function dec(s) { return s ~ /^(0|[1-9][0-9]*)$/ && (length(s)<20 || (length(s)==20 && ("x" s)<="x18446744073709551615")) }
+                function less(a,b) { return length(a)<length(b) || (length(a)==length(b) && ("x" a)<("x" b)) }
+                /^glibc [0-9]+\.[0-9]+$/ {
+                    split(substr($0,7),host,"[.]");split(minimum,required,"[.]")
+                    older=dec(host[1])&&dec(host[2])&&(less(host[1],required[1])||(("x" host[1])==("x" required[1])&&less(host[2],required[2])))
+                }
+                END {exit NR!=1 || !older}'; then
+                if [ "$variant" = dynamic ]; then
+                    printf '%s\n' 'The host glibc is below the required version. Retry with --static.' >&2
+                    fail glibc_below_minimum
+                fi
+                rm -f "$temporary/$manifest"
+                use_musl
+                variant_policy=compatibility
+                fetch_manifest
+            fi
+        fi
+    fi
     record asset_download
     for line in 8 9 10 11; do
         name=$(awk -v n="$line" 'NR==n {print $5}' "$temporary/$manifest")
@@ -129,6 +210,9 @@ main() {
     record runtime_probe
     probe_status=0
     probe=$("$cli" release-info </dev/null 2>/dev/null) || probe_status=$?
+    if [ "${target##*-}" = gnu ] && [ "$probe_status" != 0 ] && [ "$probe_status" != 126 ]; then
+        printf '%s\n' 'If the host lacks the required GNU runtime, retry with --static.' >&2
+    fi
     case "$probe_status" in
         0) ;;
         126) fail incompatible_runtime_check_TMPDIR_noexec ;;
@@ -140,6 +224,10 @@ main() {
     [ "$probe" = "{\"schema\":1,\"version\":\"$version\",\"target\":\"$target\",\"commit\":\"$commit\",\"formats\":[$formats]}" ] || fail runtime_provenance
     record install_validate
     set -- "$cli" install --source-dir "$temporary" --manifest "$temporary/$manifest" --manifest-sha256 "$expected" --prefix "$prefix" --bin-dir "$bin_dir"
+    [ -z "$variant_policy" ] || set -- "$@" --variant-policy "$variant_policy"
+    if [ "$variant_policy" = compatibility ] && [ -n "$snapshot" ]; then
+        set -- "$@" --expected-selector "$snapshot"
+    fi
     [ -z "$state_dir" ] || set -- "$@" --state-dir "$state_dir"
     [ "$debug" != yes ] || set -- "$@" --debug
     "$@" </dev/null || fail native_install_failed
@@ -149,6 +237,9 @@ main() {
         [ -z "$state_dir" ] || set -- "$@" --state-dir "$state_dir"
         [ "$debug" != yes ] || set -- "$@" --debug
         "$@" </dev/tty || fail native_setup_failed
+        if [ "$key_storage" = embedded ]; then
+            printf '%s\n' 'Run marmishd --foreground to unlock and start the new embedded-keyring profile.'
+        fi
     fi
     record complete
     printf 'Installed Marmish %s (%s). Launchers: %s\n' "$version" "$target" "$bin_dir"

@@ -14,6 +14,8 @@ mod command_wire;
 pub mod daemon;
 mod daemon_launch;
 pub mod diagnostics;
+mod embedded_prompt;
+mod embedded_vault;
 pub mod error;
 pub mod foundation;
 pub mod foundation_check;

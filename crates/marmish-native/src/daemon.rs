@@ -2,7 +2,7 @@
 //! bootstrap and publication never block local status requests.
 use crate::{
     Error, Result,
-    identity::{BackendChoice, ProfileLease},
+    identity::{BackendChoice, EmbeddedTerminal, ProfileLease},
     ipc::{self, Pending, Request, Response},
     mdk_adapter::MdkOwner,
     transport::{ArtiDirs, RelayConnector, RelayPolicy},
@@ -28,6 +28,13 @@ pub struct Config {
 }
 
 pub async fn open(config: Config) -> Result<(ProfileLease, MdkOwner)> {
+    open_with_terminal(config, None).await
+}
+
+async fn open_with_terminal(
+    config: Config,
+    terminal: Option<EmbeddedTerminal>,
+) -> Result<(ProfileLease, MdkOwner)> {
     let origin = crate::command_limits::ServiceLifetime::start(None)?;
     let (mut profile, material, policy, peers, retention, commands) =
         tokio::task::spawn_blocking(move || {
@@ -66,10 +73,11 @@ pub async fn open(config: Config) -> Result<(ProfileLease, MdkOwner)> {
                 peers.sort();
                 peers.dedup();
             }
-            let material = profile.prepare(
+            let material = profile.prepare_with_terminal(
                 config.backend,
                 &config.helper,
                 std::time::Instant::now() + Duration::from_secs(30),
+                terminal,
             )?;
             Ok::<_, Error>((
                 profile,
@@ -192,14 +200,16 @@ async fn dispatch(
 }
 
 pub async fn run(config: Config) -> Result<()> {
-    run_with_startup(config, None).await
+    run_with_startup(config, None, false).await
 }
 
 pub(crate) async fn run_with_startup(
     config: Config,
     startup: Option<crate::daemon_launch::StartupReporter>,
+    foreground: bool,
 ) -> Result<()> {
-    let (profile, mut owner) = open(config).await?;
+    let terminal = (foreground && startup.is_none()).then_some(EmbeddedTerminal::Foreground);
+    let (profile, mut owner) = open_with_terminal(config, terminal).await?;
     let result = serve_owner(&profile, &mut owner, startup).await;
     let stopped = stop(profile, owner).await;
     result.and(stopped)

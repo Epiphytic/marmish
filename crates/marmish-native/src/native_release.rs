@@ -43,12 +43,14 @@ enum Action {
         #[arg(long)]
         harness_sha256: String,
     },
-    /// Render one independently usable bootstrap with pins for all three targets.
+    /// Render a bootstrap with independently verified manifest pins.
     Render {
         #[arg(long)]
         assets_dir: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        #[arg(long)]
+        with_static: bool,
     },
 }
 fn bad() -> Error {
@@ -279,7 +281,7 @@ fn package(
     File::open(output)?.sync_all()?;
     Ok(())
 }
-fn render(assets: &Path, output: &Path) -> Result<()> {
+fn render(assets: &Path, output: &Path, with_static: bool) -> Result<()> {
     let m = metadata()?;
     let mut script =
         include_str!("../../../scripts/install-native.sh").replace("@MARMISH_VERSION@", m.version);
@@ -287,8 +289,17 @@ fn render(assets: &Path, output: &Path) -> Result<()> {
         "@MARMISH_SHA_AMD64@",
         "@MARMISH_SHA_ARM64@",
         "@MARMISH_SHA_MACOS@",
+        "@MARMISH_SHA_AMD64_MUSL@",
+        "@MARMISH_SHA_ARM64_MUSL@",
     ];
     for (target, pin) in TARGETS.iter().zip(pins) {
+        if script.matches(pin).count() != 1 {
+            return Err(bad());
+        }
+        if target.ends_with("-musl") && !with_static {
+            script = script.replace(pin, "");
+            continue;
+        }
         let path = assets.join(format!("marmish-{}-{target}.manifest", m.version));
         let bytes = manifest::read_bounded(&path, 4096)?;
         let parsed = Manifest::parse(&bytes)?;
@@ -326,7 +337,11 @@ pub fn entry() -> u8 {
             &minimum,
             notarized,
         ),
-        Action::Render { assets_dir, output } => render(&assets_dir, &output),
+        Action::Render {
+            assets_dir,
+            output,
+            with_static,
+        } => render(&assets_dir, &output, with_static),
         Action::PackageTooling {
             input_dir,
             output_dir,
@@ -359,11 +374,14 @@ mod tests {
     fn platform() -> (&'static str, &'static str) {
         if cfg!(target_os = "macos") {
             ("adhoc", "macos=15.0")
+        } else if cfg!(target_env = "musl") {
+            ("none", "libc=static")
         } else {
             ("none", "glibc=2.39")
         }
     }
     #[test]
+    #[cfg(not(target_env = "musl"))]
     fn tooling_record_binds_only_two_probed_files_and_exact_source() {
         let root = tempfile::tempdir().unwrap();
         let source = input(root.path(), &TOOL_NAMES, "--release-info");
@@ -476,17 +494,15 @@ mod tests {
         assert!(package(&source, &output, &licenses, signing, minimum, false).is_err());
         assert!(!output.exists());
     }
-    #[test]
-    fn rendering_requires_complete_matching_target_provenance() {
-        let root = tempfile::tempdir().unwrap();
-        let output = root.path().join("install.sh");
-        assert!(render(root.path(), &output).is_err());
+    fn render_fixture(root: &Path, gnu_minimum: &str) {
         let m = metadata().unwrap();
         for target in TARGETS {
             let (signing, minimum) = if target.ends_with("apple-darwin") {
                 ("adhoc", "macos=15.0")
+            } else if target.ends_with("-musl") {
+                ("none", "libc=static")
             } else {
-                ("none", "glibc=2.39")
+                ("none", gnu_minimum)
             };
             let mut text = format!(
                 "marmish-manifest 1\nversion {}\ntarget {target}\ncommit {}\nsigning {signing} notarized=no\nminimum {minimum}\nstate profile={} journal={} engine={} config={} commands={}\n",
@@ -499,7 +515,18 @@ mod tests {
                 m.formats[4]
             );
             for (index, name) in NAMES.iter().enumerate() {
-                let content = format!("fixture-{target}-{name}\n");
+                let content = if *name == "marmish" {
+                    let probe = serde_json::to_string(&manifest::ReleaseMetadata {
+                        target,
+                        ..metadata().unwrap()
+                    });
+                    let probe = probe.unwrap();
+                    format!(
+                        "#!/bin/sh\ncase \"$1\" in\n  release-info) printf '%s\\n' '{probe}' ;;\n  install) printf '%s\\n' \"$@\" ;;\n  *) exit 9 ;;\nesac\n"
+                    )
+                } else {
+                    format!("fixture-{target}-{name}\n")
+                };
                 text.push_str(&format!(
                     "file {} {} {} {name}\n",
                     hex::encode(Sha256::digest(content.as_bytes())),
@@ -507,7 +534,7 @@ mod tests {
                     if index == 3 { "0444" } else { "0555" }
                 ));
                 create(
-                    &root.path().join(format!("{name}-{}-{target}", m.version)),
+                    &root.join(format!("{name}-{}-{target}", m.version)),
                     content.as_bytes(),
                     if index == 3 { 0o444 } else { 0o555 },
                 )
@@ -515,17 +542,33 @@ mod tests {
             }
             text.push_str("end\n");
             create(
-                &root
-                    .path()
-                    .join(format!("marmish-{}-{target}.manifest", m.version)),
+                &root.join(format!("marmish-{}-{target}.manifest", m.version)),
                 text.as_bytes(),
                 0o444,
             )
             .unwrap();
         }
-        render(root.path(), &output).unwrap();
+    }
+    #[test]
+    fn rendering_requires_complete_matching_target_provenance() {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("install.sh");
+        assert!(render(root.path(), &output, false).is_err());
+        render_fixture(root.path(), "glibc=2.39");
+        render(root.path(), &output, true).unwrap();
         assert!(!fs::read_to_string(&output).unwrap().contains("@MARMISH_"));
-        assert!(render(root.path(), &output).is_err());
+        assert!(render(root.path(), &output, true).is_err());
+        fs::remove_file(&output).unwrap();
+        let m = metadata().unwrap();
+        let static_asset = root
+            .path()
+            .join(format!("marmishd-{}-{}", m.version, TARGETS[3]));
+        fs::remove_file(static_asset).unwrap();
+        assert!(render(root.path(), &output, true).is_err());
+        assert!(!output.exists());
+        render(root.path(), &output, false).unwrap();
+        let base = fs::read_to_string(&output).unwrap();
+        assert!(base.contains("sha_amd64_musl=''\n") && base.contains("sha_arm64_musl=''\n"));
         fs::remove_file(&output).unwrap();
         let manifest_path = root
             .path()
@@ -535,7 +578,123 @@ mod tests {
             .replace(m.commit, &"f".repeat(40));
         fs::set_permissions(&manifest_path, fs::Permissions::from_mode(0o600)).unwrap();
         fs::write(manifest_path, bytes).unwrap();
-        assert!(render(root.path(), &output).is_err());
+        assert!(render(root.path(), &output, false).is_err());
         assert!(!output.exists());
+    }
+
+    #[test]
+    fn bootstrap_routes_only_authenticated_compatible_linux_variants() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let script = dir.join("install.sh");
+        let shim = dir.join("shim");
+        fs::create_dir(&shim).unwrap();
+        create(
+            &shim.join("uname"),
+            b"#!/bin/sh\ncase $1 in -s) printf '%s\\n' \"$TEST_SYSTEM\" ;; -m) printf 'x86_64\\n' ;; esac\n",
+            0o555,
+        )
+        .unwrap();
+        create(&shim.join("id"), b"#!/bin/sh\nprintf '1000\\n'\n", 0o555).unwrap();
+        create(
+            &shim.join("getconf"),
+            b"#!/bin/sh\n[ \"$1\" = GNU_LIBC_VERSION ] && [ -n \"$TEST_LIBC\" ] || exit 1\nprintf '%s' \"$TEST_LIBC\"\n",
+            0o555,
+        )
+        .unwrap();
+        render_fixture(dir, "glibc=2.18446744073709551614");
+        render(dir, &script, true).unwrap();
+        let run = |system: &str, libc: &str, args: &[&str]| {
+            let output = Command::new("sh")
+                .arg(&script)
+                .args(["--asset-dir", dir.to_str().unwrap()])
+                .args(args)
+                .env("PATH", format!("{}:/usr/bin:/bin", shim.display()))
+                .env("HOME", dir)
+                .env("TMPDIR", dir)
+                .env("TEST_SYSTEM", system)
+                .env("TEST_LIBC", libc)
+                .output()
+                .unwrap();
+            let success = output.status.success();
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            (success, stdout, stderr)
+        };
+        for libc in [
+            "glibc 2.18446744073709551614\n",
+            "glibc 2.18446744073709551615\n",
+            "glibc 3.0\n",
+            "glibc 02.1\n",
+            "glibc 2.18446744073709551616\n",
+            "glibc 2.1\n\n",
+            "glibc 2.1.0\n",
+            "",
+        ] {
+            let (success, stdout, stderr) = run("Linux", libc, &[]);
+            assert!(success, "{libc:?}: {stderr}");
+            assert!(stdout.contains("-linux-gnu"), "{libc:?}");
+            assert!(stdout.contains("--variant-policy\npreserve\n"));
+        }
+        let (success, stdout, stderr) = run("Linux", "glibc 2.34\n", &["--dynamic"]);
+        assert!(!success && stdout.is_empty() && stderr.contains("glibc_below_minimum"));
+        for variant in ["--static", "--dynamic"] {
+            let (success, _, stderr) = run("Darwin", "", &[variant]);
+            assert!(!success && stderr.contains("linux_variant_required"));
+        }
+        let (success, _, stderr) = run("Linux", "", &["--static", "--dynamic"]);
+        assert!(!success && stderr.contains("conflicting_variants"));
+
+        let full = fs::read_to_string(&script).unwrap();
+        fs::remove_file(&script).unwrap();
+        render(dir, &script, false).unwrap();
+        for args in [&[][..], &["--static"][..]] {
+            let (success, _, stderr) = run("Linux", "glibc 2.34\n", args);
+            assert!(!success && stderr.contains("static_variant_unavailable"));
+        }
+        fs::remove_file(&script).unwrap();
+        let broken = full
+            .lines()
+            .find(|line| line.starts_with("    sha_amd64_musl="))
+            .unwrap();
+        let partial = full.replace(broken, "    sha_amd64_musl=''");
+        fs::write(&script, partial).unwrap();
+        let (success, _, stderr) = run("Linux", "", &["--static"]);
+        assert!(!success && stderr.contains("unqualified_release_template"));
+        fs::write(&script, full).unwrap();
+
+        // The GNU fixture binaries are unavailable. Only the GNU manifest may be read.
+        let m = metadata().unwrap();
+        fs::remove_file(dir.join(format!("marmish-{}-{}", m.version, TARGETS[0]))).unwrap();
+        let prefix = dir.join(".local/share/marmish-native");
+        fs::create_dir_all(&prefix).unwrap();
+        let current = prefix.join("current");
+        let gnu_selector = format!("versions/{}-{}", m.version, TARGETS[0]);
+        std::os::unix::fs::symlink(&gnu_selector, &current).unwrap();
+        let (success, stdout, stderr) = run("Linux", "glibc 2.18446744073709551613\n", &[]);
+        assert!(success, "{stderr}");
+        assert!(stdout.contains("-linux-musl"));
+        assert!(stdout.contains("--variant-policy\ncompatibility\n"));
+        assert!(stdout.contains(&format!("--expected-selector\n{gnu_selector}\n")));
+        let (success, stdout, stderr) = run("Linux", "", &["--static"]);
+        assert!(success, "{stderr}");
+        assert!(stdout.contains("-linux-musl") && !stdout.contains("--variant-policy"));
+
+        fs::remove_file(&current).unwrap();
+        let musl_selector = format!("versions/{}-{}", m.version, TARGETS[3]);
+        std::os::unix::fs::symlink(&musl_selector, &current).unwrap();
+        let (success, stdout, stderr) = run("Linux", "", &[]);
+        assert!(success, "{stderr}");
+        assert!(stdout.contains("-linux-musl") && stdout.contains("--variant-policy\npreserve\n"));
+        fs::remove_file(&current).unwrap();
+        std::os::unix::fs::symlink(format!("{musl_selector}\n"), &current).unwrap();
+        let (success, _, stderr) = run("Linux", "", &[]);
+        assert!(!success && stderr.contains("missing_asset"));
+
+        let static_manifest = dir.join(format!("marmish-{}-{}.manifest", m.version, TARGETS[3]));
+        fs::set_permissions(&static_manifest, fs::Permissions::from_mode(0o600)).unwrap();
+        fs::write(static_manifest, b"corrupt").unwrap();
+        let (success, _, stderr) = run("Linux", "glibc 2.34\n", &[]);
+        assert!(!success && stderr.contains("manifest_digest"));
     }
 }
