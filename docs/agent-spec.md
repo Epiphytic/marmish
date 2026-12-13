@@ -863,6 +863,10 @@ keychain items. The purge record blocks reopening a partially erased profile
 and lets the user retry via uninstall. A Linux native keychain retry verifies
 the same keyring collections and exact items, even after a Secret Service
 restart. Unlock those collections before retrying.
+The [installed uninstall integration test](validation/native-uninstall-integration.md)
+qualifies a pinned candidate in private install and state directories. It uses
+a private Linux Secret Service or a temporary macOS user and Keychain. File-only
+coverage is available without native provider access.
 Rollback selection does not imply older binaries can read newer state. Unsupported
 formats refuse before profile opening; no compatibility marker is rewritten to
 force acceptance. Runtime requires the installed sibling marmish-worker.

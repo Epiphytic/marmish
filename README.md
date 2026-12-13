@@ -561,6 +561,10 @@ If you installed to custom locations, pass the original `--prefix` and
 directory under `~/Library/Application Support/Marmish/v2` on macOS
 contains identity state. Use the binary prefix for uninstall.
 
+For release candidates, the [installed uninstall integration test](docs/validation/native-uninstall-integration.md)
+exercises the bootstrap and profile removal on Linux or macOS using disposable
+installs and key storage.
+
 ## Release process
 
 An explicit, reviewed native Cargo version bump on `master` starts candidate

@@ -34,7 +34,7 @@
 {"path":"Cargo.lock","language":"inventory","mode":"100644","sha256":"8dbaa46b90ecb6cf9dd58ad47a2e7041f08d34af71c5d34eecf158620d7860f3","parse_status":"inventory"}
 {"path":"Cargo.toml","language":"inventory","mode":"100644","sha256":"bf726da78321c6f465902f679bbd05557374091458208fe5531be8b3cc2e4f53","parse_status":"inventory"}
 {"path":"LICENSE","language":"inventory","mode":"100644","sha256":"ddc153151fc1785d01da48d4ef2adbe64de83d047158eef538c8434d3c6175dc","parse_status":"inventory"}
-{"path":"README.md","language":"inventory","mode":"100644","sha256":"fcf44d2c18db026dda0166a18ee60bc5447318213ebd2b54306e6483fe51f974","parse_status":"inventory"}
+{"path":"README.md","language":"inventory","mode":"100644","sha256":"65748d26b41a9591d9766ea19c46dceb2aa31ce19a0133bfb1ff5ada5b09330b","parse_status":"inventory"}
 {"path":"crates/marmish-core/Cargo.toml","language":"inventory","mode":"100644","sha256":"902f311af435a59a6929bc1a55677caa68491ead24aff5f20277884dddc10377","parse_status":"inventory"}
 {"path":"crates/marmish-core/src/config.rs","language":"rust","mode":"100644","sha256":"2d39557b91c89de5c7790a53e35fd76f3ab94fbb5a8df43ed348da749cc81140","parse_status":"parsed"}
 {"path":"crates/marmish-core/src/frame.rs","language":"rust","mode":"100644","sha256":"3023d3947b16d6d108cf741a057df7214dba9a2985d6b0e3e9a6703af02576ba","parse_status":"parsed"}
@@ -345,11 +345,11 @@
 {"path":"tools/marmish_managed_runtime_spike.py","language":"python","mode":"100644","sha256":"ac973191c95a270a250b702732d4669e0910b076052c950d41ae417fc87b8b3b","parse_status":"parsed"}
 {"path":"tools/marmish_mdk_build.py","language":"python","mode":"100644","sha256":"d239399c005658b2d69cb18a7daa1470346ffc76331ca50b4fbefe64a0a3a93f","parse_status":"parsed"}
 {"path":"tools/marmish_native_https_check.py","language":"python","mode":"100644","sha256":"ce9fc7a263c67cbfa6d0870439c89ddad6b8fa7ce7323272571edec7db778217","parse_status":"parsed"}
-{"path":"tools/marmish_native_keychain_check.py","language":"python","mode":"100644","sha256":"1cbd46bc377c9ef059b57cf4bf62008a04dc1ee78f13444951a9115fa0080509","parse_status":"parsed"}
+{"path":"tools/marmish_native_keychain_check.py","language":"python","mode":"100644","sha256":"0a581b252dd3416642f1a13808f66fa8230ee2fb83114052b3f558cc4f32c514","parse_status":"parsed"}
 {"path":"tools/marmish_native_licenses.py","language":"python","mode":"100644","sha256":"7f44c1bc90947df24695d61fd17a3ca129836f145092c3c87edbb4b386be28ad","parse_status":"parsed"}
-{"path":"tools/marmish_native_quickstart_check.py","language":"python","mode":"100644","sha256":"8c6a1e588b986be1699f55272e8b0a2b98dc8e7665ccf274b87dd8786d4aacdd","parse_status":"parsed"}
+{"path":"tools/marmish_native_quickstart_check.py","language":"python","mode":"100644","sha256":"ce43eb5355be5a9b910aba909c9fb1a4b9ab417ad170a3bb76a04b0a60e9e0c4","parse_status":"parsed"}
 {"path":"tools/marmish_native_spike.py","language":"python","mode":"100644","sha256":"0c1397b1e99103091c42bb958af06377d218785f609d310e1fe88cbaca34800f","parse_status":"parsed"}
-{"path":"tools/marmish_native_uninstall_check.py","language":"python","mode":"100644","sha256":"de47d8e1e11dca67e53d14e0c12b5cb93e3adb93b905a7dfaef59d5dc3fdb94c","parse_status":"parsed"}
+{"path":"tools/marmish_native_uninstall_check.py","language":"python","mode":"100644","sha256":"ab8c4e2288d296f0464e1d07608a49f653c05e3ca0b244b99727441ba97da535","parse_status":"parsed"}
 {"path":"tools/marmish_native_validation.py","language":"python","mode":"100644","sha256":"57f3d3a6dc71476bb8256a4295df8e71757f8b613feeb2b3d6eeb1bf05f2aa3e","parse_status":"parsed"}
 {"path":"tools/marmish_nine_pair.py","language":"python","mode":"100644","sha256":"d79e8bdd4dfaa4cb0376e93f03de8fe00a0cc42005268d200a33db22abeb88f4","parse_status":"parsed"}
 {"path":"tools/marmish_platform.py","language":"python","mode":"100644","sha256":"c251aacf1a8f3d8e2f3dc044095ebf05f656b2412df4e033158bf5fc8d9488f8","parse_status":"parsed"}
@@ -405,9 +405,10 @@
 {"path":"tools/test_marmish_managed_workflow.py","language":"python","mode":"100644","sha256":"4b83aa741cd29cbbc124e651581d809516bacae5f32d24ad576bc38211b9c708","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_https_check.py","language":"python","mode":"100644","sha256":"5b40e6a2db7ac564ee7d0f18bd09495fa3a198e64ad65d1bc6a32bd4f78c1285","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_inspection.py","language":"python","mode":"100644","sha256":"904a395a07b73b9b4b05e7725c5125b728134fe41e26bbf6f6db4b8528108601","parse_status":"parsed"}
-{"path":"tools/test_marmish_native_keychain_check.py","language":"python","mode":"100644","sha256":"03a9e5e5c235203250d9a16a990b575c4fdadf12ff207ed0b8de358c7a3dee60","parse_status":"parsed"}
+{"path":"tools/test_marmish_native_keychain_check.py","language":"python","mode":"100644","sha256":"42bb343a61e3266e26605dd5a7ee09c53e43e06b3fbbe291e016cfde53f75691","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_licenses.py","language":"python","mode":"100644","sha256":"7b4f5d356c94bcb37096f226b21f321fde5c409a228feca483dc76067f0a0c9f","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_spike.py","language":"python","mode":"100644","sha256":"4e519326a8927bca176891bed0c64e03935f72503aa06dc2ec632b559d79c9ee","parse_status":"parsed"}
+{"path":"tools/test_marmish_native_uninstall_check.py","language":"python","mode":"100644","sha256":"8c08b39e0f76abc127c1bd593ba7fddb014af1fc11f1ba3350f9b8d216f39507","parse_status":"parsed"}
 {"path":"tools/test_marmish_native_validation.py","language":"python","mode":"100644","sha256":"8145fef064a5c29715d5f205164234516c0862b649b1c323d8e5087e30b2af8d","parse_status":"parsed"}
 {"path":"tools/test_marmish_nine_pair.py","language":"python","mode":"100644","sha256":"25c84eec8c7f7fba735ca62d33d22e4d820dcd27156c50bfd29a5fcdc421b47f","parse_status":"parsed"}
 {"path":"tools/test_marmish_platform.py","language":"python","mode":"100644","sha256":"5ec64712f57dfc65f0cc4fc4885ae770bfc26929cb5173790460a698456a9796","parse_status":"parsed"}

@@ -11,12 +11,8 @@ directories with no production credentials.
 | Linux Secret Service | The disposable GNOME Keyring test replaces both the provider and the private D-Bus daemon after deleting the first key. It refuses a wrong collection, recovers the missing key in the original collection, deletes the second key, and verifies a sibling item survives. The installed CLI refuses to purge with a locked keyring, deletes only the selected profile's two items after unlocking and refuses two retries when a pending item was already missing. |
 | macOS ARM64 | The macOS vault target passes cross-target Clippy. Interactive uninstall and Keychain erasure still need execution on a Mac. |
 
-Run `tools/marmish_native_uninstall_check.py` with a digest-pinned bootstrap
-pointed at local packages. The optional `--previous-cli` and Linux
-`--secret-service-vault-test` arguments exercise the predecessor fence and
-provider restart. Build the vault test executable with
-`cargo test --locked -p marmish-vault --lib --no-run`. The provider test
-requires `dbus-daemon` and `gnome-keyring-daemon` on the test host.
+See the [installed uninstall integration test](native-uninstall-integration.md)
+for the pinned-candidate invocation, platform requirements, and cleanup checks.
 
 The Linux Rust regression run before the final keychain recovery change
 passed 148 engine and 680 native unit tests, along with their integration
