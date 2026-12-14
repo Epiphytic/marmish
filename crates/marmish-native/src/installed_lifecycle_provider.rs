@@ -284,12 +284,36 @@ const REPORT_FAILURES: &[(&str, ProviderFailure)] = &[
         ProviderFailure::PrerequisiteFailed,
     ),
     (
+        "owned_account_inventory_changed",
+        ProviderFailure::CleanupIncomplete,
+    ),
+    (
+        "owned_account_inventory_unverified",
+        ProviderFailure::CleanupIncomplete,
+    ),
+    (
+        "owned_account_lock_timeout",
+        ProviderFailure::OperationTimeout,
+    ),
+    (
+        "owned_account_lock_unavailable",
+        ProviderFailure::PrerequisiteFailed,
+    ),
+    (
+        "owned_account_lock_unsafe",
+        ProviderFailure::PrerequisiteFailed,
+    ),
+    (
         "owned_account_prerequisite_failed",
         ProviderFailure::PrerequisiteFailed,
     ),
     (
         "owned_account_qualification_failed",
         ProviderFailure::QualificationFailed,
+    ),
+    (
+        "owned_account_record_remains",
+        ProviderFailure::CleanupIncomplete,
     ),
     ("owned_account_report", ProviderFailure::PrerequisiteFailed),
     (
@@ -301,7 +325,15 @@ const REPORT_FAILURES: &[(&str, ProviderFailure)] = &[
         ProviderFailure::OperationTimeout,
     ),
     (
+        "owned_account_uid_collision",
+        ProviderFailure::PrerequisiteFailed,
+    ),
+    (
         "owned_account_uid_exhausted",
+        ProviderFailure::PrerequisiteFailed,
+    ),
+    (
+        "owned_account_uid_list",
         ProviderFailure::PrerequisiteFailed,
     ),
     (
@@ -393,7 +425,17 @@ const REPORT_FAILURES: &[(&str, ProviderFailure)] = &[
     ),
     ("staged_input_changed", ProviderFailure::PrerequisiteFailed),
     ("staged_input_count", ProviderFailure::PrerequisiteFailed),
+    ("staged_input_name", ProviderFailure::PrerequisiteFailed),
     ("staged_pins_required", ProviderFailure::PrerequisiteFailed),
+    (
+        "uninstall_child_cleanup_incomplete",
+        ProviderFailure::CleanupIncomplete,
+    ),
+    ("uninstall_deadline", ProviderFailure::OperationTimeout),
+    (
+        "uninstall_interrupted",
+        ProviderFailure::QualificationFailed,
+    ),
     ("unsafe_input", ProviderFailure::PrerequisiteFailed),
 ];
 

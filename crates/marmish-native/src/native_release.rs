@@ -687,9 +687,42 @@ mod tests {
         assert!(success, "{stderr}");
         assert!(stdout.contains("-linux-musl") && stdout.contains("--variant-policy\npreserve\n"));
         fs::remove_file(&current).unwrap();
-        std::os::unix::fs::symlink(format!("{musl_selector}\n"), &current).unwrap();
+        let readlink = shim.join("readlink");
+        for emulate_bsd in [false, true] {
+            if emulate_bsd {
+                // BSD readlink only adds a newline if the target lacks one.
+                create(
+                    &readlink,
+                    br#"#!/bin/sh
+if [ "$1" = -n ]; then exec /usr/bin/readlink "$@"; fi
+value=$(/usr/bin/readlink -n "$1" && printf .) || exit 1
+value=${value%.}
+printf %s "$value"
+case "$value" in *'
+') ;; *) printf '\n' ;; esac
+"#,
+                    0o555,
+                )
+                .unwrap();
+            }
+            for suffix in ["", "\n", "\n\n"] {
+                std::os::unix::fs::symlink(format!("{musl_selector}{suffix}"), &current).unwrap();
+                let (success, stdout, stderr) = run("Linux", "", &[]);
+                if suffix.is_empty() {
+                    assert!(success && stdout.contains("-linux-musl"), "{stderr}");
+                } else {
+                    assert!(!success && stderr.contains("missing_asset"), "{stderr}");
+                }
+                fs::remove_file(&current).unwrap();
+            }
+        }
+        fs::remove_file(&readlink).unwrap();
+        create(&readlink, b"#!/bin/sh\nexit 1\n", 0o555).unwrap();
+        std::os::unix::fs::symlink(&musl_selector, &current).unwrap();
         let (success, _, stderr) = run("Linux", "", &[]);
-        assert!(!success && stderr.contains("missing_asset"));
+        assert!(!success && stderr.contains("selector_read_failed"));
+        fs::remove_file(&readlink).unwrap();
+        fs::remove_file(&current).unwrap();
 
         let static_manifest = dir.join(format!("marmish-{}-{}.manifest", m.version, TARGETS[3]));
         fs::set_permissions(&static_manifest, fs::Permissions::from_mode(0o600)).unwrap();

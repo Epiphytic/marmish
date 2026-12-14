@@ -166,7 +166,7 @@
 {"path":"crates/marmish-native/src/installed_edge_signals.rs","language":"rust","mode":"100644","sha256":"55b43009d7f374592fc750385ea7aefccdb40f592dc23c2f3090cc12c1e16079","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_edges.rs","language":"rust","mode":"100644","sha256":"741d4a7e757006efc948f0b5c7076a77e00c47d79d65e69cbb853319ecab5391","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_fixture.rs","language":"rust","mode":"100644","sha256":"50cf2a2e6acd5e0470351dbda93c4e76583efef8622d1d0d9e9cef5e010e19a2","parse_status":"parsed"}
-{"path":"crates/marmish-native/src/installed_lifecycle_provider.rs","language":"rust","mode":"100644","sha256":"d741699cad305fb266748949e5e47952d61244e8084c1e4d1da5cc90dd080f0f","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/installed_lifecycle_provider.rs","language":"rust","mode":"100644","sha256":"f3e3a89be3a5ef23059130e80f6f784f7f1e0a1af321f22393e2f05659c81803","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_local.rs","language":"rust","mode":"100644","sha256":"bf19b56a4e0b5b9fe182a19ef1d381fb7394c3681ef74824ca3f0931571db68b","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_macos_cold_multiprincipal.rs","language":"rust","mode":"100644","sha256":"28fb2da81e5ebe860344cc94f42dc73e6c2b74bee9e3d983e5619a10cf2bb91e","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/installed_macos_cold_multiprincipal_tests.rs","language":"rust","mode":"100644","sha256":"dbd8a3a540b7af2d186e6a1c8a6325b79f680df707665e3be5048f889a9746bd","parse_status":"parsed"}
@@ -210,7 +210,7 @@
 {"path":"crates/marmish-native/src/native_layout.rs","language":"rust","mode":"100644","sha256":"05bcefa2edc8de739730e2254874e4f9db533182c71421acb3727e0fa6ada02d","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/native_manifest.rs","language":"rust","mode":"100644","sha256":"d9d6512b3b42a1104e15f31317b9770d0be547b10ba595f284f0e356107fd03b","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/native_preflight.rs","language":"rust","mode":"100644","sha256":"5e18eba9da1196f994bb95c8f374bc96e8ea5acc94a8c23b0c34798d968394c3","parse_status":"parsed"}
-{"path":"crates/marmish-native/src/native_release.rs","language":"rust","mode":"100644","sha256":"0d15f323369e73a6bcbc0ab1f67639a94c1390007c25818407be239831ba17b1","parse_status":"parsed"}
+{"path":"crates/marmish-native/src/native_release.rs","language":"rust","mode":"100644","sha256":"6bc99bdd076f257c42c741350690dd3759b056ebd5065819444a5884b47bfa3c","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/native_setup.rs","language":"rust","mode":"100644","sha256":"7868b2b9cc716327a33f5a2bc45cc35e4c3cf6981746f8d4596a9cb26bc1a2de","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/owned_tree.rs","language":"rust","mode":"100644","sha256":"d19912acc791ccd9f1f957763d4f9725304f8eedcbda4c5800484d60713a548f","parse_status":"parsed"}
 {"path":"crates/marmish-native/src/rsync_cli.rs","language":"rust","mode":"100644","sha256":"4c40daed0c9cc0d11e198509729774d63bec240cebc8b6d9f0228ee911be2ad4","parse_status":"recovered"}
@@ -281,7 +281,7 @@
 {"path":"patches/mdk/marmish-restricted.patch","language":"inventory","mode":"100644","sha256":"ce04b2f2fadbbe21f6a4f5dd10312552a93f046c790921c3075f11e09df1ae90","parse_status":"inventory"}
 {"path":"patches/mdk/source-guard.json","language":"inventory","mode":"100644","sha256":"bfa9487a61febb57a4a51ee72cd2f2ad30f57ad8536758f28aad00b1d0c4984a","parse_status":"inventory"}
 {"path":"rust-toolchain.toml","language":"inventory","mode":"100644","sha256":"24a5037a8f0a264369ef37bb46e019ade6c524beaead1c28f77a429f856a066b","parse_status":"inventory"}
-{"path":"scripts/install-native.sh","language":"bash","mode":"100644","sha256":"8ba5232ea2caa9b6503f848100010af8393fa5ccb2f61e2b6309c28d5a8b083e","parse_status":"parsed"}
+{"path":"scripts/install-native.sh","language":"bash","mode":"100644","sha256":"9e67987e69d76248ca2b6aa8282a658533b06f96725c9dc672c106f2009bc57a","parse_status":"parsed"}
 {"path":"scripts/oddlang-build-env.sh","language":"bash","mode":"100644","sha256":"f5c131a442ec89de8b7b1692accd1281f4d9964e8dae073e8e563e77b8917bf9","parse_status":"parsed"}
 {"path":"scripts/oddlang-ci.sh","language":"bash","mode":"100644","sha256":"04e0d7d6e542507534d4ee369bdecb67b7e80f51621c6716cb947900791c4301","parse_status":"parsed"}
 {"path":"scripts/oddlang-python-tests.sh","language":"bash","mode":"100755","sha256":"fa19ac81395a220e7473d2d4c476dbe17dc874a6c5d9d99a0ba9aadf2979baae","parse_status":"parsed"}

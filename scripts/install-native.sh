@@ -91,9 +91,9 @@ main() {
             auto)
                 variant_policy=preserve
                 command -v readlink >/dev/null 2>&1 || fail missing_utility
-                # Keep any newline inside the selector itself for strict lexical validation.
-                if snapshot=$(readlink "$prefix/current" 2>/dev/null && printf '.'); then
-                    snapshot=${snapshot%?}
+                # Request raw bytes on GNU and BSD. The sentinel keeps command
+                # substitution from stripping newlines belonging to the selector.
+                if snapshot=$(readlink -n "$prefix/current" 2>/dev/null && printf '.'); then
                     snapshot=${snapshot%?}
                     case "$snapshot" in
                         versions/*-"$musl_target")
@@ -101,6 +101,7 @@ main() {
                             if valid_version "${slot%-"$musl_target"}"; then use_musl; fi ;;
                     esac
                 else
+                    [ ! -L "$prefix/current" ] || fail selector_read_failed
                     snapshot=
                 fi ;;
         esac
