@@ -1,4 +1,4 @@
-//! Owned, recoverable native installation. Identity and provider state is never opened.
+//! Owned, recoverable native installation. Only an explicitly confirmed purge opens identity state.
 use crate::native_manifest::{self as manifest, AssetNaming, Manifest, NAMES};
 use crate::{Error, Result};
 use fs2::FileExt;
@@ -10,7 +10,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 #[path = "native_install_fs.rs"]
-mod anchored;
+pub(crate) mod anchored;
 use anchored::Anchors;
 #[path = "native_install_legacy.rs"]
 mod legacy;
@@ -743,11 +743,36 @@ fn stage(
     Ok(())
 }
 pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
+    run_with_purge(o, None::<fn() -> Result<()>>)
+}
+
+pub(crate) fn run_with_purge<T>(
+    o: InstallOptions,
+    purge: Option<impl FnOnce() -> Result<T>>,
+) -> Result<InstallReport> {
+    if purge.is_some() && !matches!(o.action, InstallAction::Uninstall) {
+        return Err(invalid("install_arguments"));
+    }
     let anchors = Anchors::default();
     let ctx = &anchors;
     validate_options(ctx, &o)?;
     if o.debug {
         eprintln!("marmish installer debug: stage=validation");
+    }
+    if matches!(o.action, InstallAction::Uninstall) && !exists(&o.prefix.join(RECEIPT))? {
+        if purge.is_some() {
+            return Err(invalid("uninstall_receipt_required_for_profile_removal"));
+        }
+        return Ok(InstallReport {
+            schema: 1,
+            operation: Operation::Uninstall,
+            version: None,
+            target: None,
+            active: false,
+            generation: 0,
+            prefix: o.prefix,
+            bin_dir: o.bin_dir,
+        });
     }
     // Hash all inputs before installation mutation.
     let incoming = match &o.action {
@@ -794,6 +819,8 @@ pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
     let _lock = InstallLock::acquire(lock)?;
     let mut receipt = if exists(&o.prefix.join(RECEIPT))? {
         read_receipt(&o.prefix)?
+    } else if purge.is_some() {
+        return Err(invalid("uninstall_receipt_required_for_profile_removal"));
     } else {
         initial_receipt(ctx, &o)?
     };
@@ -815,6 +842,7 @@ pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
         InstallAction::Status => Operation::Status,
         InstallAction::Uninstall => Operation::Uninstall,
     };
+    let _profile_guard;
     if !matches!(o.action, InstallAction::Status) {
         let legacy_plan = legacy::discover(ctx, &o, &receipt)?;
         if legacy_plan.is_none() {
@@ -825,6 +853,7 @@ pub(crate) fn run(o: InstallOptions) -> Result<InstallReport> {
         {
             validate_variant_policy(&receipt, incoming, variant_policy, legacy_plan.is_some())?;
         }
+        _profile_guard = purge.map(|confirm| confirm()).transpose()?;
         let (next, hash) = match &o.action {
             InstallAction::Install {
                 manifest_sha256, ..

@@ -5,7 +5,9 @@ Never uploads terminal/provider output, key references or private paths. This
 supervisor is build tooling; no Python is placed on product children's PATH.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+import errno
+import fcntl
 import hashlib
 import html
 import importlib.util
@@ -51,14 +53,14 @@ class Refused(Exception):
 
 
 STAGES = frozenset('''diagnostic_invalid runner_default_snapshot runner_search_snapshot
-account_uid_list account_uid_parse account_identity_lookup account_home_check account_create
+account_uid_list account_uid_parse account_inventory_snapshot account_identity_lookup account_home_check account_create
 account_attribute_uid account_attribute_gid account_attribute_home account_attribute_shell
 account_attribute_realname account_attribute_password account_attribute_auth account_identity_check
 account_home_create account_home_chown input_stage stage_copy stage_permissions interpreter_lookup
 interpreter_validate interpreter_hash inner_budget inner_launch inner_report_read inner_report_parse
 inner_report_validate interpreter_recheck qualification_validate cleanup_identity cleanup_bootout
 cleanup_processes cleanup_delete_account cleanup_delete_home cleanup_verify_home cleanup_runner_default
-cleanup_runner_search cleanup_runner_compare'''.split())
+cleanup_runner_search cleanup_runner_compare cleanup_account_inventory_compare'''.split())
 
 
 CHILD_STAGES = frozenset('diagnostic_invalid provider_start mac_preferences_prepare mac_create_keychain mac_default_select mac_search_select mac_unlock_keychain mac_keychain_settings mac_default_verify mac_lock_keychain mac_delete_keychain install initial_probe quickstart quickstart_validate initial_identity_validate named_identity_setup named_identity_validate identity_reload locked_validation unlocked_validation absent_provider_validation qualification_remaining provider_cleanup'.split())
@@ -293,6 +295,8 @@ class LinuxProvider:
     def restart(self, unlock):
         if self.keyring:
             stop(self.keyring)
+            self.children.remove(self.keyring)
+            self.keyring = None
             self.wait_service(False)
         argv = ['/usr/bin/gnome-keyring-daemon', '--foreground', '--components=secrets',
             '--control-directory', str(self.root / 'control')]
@@ -328,8 +332,18 @@ class LinuxProvider:
         self.restart(True)
 
     def close(self):
-        for child in reversed(self.children):
-            stop(child)
+        failure = None
+        for child in reversed(self.children[:]):
+            try:
+                stop(child)
+            except (Refused, OSError, subprocess.TimeoutExpired) as error:
+                failure = failure or error
+            else:
+                self.children.remove(child)
+                if self.keyring is child:
+                    self.keyring = None
+        if failure is not None:
+            raise failure
 
 
 class MacProvider:
@@ -383,9 +397,11 @@ class MacProvider:
     def unlock(self):
         self.security('unlock-keychain', '-p', PASSWORD.decode().strip(), str(self.keychain), stage='mac_unlock_keychain')
 
-    def close(self):
+    def close(self, *, missing_ok=False):
+        if missing_ok and not os.path.lexists(self.keychain):
+            return
         self.security('delete-keychain', str(self.keychain), stage='mac_delete_keychain')
-        require(not self.keychain.exists(), 'keychain_cleanup_incomplete')
+        require(not os.path.lexists(self.keychain), 'keychain_cleanup_incomplete')
 
 
 class Qualification:
@@ -719,20 +735,37 @@ def inner(bootstrap, assets, report, pins=None, deadline_seconds=540,
 
 
 @contextmanager
-def staged_provider_inputs(bootstrap, assets, lifecycle_a_assets=None, lifecycle_b_version=None):
+def staged_provider_inputs(bootstrap, assets, lifecycle_a_assets=None, lifecycle_b_version=None,
+                           *, uninstall=False):
     """Pin the exact unprivileged inputs before copying into the owned account."""
     stage = Path(tempfile.mkdtemp(prefix='marmish-provider-stage-'))
     stage.chmod(0o755)
     try:
         pins = {}
-        inputs = [('', [Path(__file__),
-            Path(__file__).with_name('marmish_native_quickstart_check.py'), bootstrap])]
+        helpers = [Path(__file__), Path(__file__).with_name('marmish_native_quickstart_check.py')]
+        if uninstall:
+            helpers += [Path(__file__).with_name(name) for name in
+                        ('marmish_native_uninstall_check.py', 'marmish_embedded_runtime_check.py')]
+            require(bootstrap.name not in {helper.name for helper in helpers} | {'input-pins.json', 'assets'},
+                'staged_input_name')
+        inputs = [('', [*helpers, bootstrap])]
         versions = lifecycle_versions(lifecycle_b_version) if lifecycle_a_assets else (None, None)
         directories = [('assets', assets, versions[0])]
         if lifecycle_a_assets:
             directories.append(('a-assets', lifecycle_a_assets, versions[1]))
         for directory, source_dir, version in directories:
             sources = list(source_dir.iterdir())
+            if uninstall:
+                sources = [path for path in sources if path.name.removesuffix('.manifest')
+                    .endswith('-aarch64-apple-darwin')]
+                manifests = [path for path in sources if path.name.endswith('.manifest')]
+                require(len(manifests) == 1 and manifests[0].name.startswith('marmish-'),
+                    'staged_input_count')
+                suffix = manifests[0].name.removeprefix('marmish-').removesuffix('.manifest')
+                expected = {name + '-' + suffix for name in
+                    ('marmish', 'marmishd', 'marmish-worker', 'THIRD-PARTY-LICENSES')}
+                require({path.name for path in sources} == expected | {manifests[0].name},
+                    'staged_input_count')
             if lifecycle_a_assets:
                 suffix = version + '-aarch64-apple-darwin'
                 expected = {name + '-' + suffix for name in
@@ -765,14 +798,20 @@ def provider_inner_budget(started, total, lifecycle, now):
 
 
 class ProviderSignals:
-    """Own lifecycle-only alarms and restore every inherited signal disposition."""
-    def __init__(self, enabled, seconds):
+    """Own bounded alarms and restore every inherited signal disposition."""
+    def __init__(self, enabled, seconds, *, uninstall=False):
         self.enabled, self.seconds = enabled, seconds
         self.cancelled = False
+        self.uninstall = uninstall
 
     def __enter__(self):
         if self.enabled:
-            def expired(_signum, _frame):
+            def expired(signum, _frame):
+                if self.uninstall:
+                    # Later interrupts must not break the setup unwind or cleanup.
+                    self.cleanup()
+                    self.cancelled = signum != signal.SIGALRM
+                    raise Refused('uninstall_interrupted' if self.cancelled else 'uninstall_deadline')
                 raise Refused('lifecycle_provider_deadline')
             self.previous = tuple(signal.signal(sig, expired) for sig in
                 (signal.SIGALRM, signal.SIGTERM, signal.SIGINT))
@@ -809,8 +848,196 @@ def provider_result_check(code, result, lifecycle):
             'lifecycle_locked_denied'))), 'lifecycle_provider_incomplete')
 
 
+@contextmanager
+def mac_users_lock(timeout=30):
+    """Serialize disposable UID allocation without adding a host lock file."""
+    try:
+        fd = os.open('/Users', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as error:
+        raise Refused('owned_account_lock_unavailable') from error
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
+            and not os.get_inheritable(fd), 'owned_account_lock_unsafe')
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as error:
+                if error.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
+                    raise Refused('owned_account_lock_unavailable') from error
+                remaining = deadline - time.monotonic()
+                require(remaining > 0, 'owned_account_lock_timeout')
+                time.sleep(min(0.05, remaining))
+        yield
+    finally:
+        os.close(fd)
+
+
+DSCL = ['/usr/bin/dscl', '.']
+SUDO = ['/usr/bin/sudo', '-n']
+UID_RANGE = range(55000, 55100)
+UNINSTALL_ACCOUNT = re.compile(r'marmishu[0-9a-f]{10}')
+
+
+def mac_uid_records(raw):
+    records = []
+    for line in raw.decode().splitlines():
+        fields = line.split()
+        if len(fields) == 2:
+            records.append((fields[0], int(fields[1])))
+        else:
+            require(len(fields) <= 1, 'owned_account_uid_list')
+    return records
+
+
+def mac_account_names(run):
+    _, raw = run([*DSCL, '-list', '/Users'])
+    return frozenset(line.strip() for line in raw.decode().splitlines() if line.strip())
+
+
+def require_unique_mac_uid(run, name, uid):
+    _, raw = run([*DSCL, '-list', '/Users', 'UniqueID'])
+    require([owner for owner, number in mac_uid_records(raw) if number == uid] == [name],
+        'owned_account_uid_collision')
+
+
+def uninstall_account_attributes(name, uid):
+    values = {
+        'RealName': 'Marmish-uninstall-fixture-' + name,
+        'Password': '*',
+        'AuthenticationAuthority': ';DisabledUser;',
+        'PrimaryGroupID': '-2',
+        'NFSHomeDirectory': '/Users/' + name,
+        'UserShell': '/usr/bin/false',
+    }
+    if uid is not None:
+        values['UniqueID'] = str(uid)
+    return values
+
+
+def require_uninstall_record(run, name, uid, *, complete=True):
+    """Check the marker and values before using a disposable account."""
+    require(UNINSTALL_ACCOUNT.fullmatch(name) and (uid in UID_RANGE or uid is None),
+        'owned_account_cleanup_identity')
+    if name not in mac_account_names(run):
+        require(not complete, 'owned_account_cleanup_identity')
+        return None
+    _, raw = run([*DSCL, '-read', '/Users/' + name])
+    allowed = uninstall_account_attributes(name, uid).keys() | {'RecordName', 'UniqueID'}
+    fields = {}
+    key = None
+    for line in raw.decode().splitlines():
+        if line.startswith((' ', '\t')):
+            if key is not None:
+                fields[key] = ' '.join((fields[key], line.strip())).strip()
+            continue
+        key, colon, value = line.removeprefix('dsAttrTypeStandard:').partition(':')
+        if not colon or key not in allowed:
+            key = None
+            continue
+        require(key not in fields, 'owned_account_cleanup_identity')
+        fields[key] = value.strip()
+    if uid is None and 'UniqueID' in fields:
+        require(re.fullmatch('[0-9]{5}', fields['UniqueID']), 'owned_account_cleanup_identity')
+        uid = int(fields['UniqueID'])
+        require(uid in UID_RANGE, 'owned_account_cleanup_identity')
+    expected = uninstall_account_attributes(name, uid)
+    # Directory Services can redact Password for the unprivileged child.
+    if fields.get('Password', '*') in ('*', '********'):
+        fields['Password'] = '*'
+    require(fields.get('RecordName') == name and fields.get('RealName') == expected['RealName']
+        and all(fields.get(key, value if not complete else None) == value
+                for key, value in expected.items()), 'owned_account_cleanup_identity')
+    if 'UniqueID' in fields:
+        require_unique_mac_uid(run, name, uid)
+    elif complete:
+        raise Refused('owned_account_cleanup_identity')
+    return fields
+
+
+def require_owned_uninstall_account():
+    require(platform.system() == 'Darwin', 'owned_account_context_required')
+    account = pwd.getpwuid(os.geteuid())
+    require(UNINSTALL_ACCOUNT.fullmatch(account.pw_name) and account.pw_uid in UID_RANGE
+        and account.pw_dir == '/Users/' + account.pw_name
+        and os.environ.get('HOME') == account.pw_dir, 'owned_account_context_required')
+    environment = {'PATH': UTILITY_DISCOVERY_PATH, 'HOME': account.pw_dir, 'LC_ALL': 'C'}
+    require_uninstall_record(lambda argv: execute(argv, environment), account.pw_name, account.pw_uid)
+    info = Path(account.pw_dir).lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == account.pw_uid
+        and stat.S_IMODE(info.st_mode) == 0o700, 'owned_preferences_directory')
+    return account
+
+
+def cleanup_uninstall_account(run, result, name, uid, home, *, launched, home_attempted):
+    provider_stage(result, 'cleanup_identity')
+    fields = require_uninstall_record(run, name, uid, complete=launched)
+    if launched:
+        provider_stage(result, 'cleanup_bootout')
+        run([*SUDO, '/bin/launchctl', 'bootout', 'user/' + str(uid)], success=False)
+        provider_stage(result, 'cleanup_processes')
+        def has_processes():
+            _, raw = run(['/bin/ps', '-ax', '-o', 'uid='])
+            return any(line.strip() == str(uid) for line in raw.decode('ascii').splitlines())
+        for level in ('-TERM', '-KILL'):
+            if not has_processes():
+                break
+            require_unique_mac_uid(run, name, uid)
+            run([*SUDO, '/usr/bin/pkill', level, '-u', str(uid)], success=False)
+            until = time.monotonic() + 2
+            while time.monotonic() < until and has_processes():
+                time.sleep(0.05)
+        require(not has_processes(), 'owned_account_children_remain')
+    try:
+        info = home.lstat()
+    except FileNotFoundError:
+        info = None
+    if info is not None:
+        require(fields is not None and home_attempted
+            and stat.S_ISDIR(info.st_mode) and info.st_uid in (0, uid)
+            and stat.S_IMODE(info.st_mode) == 0o700, 'owned_account_cleanup_identity')
+        require_uninstall_record(run, name, uid, complete=launched)
+        provider_stage(result, 'cleanup_delete_home')
+        run([*SUDO, '/bin/rm', '-rf', str(home)])
+    provider_stage(result, 'cleanup_verify_home')
+    require(not os.path.lexists(home), 'owned_account_home_remains')
+    if fields is not None:
+        require_uninstall_record(run, name, uid, complete=launched)
+        provider_stage(result, 'cleanup_delete_account')
+        run([*SUDO, *DSCL, '-delete', '/Users/' + name])
+    require(require_uninstall_record(run, name, uid, complete=False) is None,
+        'owned_account_record_remains')
+    result['owned_account_removed'] = True
+
+
+def recover_uninstall_account(name):
+    """Remove only the explicitly named, marked account left by a stopped run."""
+    require(platform.system() == 'Darwin' and UNINSTALL_ACCOUNT.fullmatch(name),
+        'owned_account_context_required')
+    environment = {'PATH': UTILITY_DISCOVERY_PATH, 'LC_ALL': 'C'}
+    def run(argv, success=True):
+        return execute(argv, environment, success=success)
+    with mac_users_lock():
+        fields = require_uninstall_record(run, name, None, complete=False)
+        require(fields is not None, 'owned_account_cleanup_identity')
+        uid = int(fields['UniqueID']) if 'UniqueID' in fields else None
+        complete = set(uninstall_account_attributes(name, uid)) <= fields.keys() and uid is not None
+        cleanup_uninstall_account(run, {}, name, uid, Path('/Users') / name,
+            launched=complete, home_attempted=complete)
+
+
 def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_pin=None,
-                deadline_seconds=540, lifecycle_b_version=None):
+                deadline_seconds=540, lifecycle_b_version=None, *, uninstall_source=None):
+    lock = mac_users_lock() if platform.system() == 'Darwin' else nullcontext()
+    with lock:
+        return _mac_account(bootstrap, assets, report, lifecycle_a_assets, lifecycle_a_pin,
+            deadline_seconds, lifecycle_b_version, uninstall_source)
+
+
+def _mac_account(bootstrap, assets, report, lifecycle_a_assets, lifecycle_a_pin,
+                 deadline_seconds, lifecycle_b_version, uninstall_source):
     """Outer privilege is restricted to staging and one newly owned OS account."""
     lifecycle_arguments(lifecycle_a_assets, lifecycle_a_pin, lifecycle_b_version)
     environment = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin',
@@ -819,24 +1046,41 @@ def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_
         'owned_account_removed': False, 'runner_keychain_unchanged': False}
     started = time.monotonic()
     lifecycle = lifecycle_a_assets is not None
-    require(not lifecycle or 120 < deadline_seconds <= 540, 'qualification_budget_invalid')
-    total_budget = deadline_seconds if lifecycle else 600
+    uninstall = uninstall_source is not None
+    require(not uninstall or (not lifecycle and re.fullmatch('[0-9a-f]{40}', uninstall_source)),
+        'qualification_source_missing')
+    require(not (lifecycle or uninstall) or 120 < deadline_seconds <= 540, 'qualification_budget_invalid')
+    total_budget = deadline_seconds if lifecycle or uninstall else 600
     def cleanup_execute(argv, success=True):
         remaining = total_budget - (time.monotonic() - started)
         require(remaining > 0, 'owned_account_cleanup_deadline')
         return execute(argv, environment, min(5, remaining), success=success)
-    name, uid, home, created = 'marmishq' + uuid.uuid4().hex[:10], None, None, False
+    if uninstall:
+        result.update(kind='native_uninstall', provider='macos-keychain', cleanup_complete=False,
+            account_inventory_unchanged=False)
+    name = ('marmishu' if uninstall else 'marmishq') + uuid.uuid4().hex[:10]
+    uid = home = None
+    created = home_attempted = launched = False
     runner = []
-    with ProviderSignals(lifecycle, deadline_seconds) as signals:
+    inventory = None
+    def run(argv):
+        return execute(argv, environment)
+    signal_options = {'uninstall': True} if uninstall else {}
+    with ProviderSignals(lifecycle or uninstall, deadline_seconds, **signal_options) as signals:
         try:
             for command in ('default-keychain', 'list-keychains'):
                 provider_stage(result, 'runner_default_snapshot' if command == 'default-keychain' else 'runner_search_snapshot')
                 runner.append(execute(['/usr/bin/security', command, '-d', 'user'], environment)[1])
             provider_stage(result, 'account_uid_list')
-            _, raw = execute(['/usr/bin/dscl', '.', '-list', '/Users', 'UniqueID'], environment)
+            _, raw = run([*DSCL, '-list', '/Users', 'UniqueID'])
             provider_stage(result, 'account_uid_parse')
-            used = {int(line.split()[-1]) for line in raw.decode().splitlines()}
-            uid = next((number for number in range(55000, 55100) if number not in used), None)
+            uid_records = mac_uid_records(raw)
+            if uninstall:
+                provider_stage(result, 'account_inventory_snapshot')
+                inventory = mac_account_names(run), frozenset(uid_records)
+                require(name not in inventory[0], 'owned_account_already_exists')
+            used = {uid for _, uid in uid_records}
+            uid = next((number for number in UID_RANGE if number not in used), None)
             require(uid is not None, 'owned_account_uid_exhausted')
             provider_stage(result, 'account_identity_lookup')
             try:
@@ -855,11 +1099,18 @@ def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_
                     environment, min(15, remaining))
             provider_stage(result, 'account_create')
             created = True
-            administrative('-create', '/Users/' + name)
-            for key, value in (('UniqueID', str(uid)), ('PrimaryGroupID', '-2'),
+            attributes = (('UniqueID', str(uid)), ('PrimaryGroupID', '-2'),
                     ('NFSHomeDirectory', str(home)), ('UserShell', '/usr/bin/false'),
                     ('RealName', 'Disposable Marmish CI'), ('Password', '*'),
-                    ('AuthenticationAuthority', ';DisabledUser;')):
+                    ('AuthenticationAuthority', ';DisabledUser;'))
+            if uninstall:
+                owned_attributes = uninstall_account_attributes(name, uid)
+                marker = owned_attributes.pop('RealName')
+                administrative('-create', '/Users/' + name, 'RealName', marker)
+                attributes = owned_attributes.items()
+            else:
+                administrative('-create', '/Users/' + name)
+            for key, value in attributes:
                 provider_stage(result, {'UniqueID': 'account_attribute_uid', 'PrimaryGroupID': 'account_attribute_gid',
                     'NFSHomeDirectory': 'account_attribute_home', 'UserShell': 'account_attribute_shell',
                     'RealName': 'account_attribute_realname', 'Password': 'account_attribute_password',
@@ -868,13 +1119,20 @@ def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_
             provider_stage(result, 'account_identity_check')
             account = pwd.getpwnam(name)
             require(account.pw_uid == uid and account.pw_dir == str(home), 'owned_account_identity')
+            if uninstall:
+                require_uninstall_record(run, name, uid)
+            else:
+                require_unique_mac_uid(run, name, uid)
             provider_stage(result, 'account_home_create')
+            home_attempted = True
             execute(['/usr/bin/sudo', '-n', '/bin/mkdir', '-m', '700', str(home)], environment)
             provider_stage(result, 'account_home_chown')
             execute(['/usr/bin/sudo', '-n', '/usr/sbin/chown', str(uid), str(home)], environment)
             # Stage outside the runner's private HOME; rehash every copied input.
             provider_stage(result, 'input_stage')
-            with staged_provider_inputs(bootstrap, assets, lifecycle_a_assets, lifecycle_b_version) as stage:
+            stage_options = {'uninstall': True} if uninstall else {}
+            with staged_provider_inputs(bootstrap, assets, lifecycle_a_assets, lifecycle_b_version,
+                    **stage_options) as stage:
                 provider_stage(result, 'stage_copy')
                 execute(['/usr/bin/sudo', '-n', '/bin/cp', '-R', str(stage), str(home / 'stage')], environment)
                 provider_stage(result, 'stage_permissions')
@@ -889,33 +1147,50 @@ def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_
             provider_stage(result, 'interpreter_hash')
             interpreter_digest = digest(python)
             provider_stage(result, 'inner_budget')
-            remaining, inner_budget = provider_inner_budget(started, total_budget, lifecycle, time.monotonic())
+            remaining, inner_budget = provider_inner_budget(started, total_budget, lifecycle or uninstall,
+                time.monotonic())
             signals.limit_inner(remaining)
+            entry = 'marmish_native_uninstall_check.py' if uninstall else Path(__file__).name
             argv = ['/usr/bin/sudo', '-n', '/bin/launchctl', 'asuser', str(uid),
                 '/usr/bin/sudo', '-n', '-H', '-u', name, '/usr/bin/env', '-i',
                 'HOME=' + str(home), 'USER=' + name, 'LOGNAME=' + name, 'PATH=/usr/bin:/bin',
-                str(python), '-I', str(home / 'stage' / Path(__file__).name), '--inner',
+                str(python), '-I', str(home / 'stage' / entry), '--mac-inner' if uninstall else '--inner',
                 '--bootstrap', str(home / 'stage' / bootstrap.name),
                 '--assets-dir', str(home / 'stage/assets'), '--report', str(inner_report),
                 '--pins', str(home / 'stage/input-pins.json'), '--deadline-seconds', str(inner_budget)]
+            if uninstall:
+                argv += ['--source-commit', uninstall_source]
             if lifecycle:
                 argv += ['--lifecycle-a-assets', str(home / 'stage/a-assets'),
                     '--lifecycle-a-manifest-sha256', lifecycle_a_pin,
                     '--lifecycle-b-version', lifecycle_b_version]
             provider_stage(result, 'inner_launch')
+            if uninstall:
+                require_uninstall_record(run, name, uid)
+            else:
+                require_unique_mac_uid(run, name, uid)
+            launched = True
             code, _ = execute(argv, environment, remaining, success=False)
             provider_stage(result, 'inner_report_read')
-            _, raw = execute(['/usr/bin/sudo', '-n', '/bin/cat', str(inner_report)], environment)
+            _, raw = execute([*SUDO, '-H', '-u', name, '/bin/cat', str(inner_report)], environment)
             require(len(raw) <= 16384, 'owned_account_report_limit')
             provider_stage(result, 'inner_report_parse')
             received = json.loads(raw)
             provider_stage(result, 'inner_report_validate')
-            require(received.get('kind') == 'installed_auto_provider', 'owned_account_report')
-            for key in ('ok', 'failure', 'auto_keychain', 'distinct_named_identities', 'fresh_reload',
+            require(isinstance(received, dict) and received.get('kind') == result['kind'], 'owned_account_report')
+            if uninstall:
+                require(received.get('provider') == 'macos-keychain'
+                    and received.get('source_commit') == uninstall_source
+                    and type(received.get('ok')) is bool and type(received.get('cleanup_complete')) is bool,
+                    'owned_account_report')
+                result['ok'] = received['ok']
+                result['child_cleanup_complete'] = received['cleanup_complete']
+                require(received['cleanup_complete'], 'uninstall_child_cleanup_incomplete')
+            for key in (() if uninstall else ('ok', 'failure', 'auto_keychain', 'distinct_named_identities', 'fresh_reload',
                     'item_count', 'locked_refused', 'unlocked_fresh_reload', 'no_plaintext_fallback',
                     'python_in_runtime_path', 'network_activation', 'owned_children_reaped', 'owned_state_removed',
                     'lifecycle_upgrade_loaded', 'lifecycle_rollback_loaded', 'lifecycle_locked_denied',
-                    'lifecycle_stage', 'child_failure', 'child_failure_stage', 'child_exit_code', 'child_quickstart'):
+                    'lifecycle_stage', 'child_failure', 'child_failure_stage', 'child_exit_code', 'child_quickstart')):
                 if key in received:
                     result[key] = received[key]
             sanitize_child_diagnostics(result)
@@ -930,11 +1205,23 @@ def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_
             provider_failure(result, error)
         finally:
             signals.cleanup()
-            if created and uid is not None:
+            if uninstall:
+                try:
+                    if created:
+                        cleanup_uninstall_account(cleanup_execute, result, name, uid, home,
+                            launched=launched, home_attempted=home_attempted)
+                    else:
+                        result['owned_account_removed'] = True
+                except Exception as error:
+                    provider_failure(result, error, cleanup=True)
+                    result.setdefault('failure', 'owned_account_cleanup_incomplete')
+                    result['recovery_account'] = name
+            elif created and uid is not None:
                 try:
                     provider_stage(result, 'cleanup_identity')
                     account = pwd.getpwnam(name)
                     require(account.pw_uid == uid and account.pw_dir == str(home), 'owned_account_cleanup_identity')
+                    require_unique_mac_uid(cleanup_execute, name, uid)
                     # Never kill by process name: this freshly allocated UID is the scope.
                     provider_stage(result, 'cleanup_bootout')
                     cleanup_execute(['/usr/bin/sudo', '-n', '/bin/launchctl', 'bootout', 'user/' + str(uid)],
@@ -968,10 +1255,33 @@ def mac_account(bootstrap, assets, report, lifecycle_a_assets=None, lifecycle_a_
                 provider_failure(result, error, cleanup=True)
                 result.setdefault('failure', 'owned_account_cleanup_incomplete')
             result['ok'] = result['ok'] and result['owned_account_removed'] and result['runner_keychain_unchanged']
+            if uninstall:
+                try:
+                    provider_stage(result, 'cleanup_account_inventory_compare')
+                    require(inventory is not None, 'owned_account_inventory_unverified')
+                    names = mac_account_names(cleanup_execute)
+                    _, raw = cleanup_execute([*DSCL, '-list', '/Users', 'UniqueID'])
+                    require(name not in names and inventory == (names, frozenset(mac_uid_records(raw))),
+                        'owned_account_inventory_changed')
+                    result['account_inventory_unchanged'] = True
+                except Exception as error:
+                    category = ('owned_account_inventory_changed' if str(error) == 'owned_account_inventory_changed'
+                        else 'owned_account_inventory_unverified')
+                    result['account_inventory_failure'] = category
+                    provider_failure(result, Refused(category), cleanup=True)
+                    result.setdefault('failure', category)
+                result['cleanup_complete'] = result['owned_account_removed'] and result['account_inventory_unchanged'] and (
+                    result['runner_keychain_unchanged'] or not created and len(runner) < 2)
+                result['ok'] = result['ok'] and result['cleanup_complete']
             if signals.cancelled:
-                result.update(ok=False, failure='lifecycle_provider_signal')
-                result.pop('failure_stage', None)
-                result.pop('exit_code', None)
+                if uninstall:
+                    if result.get('failure') in ('child_cleanup_incomplete', 'owned_descendant_remained'):
+                        result['interrupted_child_stop_failure'] = result['failure']
+                    result.update(ok=False, failure='uninstall_interrupted')
+                else:
+                    result.update(ok=False, failure='lifecycle_provider_signal')
+                    result.pop('failure_stage', None)
+                    result.pop('exit_code', None)
             result['elapsed_ms'] = round((time.monotonic() - started) * 1000)
             report.write_text(json.dumps(sanitize_provider_report(result), indent=2) + '\n')
     return 0 if result['ok'] else 1

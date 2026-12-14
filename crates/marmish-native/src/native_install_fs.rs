@@ -9,7 +9,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Default)]
-pub(super) struct Anchors {
+pub(crate) struct Anchors {
     directories: RefCell<BTreeMap<PathBuf, File>>,
 }
 fn bad() -> Error {

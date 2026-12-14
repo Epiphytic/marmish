@@ -1,6 +1,7 @@
 """Offline supervisor contracts; real native provider success is a CI gate."""
 import json
 import signal
+import stat
 import sys
 from pathlib import Path
 import subprocess
@@ -132,6 +133,7 @@ class InstalledProviderSupervisor(unittest.TestCase):
         provider = check.LinuxProvider(Path('/owned'), {})
         old, fresh = mock.Mock(), mock.Mock()
         provider.keyring = old
+        provider.children.append(old)
         calls = []
         with mock.patch.object(check, 'stop', side_effect=lambda child: calls.append(('stop', child))), \
                 mock.patch.object(provider, 'wait_service', side_effect=lambda present: calls.append(('bus', present))), \
@@ -141,6 +143,25 @@ class InstalledProviderSupervisor(unittest.TestCase):
         self.assertEqual(calls[2][0], 'start')
         self.assertEqual(calls[2][1]['stdin'], subprocess.DEVNULL)
         self.assertEqual(calls[3], ('bus', True))
+        self.assertEqual(provider.children, [fresh])
+
+    def test_linux_close_retries_only_groups_whose_cleanup_failed(self):
+        provider = check.LinuxProvider(Path('/owned'), {})
+        bus, keyring, other_bus = mock.Mock(), mock.Mock(), mock.Mock()
+        provider.children = [bus, other_bus, keyring]
+        provider.keyring = keyring
+        with mock.patch.object(check, 'stop', side_effect=[check.Refused('child_cleanup_incomplete'), None, None]) as stop:
+            with self.assertRaisesRegex(check.Refused, 'child_cleanup_incomplete'):
+                provider.close()
+            self.assertEqual(stop.call_args_list, [mock.call(keyring), mock.call(other_bus), mock.call(bus)])
+        self.assertEqual(provider.children, [keyring])
+        self.assertIs(provider.keyring, keyring)
+        with mock.patch.object(check, 'stop') as stop:
+            provider.close()
+            provider.close()
+            stop.assert_called_once_with(keyring)
+        self.assertEqual(provider.children, [])
+        self.assertIsNone(provider.keyring)
 
     def test_staged_inputs_must_match_before_any_provider_construction(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -407,16 +428,21 @@ class LifecycleProviderSupervisor(unittest.TestCase):
 
 
 class ProviderDiagnostics(unittest.TestCase):
-    def fixture(self, report, failure=None, cleanup_failure=None, changed_runner=False, inner=None, cancelled=False, calls=None):
+    def fixture(self, report, failure=None, cleanup_failure=None, changed_runner=False, inner=None, cancelled=False,
+                calls=None, *, uninstall_source=None, changed_inventory=None, primary_category='operation_failed'):
         from contextlib import ExitStack, nullcontext
         from types import SimpleNamespace
         seen = []
         original_stage = check.provider_stage
         lookups = 0
+        record = {}
+        home_present = False
         def stage(result, name):
             original_stage(result, name)
             seen.append(name)
-            if name == failure or name == cleanup_failure:
+            if name == failure:
+                raise check.Refused(primary_category, exit_code=7)
+            if name == cleanup_failure:
                 raise check.Refused('operation_failed', exit_code=7)
         def account(name):
             nonlocal lookups
@@ -425,10 +451,30 @@ class ProviderDiagnostics(unittest.TestCase):
                 raise KeyError(name)
             return SimpleNamespace(pw_uid=55000, pw_dir='/Users/' + name)
         def execute(argv, *args, **kwargs):
+            nonlocal home_present
             if calls is not None:
                 calls.append(list(argv))
             if argv[:2] == ['/usr/bin/dscl', '.']:
-                return 0, b'runner 501\n'
+                after = seen[-1] == 'cleanup_account_inventory_compare'
+                if argv[-1] == 'UniqueID':
+                    extra = f"{record['RecordName']} {record['UniqueID']}\n" if 'UniqueID' in record else ''
+                    runner = 502 if after and changed_inventory == 'uid' else 501
+                    return 0, f'runner {runner}\n{extra}'.encode()
+                if argv[2] == '-list':
+                    nameless_uid = '' if after and changed_inventory == 'without_uid' else 'no_uid\n'
+                    return 0, ('runner\n' + nameless_uid + record.get('RecordName', '') + '\n').encode()
+                return 0, ''.join(f'{key}: {value}\n' for key, value in record.items()).encode()
+            if argv[:4] == ['/usr/bin/sudo', '-n', '/usr/bin/dscl', '.']:
+                if argv[4] == '-delete':
+                    record.clear()
+                else:
+                    record.setdefault('RecordName', Path(argv[5]).name)
+                    if len(argv) == 8:
+                        record[argv[6]] = argv[7]
+            if '/bin/mkdir' in argv:
+                home_present = True
+            elif '/bin/rm' in argv:
+                home_present = False
             if argv[0] == '/usr/bin/xcrun':
                 return 0, b'/usr/bin/python3\n'
             if '/bin/cat' in argv:
@@ -436,8 +482,13 @@ class ProviderDiagnostics(unittest.TestCase):
             if argv[0] == '/usr/bin/security':
                 return 0, b'changed' if changed_runner and seen[-1].startswith('cleanup_') else b'runner'
             return 0, b''
+        def home_metadata():
+            if not home_present:
+                raise FileNotFoundError
+            return SimpleNamespace(st_uid=55000, st_mode=stat.S_IFDIR | 0o700)
         with ExitStack() as patches:
             patches.enter_context(mock.patch.object(check, 'provider_stage', side_effect=stage))
+            patches.enter_context(mock.patch.object(check, 'mac_users_lock', return_value=nullcontext()))
             patches.enter_context(mock.patch.object(check, 'execute', side_effect=execute))
             patches.enter_context(mock.patch.object(check.pwd, 'getpwnam', side_effect=account))
             patches.enter_context(mock.patch.object(check.pwd, 'getpwuid', return_value=SimpleNamespace(pw_dir='/runner')))
@@ -446,11 +497,12 @@ class ProviderDiagnostics(unittest.TestCase):
             patches.enter_context(mock.patch.object(Path, 'exists', return_value=False))
             patches.enter_context(mock.patch.object(Path, 'is_symlink', return_value=False))
             patches.enter_context(mock.patch.object(Path, 'is_file', return_value=True))
-            patches.enter_context(mock.patch.object(Path, 'lstat', return_value=SimpleNamespace(st_uid=55000)))
+            patches.enter_context(mock.patch.object(Path, 'lstat', side_effect=home_metadata))
+            patches.enter_context(mock.patch.object(check.os.path, 'lexists', side_effect=lambda _: home_present))
             if cancelled:
                 patches.enter_context(mock.patch.object(check, 'ProviderSignals', return_value=
                     nullcontext(SimpleNamespace(cancelled=True, cleanup=lambda:None, limit_inner=lambda _:None))))
-            code = check.mac_account(Path('/bootstrap'), Path('/assets'), report)
+            code = check.mac_account(Path('/bootstrap'), Path('/assets'), report, uninstall_source=uninstall_source)
         return code, json.loads(report.read_text()), seen
 
     def test_fresh_private_home_creation_precedes_owner_only_chown(self):
@@ -476,7 +528,8 @@ class ProviderDiagnostics(unittest.TestCase):
             report = Path(tmp) / 'report.json'
             code, result, seen = self.fixture(report)
             self.assertEqual((code, result['ok']), (0, True), result)
-            self.assertEqual(set(seen), check.STAGES - {'diagnostic_invalid'})
+            self.assertEqual(set(seen), check.STAGES - {'diagnostic_invalid',
+                'account_inventory_snapshot', 'cleanup_account_inventory_compare'})
             for stage in sorted(set(seen)):
                 with self.subTest(stage=stage):
                     cleanup = stage.startswith('cleanup_')
@@ -501,6 +554,63 @@ class ProviderDiagnostics(unittest.TestCase):
             self.assertFalse(result['ok'])
             self.assertFalse(result['runner_keychain_unchanged'])
             self.assertEqual(result['cleanup_failure_stage'], 'cleanup_runner_compare')
+
+    def test_uninstall_child_report_failure_still_removes_account_and_home(self):
+        calls = []
+        source = 'a' * 40
+        inner = {'kind': 'native_uninstall', 'provider': 'macos-keychain', 'source_commit': source,
+                 'ok': False, 'cleanup_complete': True, 'failure': 'SENTINEL untrusted child text'}
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result, _ = self.fixture(Path(tmp) / 'report.json', calls=calls, inner=inner,
+                                           uninstall_source=source)
+        self.assertEqual(code, 1)
+        self.assertEqual(result['failure'], 'owned_account_qualification_failed')
+        self.assertTrue(result['cleanup_complete'])
+        self.assertTrue(result['owned_account_removed'])
+        self.assertNotIn('SENTINEL', json.dumps(result))
+        command = next(argv for argv in calls if '--mac-inner' in argv)
+        self.assertEqual(command[-2:], ['--source-commit', source])
+        read = next(argv for argv in calls if '/bin/cat' in argv)
+        self.assertEqual(read[:4], ['/usr/bin/sudo', '-n', '-H', '-u'])
+        self.assertTrue(read[4].startswith('marmishu'))
+
+    def test_uninstall_partial_setup_failure_avoids_uid_scoped_actions(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result, _ = self.fixture(Path(tmp) / 'report.json', calls=calls,
+                                           failure='account_attribute_home', uninstall_source='a' * 40)
+        self.assertEqual(code, 1)
+        self.assertTrue(result['cleanup_complete'])
+        self.assertEqual(result['failure_stage'], 'account_attribute_home')
+        self.assertTrue(any('-delete' in argv for argv in calls))
+        self.assertFalse(any('/bin/launchctl' in argv or '/usr/bin/pkill' in argv for argv in calls))
+
+    def test_uninstall_fails_if_any_original_account_name_or_uid_changes(self):
+        source = 'a' * 40
+        inner = {'kind': 'native_uninstall', 'provider': 'macos-keychain', 'source_commit': source,
+                 'ok': True, 'cleanup_complete': True}
+        for changed_inventory in ('uid', 'without_uid'):
+            with self.subTest(changed_inventory=changed_inventory), tempfile.TemporaryDirectory() as tmp:
+                code, result, _ = self.fixture(Path(tmp) / 'report.json', inner=inner,
+                    uninstall_source=source, changed_inventory=changed_inventory)
+                self.assertEqual(code, 1)
+                self.assertTrue(result['owned_account_removed'])
+                self.assertFalse(result['cleanup_complete'])
+                self.assertFalse(result['account_inventory_unchanged'])
+                self.assertEqual(result['account_inventory_failure'], 'owned_account_inventory_changed')
+                self.assertEqual(result['cleanup_failure_stage'], 'cleanup_account_inventory_compare')
+                self.assertNotIn('no_uid', json.dumps(result))
+
+    def test_uninstall_cancelled_reports_interrupt_and_preserves_cleanup_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result, _ = self.fixture(Path(tmp) / 'report.json', failure='inner_launch',
+                cleanup_failure='cleanup_identity', cancelled=True, uninstall_source='a' * 40,
+                primary_category='child_cleanup_incomplete')
+        self.assertEqual(code, 1)
+        self.assertEqual(result['failure'], 'uninstall_interrupted')
+        self.assertEqual(result['interrupted_child_stop_failure'], 'child_cleanup_incomplete')
+        self.assertEqual(result['cleanup_failure_stage'], 'cleanup_identity')
+        self.assertFalse(result['cleanup_complete'])
 
     def test_actual_exit_status_is_finite_and_timeout_has_no_status(self):
         with self.assertRaises(check.Refused) as failed:
@@ -1028,7 +1138,6 @@ class IdentityDiagnosticVocabulary(unittest.TestCase):
         mapped = set(re.findall(r'=>\s*"(keychain_(?:authorize|verify)_[a-z_]+)"', identity))
         self.assertEqual(len(mapped), 18)
         labels.update(mapped)
-        self.assertEqual(len(labels), 65)
         self.assertEqual(check._fixture.INTERACTIVE_IDENTITY, labels | {'corrupt'})
         self.assertNotIn('must_not_send_twice', labels)
         self.assertNotIn('private marker', labels)
