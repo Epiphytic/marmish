@@ -1,0 +1,1513 @@
+{
+  "version": "0.3.3",
+  "source": "5270b2056e448a8c6dbf045b8e56d75e3976cd8b",
+  "candidate_run": "49392243140",
+  "candidate_attempt": "1",
+  "qualification_run": "49405514525",
+  "qualification_attempt": "1",
+  "relay": "wss://relay.eu.whitenoise.chat/",
+  "transfer_cohorts": [
+    {
+      "cohort": "copy-interrupt-get",
+      "artifact": "v02-installed-rollup-49405514525-1-copy-interrupt-get",
+      "report_sha256": "3d4a9d92b8738cf7ee5ad44727865183dc707baf283964940aeb7a0d89c1cfc6",
+      "passing_cases": 3,
+      "samples": [
+        {
+          "case": "copy-interrupt-get",
+          "client": "linux-amd64",
+          "payload_bytes": 1310720,
+          "payload_bytes_per_second": 7288.7481502908995,
+          "resume_payload_bytes": 1278004,
+          "resume_payload_bytes_per_second": 7716.529314658078,
+          "resume_wall_ns": 165619017033,
+          "server": "linux-amd64",
+          "wall_ns": 179827862477
+        },
+        {
+          "case": "copy-interrupt-get",
+          "client": "linux-arm64",
+          "payload_bytes": 1310720,
+          "payload_bytes_per_second": 7532.383770699624,
+          "resume_payload_bytes": 1269825,
+          "resume_payload_bytes_per_second": 7956.45634011144,
+          "resume_wall_ns": 159596803617,
+          "server": "linux-arm64",
+          "wall_ns": 174011314333
+        },
+        {
+          "case": "copy-interrupt-get",
+          "client": "macos-arm64",
+          "payload_bytes": 1310720,
+          "payload_bytes_per_second": 7350.281628406532,
+          "resume_payload_bytes": 1278004,
+          "resume_payload_bytes_per_second": 7901.343028938321,
+          "resume_wall_ns": 161745160958,
+          "server": "macos-arm64",
+          "wall_ns": 178322418958
+        }
+      ]
+    },
+    {
+      "cohort": "copy-interrupt-put",
+      "artifact": "v02-installed-rollup-49405514525-1-copy-interrupt-put",
+      "report_sha256": "e545f433bf0c12f36699ea9279dce1e792766b28ca178a842326339bee3ed8dd",
+      "passing_cases": 3,
+      "samples": [
+        {
+          "case": "copy-interrupt-put",
+          "client": "linux-amd64",
+          "payload_bytes": 1310720,
+          "payload_bytes_per_second": 10882.846830452923,
+          "resume_payload_bytes": 1245288,
+          "resume_payload_bytes_per_second": 11306.725593249987,
+          "resume_wall_ns": 110136926003,
+          "server": "linux-amd64",
+          "wall_ns": 120439074483
+        },
+        {
+          "case": "copy-interrupt-put",
+          "client": "linux-arm64",
+          "payload_bytes": 1310720,
+          "payload_bytes_per_second": 10603.496271958662,
+          "resume_payload_bytes": 1261646,
+          "resume_payload_bytes_per_second": 11220.346160816953,
+          "resume_wall_ns": 112442698462,
+          "server": "linux-arm64",
+          "wall_ns": 123612058361
+        },
+        {
+          "case": "copy-interrupt-put",
+          "client": "macos-arm64",
+          "payload_bytes": 1310720,
+          "payload_bytes_per_second": 11108.16175954559,
+          "resume_payload_bytes": 1245288,
+          "resume_payload_bytes_per_second": 11705.027884136325,
+          "resume_wall_ns": 106389152792,
+          "server": "macos-arm64",
+          "wall_ns": 117996121084
+        }
+      ]
+    },
+    {
+      "cohort": "copy-matrix",
+      "artifact": "v02-installed-rollup-49405514525-1-copy-matrix",
+      "report_sha256": "fcc7d403e1c0d0281744af410c3cf695a3c02e95be1d734429c54b8c73baf55d",
+      "passing_cases": 18,
+      "samples": [
+        {
+          "case": "put",
+          "client": "linux-amd64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2625.5727420256967,
+          "server": "linux-amd64",
+          "wall_ns": 24960649138
+        },
+        {
+          "case": "get",
+          "client": "linux-amd64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2262.525203747434,
+          "server": "linux-amd64",
+          "wall_ns": 28965865172
+        },
+        {
+          "case": "put",
+          "client": "linux-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2718.3936643102356,
+          "server": "linux-amd64",
+          "wall_ns": 24108355188
+        },
+        {
+          "case": "get",
+          "client": "linux-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2162.4605070722064,
+          "server": "linux-amd64",
+          "wall_ns": 30306218211
+        },
+        {
+          "case": "put",
+          "client": "macos-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2598.9000602736023,
+          "server": "linux-amd64",
+          "wall_ns": 25216821917
+        },
+        {
+          "case": "get",
+          "client": "macos-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2356.1853041070667,
+          "server": "linux-amd64",
+          "wall_ns": 27814450708
+        },
+        {
+          "case": "put",
+          "client": "linux-amd64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2698.503378724245,
+          "server": "linux-arm64",
+          "wall_ns": 24286054454
+        },
+        {
+          "case": "get",
+          "client": "linux-amd64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2128.036227702768,
+          "server": "linux-arm64",
+          "wall_ns": 30796468193
+        },
+        {
+          "case": "put",
+          "client": "linux-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2685.1093194871773,
+          "server": "linux-arm64",
+          "wall_ns": 24407199932
+        },
+        {
+          "case": "get",
+          "client": "linux-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2156.6870847915347,
+          "server": "linux-arm64",
+          "wall_ns": 30387347549
+        },
+        {
+          "case": "put",
+          "client": "macos-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2533.729073060597,
+          "server": "linux-arm64",
+          "wall_ns": 25865433166
+        },
+        {
+          "case": "get",
+          "client": "macos-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2189.1478289204656,
+          "server": "linux-arm64",
+          "wall_ns": 29936763125
+        },
+        {
+          "case": "put",
+          "client": "linux-amd64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2491.8558373880455,
+          "server": "macos-arm64",
+          "wall_ns": 26300076841
+        },
+        {
+          "case": "get",
+          "client": "linux-amd64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2782.2824268473905,
+          "server": "macos-arm64",
+          "wall_ns": 23554761863
+        },
+        {
+          "case": "put",
+          "client": "linux-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2516.1197056023752,
+          "server": "macos-arm64",
+          "wall_ns": 26046455522
+        },
+        {
+          "case": "get",
+          "client": "linux-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2530.4811654087516,
+          "server": "macos-arm64",
+          "wall_ns": 25898631808
+        },
+        {
+          "case": "put",
+          "client": "macos-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2524.6121206880543,
+          "server": "macos-arm64",
+          "wall_ns": 25958839167
+        },
+        {
+          "case": "get",
+          "client": "macos-arm64",
+          "payload_bytes": 65536,
+          "payload_bytes_per_second": 2678.2955041453224,
+          "server": "macos-arm64",
+          "wall_ns": 24469293959
+        }
+      ]
+    },
+    {
+      "cohort": "edge-copy",
+      "artifact": "v02-installed-rollup-49405514525-1-edge-copy",
+      "report_sha256": "be7a869f45a28baeb9f7168549bc36f0e6f8827e8469b99ab02e8cabac54d549",
+      "passing_cases": 66,
+      "samples": [
+        {
+          "case": "put-empty",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 9428333490
+        },
+        {
+          "case": "put-existing-refusal",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 7548973180
+        },
+        {
+          "case": "put-overwrite",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 9553951389
+        },
+        {
+          "case": "put-symlink-source",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3555393846
+        },
+        {
+          "case": "put-directory-source",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4088818775
+        },
+        {
+          "case": "put-destination-symlink",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 7802437982
+        },
+        {
+          "case": "put-destination-directory",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 7300670708
+        },
+        {
+          "case": "put-receipt-seed",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 9556924962
+        },
+        {
+          "case": "put-resume-changed-source",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4969174309
+        },
+        {
+          "case": "put-resume-changed-binding",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 1271772629
+        },
+        {
+          "case": "put-resume-corrupt-checkpoint",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 5708831771
+        },
+        {
+          "case": "get-empty",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 8539513081
+        },
+        {
+          "case": "get-existing-refusal",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 7171094783
+        },
+        {
+          "case": "get-overwrite",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 8300013175
+        },
+        {
+          "case": "get-symlink-source",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4499026221
+        },
+        {
+          "case": "get-directory-source",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4104848508
+        },
+        {
+          "case": "get-destination-symlink",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 7678651754
+        },
+        {
+          "case": "get-destination-directory",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 6523713481
+        },
+        {
+          "case": "get-receipt-seed",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 9096382565
+        },
+        {
+          "case": "get-resume-changed-source",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4899781867
+        },
+        {
+          "case": "get-resume-changed-binding",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 216780847
+        },
+        {
+          "case": "get-resume-corrupt-checkpoint",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4430253431
+        },
+        {
+          "case": "put-empty",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 11311790684
+        },
+        {
+          "case": "put-existing-refusal",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 9069848465
+        },
+        {
+          "case": "put-overwrite",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 11234907439
+        },
+        {
+          "case": "put-symlink-source",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 5238407998
+        },
+        {
+          "case": "put-directory-source",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 4971133126
+        },
+        {
+          "case": "put-destination-symlink",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 9902140952
+        },
+        {
+          "case": "put-destination-directory",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 9958413105
+        },
+        {
+          "case": "put-receipt-seed",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 10539554651
+        },
+        {
+          "case": "put-resume-changed-source",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 6679529486
+        },
+        {
+          "case": "put-resume-changed-binding",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 1816681565
+        },
+        {
+          "case": "put-resume-corrupt-checkpoint",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 6041004163
+        },
+        {
+          "case": "get-empty",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 10795904476
+        },
+        {
+          "case": "get-existing-refusal",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 8408094100
+        },
+        {
+          "case": "get-overwrite",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 10792209107
+        },
+        {
+          "case": "get-symlink-source",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 5407084904
+        },
+        {
+          "case": "get-directory-source",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 5701561911
+        },
+        {
+          "case": "get-destination-symlink",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 9192275388
+        },
+        {
+          "case": "get-destination-directory",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 9224084482
+        },
+        {
+          "case": "get-receipt-seed",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 11077187344
+        },
+        {
+          "case": "get-resume-changed-source",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 6045176995
+        },
+        {
+          "case": "get-resume-changed-binding",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 97186430
+        },
+        {
+          "case": "get-resume-corrupt-checkpoint",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 6281648098
+        },
+        {
+          "case": "put-empty",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 10242545125
+        },
+        {
+          "case": "put-existing-refusal",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 8318916209
+        },
+        {
+          "case": "put-overwrite",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 9484115416
+        },
+        {
+          "case": "put-symlink-source",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 4613899459
+        },
+        {
+          "case": "put-directory-source",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 4695364791
+        },
+        {
+          "case": "put-destination-symlink",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 9552828500
+        },
+        {
+          "case": "put-destination-directory",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 9789487500
+        },
+        {
+          "case": "put-receipt-seed",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 11332179750
+        },
+        {
+          "case": "put-resume-changed-source",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 5489842542
+        },
+        {
+          "case": "put-resume-changed-binding",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 2078831417
+        },
+        {
+          "case": "put-resume-corrupt-checkpoint",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 6017026667
+        },
+        {
+          "case": "get-empty",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 10687044708
+        },
+        {
+          "case": "get-existing-refusal",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 8689184666
+        },
+        {
+          "case": "get-overwrite",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 10913417375
+        },
+        {
+          "case": "get-symlink-source",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 4951540708
+        },
+        {
+          "case": "get-directory-source",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 5415476083
+        },
+        {
+          "case": "get-destination-symlink",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 8939327250
+        },
+        {
+          "case": "get-destination-directory",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 11375885208
+        },
+        {
+          "case": "get-receipt-seed",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 12897006375
+        },
+        {
+          "case": "get-resume-changed-source",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 6202914667
+        },
+        {
+          "case": "get-resume-changed-binding",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 96528750
+        },
+        {
+          "case": "get-resume-corrupt-checkpoint",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 6980229292
+        }
+      ]
+    },
+    {
+      "cohort": "edge-rsync",
+      "artifact": "v02-installed-rollup-49405514525-1-edge-rsync",
+      "report_sha256": "0d25767275eb5dd4bf2e2a554dcb323f38e4e20ed737f6ce388b95378065fd0c",
+      "passing_cases": 18,
+      "samples": [
+        {
+          "case": "rsync-sigint",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4053331809
+        },
+        {
+          "case": "rsync-sigterm",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3197919044
+        },
+        {
+          "case": "rsync-sighup",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4005799118
+        },
+        {
+          "case": "rsync-group-sigint",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3194807593
+        },
+        {
+          "case": "rsync-timeout-usr1",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 46532585047
+        },
+        {
+          "case": "rsync-independent-failure",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3743531208
+        },
+        {
+          "case": "rsync-sigint",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 3280533451
+        },
+        {
+          "case": "rsync-sigterm",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 2895460022
+        },
+        {
+          "case": "rsync-sighup",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 3096795034
+        },
+        {
+          "case": "rsync-group-sigint",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 3019711077
+        },
+        {
+          "case": "rsync-timeout-usr1",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 46589838603
+        },
+        {
+          "case": "rsync-independent-failure",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 2977955614
+        },
+        {
+          "case": "rsync-sigint",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 4561386666
+        },
+        {
+          "case": "rsync-sigterm",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 3328338166
+        },
+        {
+          "case": "rsync-sighup",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 3482193916
+        },
+        {
+          "case": "rsync-group-sigint",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 2869969125
+        },
+        {
+          "case": "rsync-timeout-usr1",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 46372737000
+        },
+        {
+          "case": "rsync-independent-failure",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 3228856542
+        }
+      ]
+    },
+    {
+      "cohort": "edge-stream",
+      "artifact": "v02-installed-rollup-49405514525-1-edge-stream",
+      "report_sha256": "4e1ee46c146d87b43b0b789771b767d890167c0109643c632815f35aafd58186",
+      "passing_cases": 27,
+      "samples": [
+        {
+          "case": "missing-executable",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3829024537
+        },
+        {
+          "case": "policy-denied",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3472772063
+        },
+        {
+          "case": "rsync-bootstrap-without-seclusion",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 2889020
+        },
+        {
+          "case": "stream-sigint",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 3296629401
+        },
+        {
+          "case": "stream-signal-closed-output",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 8369409843
+        },
+        {
+          "case": "stream-epipe-detach",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 11866343723
+        },
+        {
+          "case": "stream-sigkill-detach",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 4801802699
+        },
+        {
+          "case": "stream-peer-quota",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 12964987974
+        },
+        {
+          "case": "stream-preopen-interrupt",
+          "client": "linux-amd64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-amd64",
+          "wall_ns": 574782213
+        },
+        {
+          "case": "missing-executable",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 3216026530
+        },
+        {
+          "case": "policy-denied",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 2899271390
+        },
+        {
+          "case": "rsync-bootstrap-without-seclusion",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 3102182
+        },
+        {
+          "case": "stream-sigint",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 2593376547
+        },
+        {
+          "case": "stream-signal-closed-output",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 7806069032
+        },
+        {
+          "case": "stream-epipe-detach",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 10587965752
+        },
+        {
+          "case": "stream-sigkill-detach",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 4498784146
+        },
+        {
+          "case": "stream-peer-quota",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 9054981118
+        },
+        {
+          "case": "stream-preopen-interrupt",
+          "client": "linux-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "linux-arm64",
+          "wall_ns": 466598006
+        },
+        {
+          "case": "missing-executable",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 3400806042
+        },
+        {
+          "case": "policy-denied",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 3000783167
+        },
+        {
+          "case": "rsync-bootstrap-without-seclusion",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 11085458
+        },
+        {
+          "case": "stream-sigint",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 3216362709
+        },
+        {
+          "case": "stream-signal-closed-output",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 8565821792
+        },
+        {
+          "case": "stream-epipe-detach",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 11296461500
+        },
+        {
+          "case": "stream-sigkill-detach",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 4979494334
+        },
+        {
+          "case": "stream-peer-quota",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 9598377125
+        },
+        {
+          "case": "stream-preopen-interrupt",
+          "client": "macos-arm64",
+          "payload_bytes": 0,
+          "payload_bytes_per_second": 0.0,
+          "server": "macos-arm64",
+          "wall_ns": 586550458
+        }
+      ]
+    },
+    {
+      "cohort": "rsync-matrix",
+      "artifact": "v02-installed-rollup-49405514525-1-rsync-matrix",
+      "report_sha256": "d8420c12bb43b0ebbfdb0a5b2a23e613310bba9d195382e829d9351f6998ee54",
+      "passing_cases": 18,
+      "samples": [
+        {
+          "case": "push",
+          "client": "linux-amd64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 1013.6975501262355,
+          "server": "linux-amd64",
+          "wall_ns": 32325223629
+        },
+        {
+          "case": "pull",
+          "client": "linux-amd64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 809.7852639760197,
+          "server": "linux-amd64",
+          "wall_ns": 40465048523
+        },
+        {
+          "case": "push",
+          "client": "linux-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 894.2786731933259,
+          "server": "linux-amd64",
+          "wall_ns": 36641822043
+        },
+        {
+          "case": "pull",
+          "client": "linux-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 877.7108401976889,
+          "server": "linux-amd64",
+          "wall_ns": 37333479888
+        },
+        {
+          "case": "push",
+          "client": "macos-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 866.5757886175921,
+          "server": "linux-amd64",
+          "wall_ns": 37813195834
+        },
+        {
+          "case": "pull",
+          "client": "macos-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 891.6450848073204,
+          "server": "linux-amd64",
+          "wall_ns": 36750048375
+        },
+        {
+          "case": "push",
+          "client": "linux-amd64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 985.4487961623063,
+          "server": "linux-arm64",
+          "wall_ns": 33251854513
+        },
+        {
+          "case": "pull",
+          "client": "linux-amd64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 953.2015918963432,
+          "server": "linux-arm64",
+          "wall_ns": 34376778510
+        },
+        {
+          "case": "push",
+          "client": "linux-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 811.9739807499275,
+          "server": "linux-arm64",
+          "wall_ns": 40355972946
+        },
+        {
+          "case": "pull",
+          "client": "linux-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 1108.0476010455313,
+          "server": "linux-arm64",
+          "wall_ns": 29572736739
+        },
+        {
+          "case": "push",
+          "client": "macos-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 839.2862075524213,
+          "server": "linux-arm64",
+          "wall_ns": 39042700458
+        },
+        {
+          "case": "pull",
+          "client": "macos-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 1103.7231938488046,
+          "server": "linux-arm64",
+          "wall_ns": 29688603250
+        },
+        {
+          "case": "push",
+          "client": "linux-amd64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 1013.1527456668363,
+          "server": "macos-arm64",
+          "wall_ns": 32342605930
+        },
+        {
+          "case": "pull",
+          "client": "linux-amd64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 995.1218445403125,
+          "server": "macos-arm64",
+          "wall_ns": 32928630981
+        },
+        {
+          "case": "push",
+          "client": "linux-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 857.0661230386781,
+          "server": "macos-arm64",
+          "wall_ns": 38232756049
+        },
+        {
+          "case": "pull",
+          "client": "linux-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 1094.7638544017877,
+          "server": "macos-arm64",
+          "wall_ns": 29931569140
+        },
+        {
+          "case": "push",
+          "client": "macos-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 866.0674560111904,
+          "server": "macos-arm64",
+          "wall_ns": 37835390041
+        },
+        {
+          "case": "pull",
+          "client": "macos-arm64",
+          "payload_bytes": 32768,
+          "payload_bytes_per_second": 1100.7600625115015,
+          "server": "macos-arm64",
+          "wall_ns": 29768521875
+        }
+      ]
+    },
+    {
+      "cohort": "stream-matrix",
+      "artifact": "v02-installed-rollup-49405514525-1-stream-matrix",
+      "report_sha256": "2ac37368c975af873750a0b9233835537f6e00d100076ba47917a739dc75bc41",
+      "passing_cases": 9,
+      "samples": [
+        {
+          "case": "duplex",
+          "client": "linux-amd64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 5068.0092044642715,
+          "server": "linux-amd64",
+          "wall_ns": 40410344918
+        },
+        {
+          "case": "duplex",
+          "client": "linux-arm64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 5548.719209272577,
+          "server": "linux-amd64",
+          "wall_ns": 36909418602
+        },
+        {
+          "case": "duplex",
+          "client": "macos-arm64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 5552.7575553064125,
+          "server": "linux-amd64",
+          "wall_ns": 36882575542
+        },
+        {
+          "case": "duplex",
+          "client": "linux-amd64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 5448.683555821625,
+          "server": "linux-arm64",
+          "wall_ns": 37587060783
+        },
+        {
+          "case": "duplex",
+          "client": "linux-arm64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 5980.004915451916,
+          "server": "linux-arm64",
+          "wall_ns": 34247463488
+        },
+        {
+          "case": "duplex",
+          "client": "macos-arm64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 6173.289751850101,
+          "server": "linux-arm64",
+          "wall_ns": 33175180209
+        },
+        {
+          "case": "duplex",
+          "client": "linux-amd64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 5498.811264537513,
+          "server": "macos-arm64",
+          "wall_ns": 37244413410
+        },
+        {
+          "case": "duplex",
+          "client": "linux-arm64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 6011.359905330244,
+          "server": "macos-arm64",
+          "wall_ns": 34068830219
+        },
+        {
+          "case": "duplex",
+          "client": "macos-arm64",
+          "payload_bytes": 204800,
+          "payload_bytes_per_second": 6224.735417432638,
+          "server": "macos-arm64",
+          "wall_ns": 32900996792
+        }
+      ]
+    }
+  ],
+  "finite_command": [
+    {
+      "artifact": "v02-installed-benchmark-rollup-49405514525-1",
+      "report_sha256": "2d65965da9a58e5359299132e7c40bcec948c588b68af53c0eec5ab22706c6ce",
+      "platform": "linux-amd64",
+      "output_payload_bytes": 262144,
+      "samples": [
+        {
+          "index": 0,
+          "temperature": "cold",
+          "wall_ns": 39051445568,
+          "goodput_bytes_per_second": 6712.7860745521075
+        },
+        {
+          "index": 1,
+          "temperature": "warm",
+          "wall_ns": 34798612860,
+          "goodput_bytes_per_second": 7533.173838125224
+        },
+        {
+          "index": 2,
+          "temperature": "warm",
+          "wall_ns": 42190685633,
+          "goodput_bytes_per_second": 6213.3145282417645
+        },
+        {
+          "index": 3,
+          "temperature": "warm",
+          "wall_ns": 36679213083,
+          "goodput_bytes_per_second": 7146.936315313098
+        }
+      ]
+    },
+    {
+      "artifact": "v02-installed-benchmark-rollup-49405514525-1",
+      "report_sha256": "2d65965da9a58e5359299132e7c40bcec948c588b68af53c0eec5ab22706c6ce",
+      "platform": "linux-arm64",
+      "output_payload_bytes": 262144,
+      "samples": [
+        {
+          "index": 0,
+          "temperature": "cold",
+          "wall_ns": 50555242842,
+          "goodput_bytes_per_second": 5185.298007948989
+        },
+        {
+          "index": 1,
+          "temperature": "warm",
+          "wall_ns": 48363714178,
+          "goodput_bytes_per_second": 5420.261955795896
+        },
+        {
+          "index": 2,
+          "temperature": "warm",
+          "wall_ns": 48371533511,
+          "goodput_bytes_per_second": 5419.385762090565
+        },
+        {
+          "index": 3,
+          "temperature": "warm",
+          "wall_ns": 49422664995,
+          "goodput_bytes_per_second": 5304.125142311136
+        }
+      ]
+    },
+    {
+      "artifact": "v02-installed-benchmark-rollup-49405514525-1",
+      "report_sha256": "2d65965da9a58e5359299132e7c40bcec948c588b68af53c0eec5ab22706c6ce",
+      "platform": "macos-arm64",
+      "output_payload_bytes": 262144,
+      "samples": [
+        {
+          "index": 0,
+          "temperature": "cold",
+          "wall_ns": 38142544750,
+          "goodput_bytes_per_second": 6872.745426876638
+        },
+        {
+          "index": 1,
+          "temperature": "warm",
+          "wall_ns": 32550160500,
+          "goodput_bytes_per_second": 8053.539398062261
+        },
+        {
+          "index": 2,
+          "temperature": "warm",
+          "wall_ns": 31960349042,
+          "goodput_bytes_per_second": 8202.16323843989
+        },
+        {
+          "index": 3,
+          "temperature": "warm",
+          "wall_ns": 34638155292,
+          "goodput_bytes_per_second": 7568.070464206983
+        }
+      ]
+    }
+  ],
+  "linux_variants": [
+    {
+      "target": "aarch64-unknown-linux-musl",
+      "timings": {
+        "gnu_command_ms": 3256,
+        "gnu_startup_ms": 1268,
+        "gnu_stream_bytes_per_second": 3627,
+        "static_command_ms": 3448,
+        "static_startup_ms": 1419,
+        "static_stream_bytes_per_second": 3853
+      },
+      "report_sha256": "9bebde9f53bca8374894787160f90814b8b6ad831da2a460a5df7a0fcebf93e8"
+    },
+    {
+      "target": "x86_64-unknown-linux-musl",
+      "timings": {
+        "gnu_command_ms": 3235,
+        "gnu_startup_ms": 1277,
+        "gnu_stream_bytes_per_second": 3750,
+        "static_command_ms": 3735,
+        "static_startup_ms": 1213,
+        "static_stream_bytes_per_second": 3822
+      },
+      "report_sha256": "5c8bd04e222fa0b8181fe43ca53a9b4113d7556088bec1afa093aa56f8d62f7b"
+    }
+  ]
+}

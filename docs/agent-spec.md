@@ -7,8 +7,9 @@ and encrypted per-peer status. The proposed shell grant is separate from
 command policy. Discovery suggests keys for confirmation and never modifies
 existing grants on its own. The roadmap describes future behavior.
 
-**CI execution direction (2026-11-13):** prefer Epiphytic self-hosted runners;
-do not launch GitHub-hosted qualification as an implicit fallback. The
+**CI execution direction.** Prefer Epiphytic self-hosted runners. Standard
+free GitHub-hosted runners are acceptable for this public repository.
+Avoid paid macOS runners. The
 [self-hosted migration plan](phases/self-hosted-ci.md) preserves the earlier
 hosted measurements as historical evidence. Its first increment is a manual,
 trusted-master native prerequisite inventory, not a migrated candidate or
@@ -17,9 +18,9 @@ macOS keychain isolation and all acceptance checks. The deployed laptop supervis
 the nine directed client/server pairs in waves within the available slots. Four-way
 macOS execution was verified in [the concurrency pilot](https://github.com/Epiphytic/.github/actions/runs/43499790396).
 
-**[v0.3.2 is the current release](https://github.com/Epiphytic/marmish/releases/tag/v0.3.2).**
+**[v0.3.3 is the current release](https://github.com/Epiphytic/marmish/releases/tag/v0.3.3).**
 Public setup and upgrades fetch the bootstrap and release from GitHub. The
-[v0.3.2 release evidence](validation/v0.3.2-release.md) records the three-platform
+[v0.3.3 release evidence](validation/v0.3.3-release.md) records the three-platform
 HTTPS installer smoke, eight installed transfer cohorts, and finite command
 benchmark. The [GitHub-only setup phase](phases/github-only-setup.md) defines
 installer qualification. The [Linux AMD64 installer validation](validation/github-only-setup.md)
@@ -38,7 +39,9 @@ chooses GNU. Without a flag, an existing static installation stays static.
 Native installation checks a compatibility-driven variant change against the
 locked receipt and selector. Package and runtime qualification use the
 existing hosted release slots, with no extra concurrent runners. The public
-v0.3.2 bootstrap still uses its original asset layout.
+v0.3.3 bootstrap supports all five variants. The separate opt-in uninstall
+test passed on Linux AMD64. ARM64 Linux and macOS coverage remains open
+in Beads under `marmish-icn`.
 
 **Historical [v0.3.0 prerelease](https://github.com/Epiphytic/marmish/releases/tag/v0.3.0).**
 The reviewed [publication amendment](phases/v0.3-caveated-publication.md) permits
