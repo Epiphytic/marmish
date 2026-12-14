@@ -9,6 +9,7 @@ import pty
 import pwd
 import re
 import select
+import secrets
 import shutil
 import signal
 import subprocess
@@ -31,7 +32,7 @@ def parse_release_version(value):
 
 
 UTILITIES = ('curl', 'uname', 'id', 'mktemp', 'chmod', 'mkdir', 'rm', 'rmdir',
-             'mv', 'cat', 'wc', 'tr', 'awk', 'sh', 'sha256sum', 'shasum', 'sysctl')
+             'mv', 'cat', 'wc', 'tr', 'awk', 'sh', 'sha256sum', 'shasum', 'sysctl', 'readlink', 'getconf')
 DIALOG = (
     (b'Role [c]lient/[s]erver/[b]oth [b]: ', b'\n'),
     (b'Explicit relay URL(s), separated by spaces: ', b'wss://relay.invalid/\n'),
@@ -46,10 +47,16 @@ INTERACTIVE_STAGES = frozenset('target manifest asset_download asset_verify runt
 INTERACTIVE_FAILURES = frozenset('missing_argument invalid_key_storage absolute_path_required invalid_argument missing_utility install_root_forbidden absolute_home_required native_arm64_shell_required unsupported_platform unqualified_release_template missing_checksum_utility temporary_directory missing_asset asset_size asset_read asset_download manifest_digest manifest_grammar asset_digest incompatible_runtime_check_TMPDIR_noexec incompatible_runtime_loader_or_userland runtime_probe_failed runtime_provenance native_install_failed native_setup_failed'.split())
 INTERACTIVE_IDENTITY = frozenset('''
 ambiguous backend_mismatch command_account command_check_account command_check_prepare
-command_key_derivation command_profile_binding command_runtime_binding corrupt exists
+command_key_derivation command_profile_binding command_runtime_binding corrupt
+embedded_core_dump_protection embedded_foreground_required embedded_interactive_setup_required
+embedded_invalid_keyring embedded_invalid_passphrase embedded_key_derivation_failed
+embedded_keyring_exists embedded_keyring_missing embedded_keyring_too_large embedded_manifest_required
+embedded_passphrase_invalid embedded_passphrase_mismatch embedded_profile_not_pristine embedded_prompt_busy
+embedded_prompt_failed embedded_prompt_interrupted embedded_read_failed embedded_sync_failed embedded_tty_required
+embedded_unlock_failed embedded_unlock_worker embedded_unsafe_keyring embedded_vault_missing embedded_write_failed exists
 helper_oversize helper_pipe identity_mismatch initialization_worker invalid_helper
 invalid_helper_request invalid_helper_response invalid_hex invalid_manifest invalid_nostr_key
-invalid_profile_name invalid_secret key_readback_mismatch keychain_authorize_ambiguous keychain_authorize_authentication_failed
+invalid_profile_name invalid_profile_purge_record invalid_secret key_readback_mismatch keychain_authorize_ambiguous keychain_authorize_authentication_failed
 keychain_authorize_backend_failure keychain_authorize_foreground_required keychain_authorize_helper_failed keychain_authorize_interaction_not_allowed keychain_authorize_interrupted
 keychain_authorize_keychain_locked keychain_authorize_malformed keychain_authorize_missing keychain_authorize_uninitialized keychain_authorize_unsupported
 keychain_authorize_user_cancelled keychain_authorize_worker keychain_failed keychain_profile_required keychain_verify_ambiguous
@@ -57,7 +64,7 @@ keychain_verify_authentication_failed keychain_verify_backend_failure keychain_v
 keychain_verify_missing keychain_verify_uninitialized keychain_verify_user_cancelled locked_or_denied missing
 missing_manifest owned_stop_incomplete profile_in_use profile_not_ready public_key
 random random_failed runtime_collision runtime_path_too_long storage_binding_mismatch
-unavailable unexpected_runtime_file uninitialized unsafe_profile_file unsafe_profile_path
+unavailable unexpected_profile_file unexpected_runtime_file uninitialized unsafe_profile_file unsafe_profile_path
 unsafe_runtime_socket
 '''.split())
 INTERACTIVE_NATIVE = frozenset('storage transport marmot invalid_input local_io timeout'.split()) | frozenset(
@@ -218,13 +225,13 @@ def reports(output):
     return found
 
 
-def run(bootstrap, assets, report, *, default_relays=False):
+def run(bootstrap, assets, report, *, default_relays=False, key_storage='file'):
     account = pwd.getpwuid(os.geteuid())
     root = Path(tempfile.mkdtemp(prefix='.marmish-quickstart-check-', dir=account.pw_dir))
     root.chmod(0o700)
     completed = False
     result = {'schema': 1, 'kind': 'installed_quickstart_pty', 'ok': False,
-              'key_storage': 'file', 'network_activation': False,
+              'key_storage': key_storage, 'network_activation': False,
               'python_in_runtime_path': False, 'owned_state_removed': False,
               'relay_selection': 'default' if default_relays else 'explicit'}
     try:
@@ -241,9 +248,18 @@ def run(bootstrap, assets, report, *, default_relays=False):
         begin = time.monotonic()
         dialog = tuple((prompt, b'\n' if index == 1 and default_relays else answer)
                        for index, (prompt, answer) in enumerate(DIALOG))
-        output = interactive([str(bootstrap), '--quickstart', '--key-storage', 'file',
+        passphrase = None
+        if key_storage == 'embedded':
+            passphrase = secrets.token_hex(32).encode()
+            dialog += (
+                (b'Embedded keyring passphrase: ', passphrase + b'\n'),
+                (b'Confirm embedded keyring passphrase: ', passphrase + b'\n'),
+            )
+        output = interactive([str(bootstrap), '--quickstart', '--key-storage', key_storage,
             '--debug', '--asset-dir', str(assets), '--state-dir', str(state),
             '--prefix', str(prefix), '--bin-dir', str(bins)], environment, dialog=dialog)
+        if passphrase is not None and passphrase in output:
+            raise RuntimeError('quickstart_passphrase_echoed')
         initial = [value for value in reports(output) if 'identity_created' in value]
         if len(initial) != 1:
             raise RuntimeError('quickstart_missing_setup_report')
@@ -255,12 +271,12 @@ def run(bootstrap, assets, report, *, default_relays=False):
             raise RuntimeError('quickstart_relay_contract')
         if not (initial['identity_created'] and initial['owner_opened']
                 and initial['role'] == 'both' and not initial['inbound_enabled']
-                and initial['backend'] == 'file'
+                and initial['backend'] == key_storage
                 and all(initial[key] for key in ('engine_stop_complete',
                     'mdk_stop_complete', 'runtime_cleanup_complete'))):
             raise RuntimeError('quickstart_setup_contract')
         repeated = subprocess.run([str(bins / 'marmish'), '--state-dir', str(state),
-            '--key-storage', 'file', 'setup', '--no-grants'], env=environment,
+            '--key-storage', key_storage, 'setup', '--no-grants'], env=environment,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             timeout=45, check=True)
         repeated = json.loads(repeated.stdout)
@@ -270,7 +286,7 @@ def run(bootstrap, assets, report, *, default_relays=False):
                     'mdk_stop_complete', 'runtime_cleanup_complete'))):
             raise RuntimeError('quickstart_repeat_contract')
         result.update(ok=True, role='both', inbound_enabled=False,
-            prompts_completed=len(DIALOG), identity_created=True,
+            prompts_completed=len(dialog), identity_created=True,
             repeat_same_identity=True, repeat_owner_opened=False,
             stop_complete=True, elapsed_ms=round((time.monotonic() - begin) * 1000))
         completed = True
@@ -292,6 +308,8 @@ if __name__ == '__main__':
     parser.add_argument('--report', required=True, type=Path)
     parser.add_argument('--default-relays', action='store_true',
                         help='Candidate-only offline fixture accepting White Noise defaults')
+    parser.add_argument('--key-storage', choices=('file', 'embedded'), default='file')
     options = parser.parse_args()
     raise SystemExit(run(options.bootstrap.resolve(), options.assets_dir.resolve(),
-                         options.report.resolve(), default_relays=options.default_relays))
+                         options.report.resolve(), default_relays=options.default_relays,
+                         key_storage=options.key_storage))

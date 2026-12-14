@@ -421,7 +421,7 @@ class ReleaseAutomation(unittest.TestCase):
         jobs = block(text, 'jobs:')
         self.assertEqual(set(fields(jobs, 2)), {'release-eligibility', 'package',
                          'installed-tools', 'render', 'install-quickstart', 'provider-qualification'})
-        self.assertEqual(block(text, 'env:').count('  MARMISH_CANDIDATE_LAYOUT: split-v1\n'), 1)
+        self.assertEqual(block(text, 'env:').count('  MARMISH_CANDIDATE_LAYOUT: split-static-v2\n'), 1)
         for name in ('package', 'installed-tools'):
             job = block(jobs, '  ' + name + ':')
             options = fields(job, 4)
@@ -529,13 +529,38 @@ class ReleaseAutomation(unittest.TestCase):
                 artifact = fields(block(step, '        with:'), 10)['name']
                 self.assertNotIn(artifact, owners)
                 owners[artifact] = name
-        expected = {'v02-eligibility': 'release-eligibility', 'v02-candidate': 'package',
-                    'v02-render-tool': 'package', 'v02-installed-tools': 'installed-tools',
+        expected = {'v02-eligibility': 'release-eligibility', 'v02-render-tool': 'package', 'v02-installed-tools': 'installed-tools',
                     'v02-pinned-bootstrap': 'render', 'v02-quickstart': 'install-quickstart',
-                    'v02-provider': 'provider-qualification'}
-        self.assertEqual(len(owners), len(expected))
+                    'v02-provider': 'provider-qualification', 'v02-static-qualification': 'install-quickstart'}
+        self.assertEqual(len(owners), len(expected) + 2)
         for prefix, owner in expected.items():
             self.assertEqual([v for k, v in owners.items() if k.startswith(prefix + '-')], [owner])
+        suffix = '-${{ github.run_id }}-${{ github.run_attempt }}'
+        self.assertEqual({k: v for k, v in owners.items() if k.startswith('v02-candidate-')}, {
+            'v02-candidate-${{ matrix.target }}' + suffix: 'package',
+            'v02-candidate-${{ steps.static-product.outputs.target }}' + suffix: 'package',
+        })
+
+    def test_static_gates_share_linux_slots_and_bind_reviewed_workflow(self):
+        jobs = block(source('v02-release.yml'), 'jobs:')
+        eligibility = block(jobs, '  release-eligibility:')
+        binding = next(step for step in steps(eligibility)
+                       if step.startswith('name: Bind static release workflow to the reviewed source\n'))
+        self.assertEqual(fields(binding, 8)['if'], "steps.eligibility.outputs.decision == 'build' && !inputs.caveated_release")
+        self.assertEqual(fields(block(binding, '        env:'), 10)['SOURCE_COMMIT'], '${{ inputs.source_commit || github.sha }}')
+        self.assertEqual(run_text(binding).strip(), 'git diff --quiet "$GITHUB_SHA" "$SOURCE_COMMIT" -- .github/workflows/v02-release.yml')
+        package = block(jobs, '  package:')
+        builder = next(step for step in steps(package) if step.startswith('name: Build and inspect the native static Linux variant\n'))
+        self.assertEqual(fields(builder, 8)['if'], "runner.os == 'Linux' && !inputs.caveated_release")
+        self.assertIn('bash scripts/v02-build-static.sh', run_text(builder))
+        install = block(jobs, '  install-quickstart:')
+        qualifier = next(step for step in steps(install)
+                         if step.startswith('name: Qualify installed static Linux and GNU interoperability\n'))
+        self.assertEqual(fields(qualifier, 8)['if'], "runner.os == 'Linux'")
+        self.assertIn('python3 tools/marmish_static_qualification.py', run_text(qualifier))
+        self.assertIn('--source "$MARMISH_BUILD_COMMIT"', run_text(qualifier))
+        self.assertIn('--run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"', run_text(qualifier))
+        self.assertIn('--with-static', block(jobs, '  render:'))
 
     def test_both_feature_lanes_keep_full_workloads_and_physical_isolation(self):
         self.assertNotRegex(source('v02-release.yml'), r'(?m)^\s*(?:-\s+)?continue-on-error\s*:')
@@ -710,7 +735,10 @@ class MutationTests(unittest.TestCase):
             ('needs: [package, installed-tools]', 'needs: package'),
             ("needs.installed-tools.result == 'success'", "needs.installed-tools.result != 'failure'"),
             ('max-parallel: 3', 'max-parallel: 9'),
-            ('MARMISH_CANDIDATE_LAYOUT: split-v1', 'MARMISH_CANDIDATE_LAYOUT: split-v2'),
+            ('MARMISH_CANDIDATE_LAYOUT: split-static-v2', 'MARMISH_CANDIDATE_LAYOUT: split-v1'),
+            ('git diff --quiet "$GITHUB_SHA" "$SOURCE_COMMIT" -- .github/workflows/v02-release.yml', 'true'),
+            ('bash scripts/v02-build-static.sh', 'true # bash scripts/other.sh'),
+            ('python3 tools/marmish_static_qualification.py', 'true # python3 tools/other.py'),
             ('cache-workspace-crates: false', 'cache-workspace-crates: true'),
             ('cache-on-failure: false', 'cache-on-failure: true'),
             ('cache-targets: true', 'cache-targets: false'),

@@ -9,7 +9,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Default)]
-pub(super) struct Anchors {
+pub(crate) struct Anchors {
     directories: RefCell<BTreeMap<PathBuf, File>>,
 }
 fn bad() -> Error {
@@ -124,13 +124,14 @@ impl Anchors {
             #[cfg(target_os = "linux")]
             {
                 unsafe {
-                    libc::renameat2(
+                    libc::syscall(
+                        libc::SYS_renameat2,
                         source.as_raw_fd(),
                         source_name.as_ptr(),
                         dest.as_raw_fd(),
                         dest_name.as_ptr(),
                         libc::RENAME_NOREPLACE,
-                    )
+                    ) as libc::c_int
                 }
             }
             #[cfg(target_os = "macos")]

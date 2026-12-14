@@ -29,6 +29,17 @@ GitHub and Iris installer cases. An explicit stable native version bump on
 `master` goes through the
 [automatic release gate](phases/automatic-release-gate.md).
 
+**Static Linux distribution.** The [static installer design](phases/static-linux-install.md)
+defines separate verified musl assets for both Linux architectures. When a
+verified GNU manifest requires a newer glibc than the host reports, the
+bootstrap selects the matching pinned static package before fetching GNU
+executables. `--static` works without version detection. `--dynamic` explicitly
+chooses GNU. Without a flag, an existing static installation stays static.
+Native installation checks a compatibility-driven variant change against the
+locked receipt and selector. Package and runtime qualification use the
+existing hosted release slots, with no extra concurrent runners. The public
+v0.3.2 bootstrap still uses its original asset layout.
+
 **Historical [v0.3.0 prerelease](https://github.com/Epiphytic/marmish/releases/tag/v0.3.0).**
 The reviewed [publication amendment](phases/v0.3-caveated-publication.md) permits
 this explicitly caveated release of the existing streaming, rsync and native
@@ -537,7 +548,7 @@ cannot grant command execution.
 
 ## Keys and storage
 
-`--key-storage auto|keychain|file` selects native custody. Auto may choose file
+`--key-storage auto|keychain|file|embedded` selects native custody. Auto may choose file
 storage for a genuinely unavailable provider when creating a fresh identity.
 A configured keychain profile does not downgrade, regenerate keys or fall back
 to plaintext/file custody after locked, denied or erroneous provider access.
@@ -549,6 +560,15 @@ custody. Keychain-backed profiles retain references, not serialized secret
 copies. Named identities use distinct entries, including independent Nostr and
 SQLCipher material. Both product frontends embed the private vault-helper
 entrypoint; no separately installed helper executable is required.
+
+Embedded storage uses an Argon2id-derived key and oo7's encrypted file format
+inside the named profile. It stores the Nostr and SQLCipher credentials as one
+durable pair before committing the public binding. Interactive setup and a
+directly invoked foreground daemon read the passphrase from the controlling
+terminal. Clients use the unlocked daemon through local IPC. File custody
+supports unattended startup. An embedded profile with a missing or invalid
+keyring or an incorrect passphrase refuses access. The behavior and qualification
+requirements are in the [embedded-keyring plan](phases/embedded-keyring-and-static-linux.md).
 
 Secret-bearing engine, journal and MDK storage uses SQLCipher. One process-wide
 initialization barrier precedes all linked SQLite consumers, including Arti's
@@ -831,8 +851,22 @@ Native setup is offline and uses installed product entrypoints for identity,
 role, trust and grant configuration. Installation does not initialize identities.
 
 Versioned installations use owned receipts and checked filesystem transactions;
-selecting a retained version reverifies it. Uninstall removes owned launchers
-while preserving identity/config/database state and installed version contents.
+selecting a retained version reverifies it. Bare uninstall uses the native
+bootstrap defaults and prompts on the foreground terminal with No as the
+default. A missing native receipt is an inactive result with no writes.
+The explicit two-path form and `--yes` provide binary-only automation.
+Binary removal deactivates the install and removes owned launchers while
+preserving verified installed versions. A separate default-No prompt can erase
+the keys, configuration and local history for the selected profile only.
+Erasure requires an inactive profile and keeps sibling profiles and unrelated
+keychain items. The purge record blocks reopening a partially erased profile
+and lets the user retry via uninstall. A Linux native keychain retry verifies
+the same keyring collections and exact items, even after a Secret Service
+restart. Unlock those collections before retrying.
+The [installed uninstall integration test](validation/native-uninstall-integration.md)
+qualifies a pinned candidate in private install and state directories. It uses
+a private Linux Secret Service or a temporary macOS user and Keychain. File-only
+coverage is available without native provider access.
 Rollback selection does not imply older binaries can read newer state. Unsupported
 formats refuse before profile opening; no compatibility marker is rewritten to
 force acceptance. Runtime requires the installed sibling marmish-worker.

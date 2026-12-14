@@ -25,6 +25,7 @@ enum Backend {
     Auto,
     Keychain,
     File,
+    Embedded,
 }
 
 impl From<Backend> for BackendChoice {
@@ -33,6 +34,7 @@ impl From<Backend> for BackendChoice {
             Backend::Auto => Self::Auto,
             Backend::Keychain => Self::Keychain,
             Backend::File => Self::File,
+            Backend::Embedded => Self::Embedded,
         }
     }
 }
@@ -66,6 +68,7 @@ struct Args {
     relay: Vec<String>,
     #[arg(long, global = true)]
     tor: Option<String>,
+    /// Select credential storage. Embedded profiles unlock in a foreground daemon.
     #[arg(long, value_enum, default_value = "auto", global = true)]
     key_storage: Backend,
     #[arg(long, global = true)]
@@ -200,6 +203,10 @@ enum FrontendCommand {
         manifest: Option<PathBuf>,
         #[arg(long, requires = "source_dir")]
         manifest_sha256: Option<String>,
+        #[arg(long, hide = true, requires = "source_dir", value_parser = ["preserve", "compatibility"])]
+        variant_policy: Option<String>,
+        #[arg(long, hide = true, requires = "variant_policy")]
+        expected_selector: Option<String>,
         #[arg(long, conflicts_with = "source_dir")]
         select: Option<String>,
         #[arg(long)]
@@ -213,11 +220,15 @@ enum FrontendCommand {
         #[arg(long)]
         bin_dir: PathBuf,
     },
+    /// Remove the installed launchers and deactivate Marmish.
     Uninstall {
         #[arg(long)]
-        prefix: PathBuf,
+        prefix: Option<PathBuf>,
         #[arg(long)]
-        bin_dir: PathBuf,
+        bin_dir: Option<PathBuf>,
+        /// Confirm binary removal without an interactive prompt.
+        #[arg(long)]
+        yes: bool,
     },
     /// Create or update this named identity and its offline command configuration.
     Setup {
@@ -386,7 +397,7 @@ async fn run(
         if matches!(args.command, Some(FrontendCommand::Init)) {
             return handlers::initialize(config).await;
         }
-        daemon::run_with_startup(config, args.startup).await?;
+        daemon::run_with_startup(config, args.startup, args.foreground).await?;
         return Ok(0);
     }
     if daemon_binary {
@@ -648,6 +659,7 @@ async fn autostart_daemon(
             Backend::Auto => "auto",
             Backend::Keychain => "keychain",
             Backend::File => "file",
+            Backend::Embedded => "embedded",
         })
         .arg("--tor")
         .arg(match config.relay_policy().mode() {
@@ -966,7 +978,7 @@ fn parse_public(raw: &[OsString]) -> std::result::Result<Args, clap::Error> {
 }
 
 pub fn main(daemon_binary: bool) -> ExitCode {
-    let raw = std::env::args_os().collect::<Vec<_>>();
+    let mut raw = std::env::args_os().collect::<Vec<_>>();
     if raw
         .get(1)
         .is_some_and(|arg| arg == OsStr::new(marmish_stream::copy_protocol::HELPER_ENTRYPOINT))
@@ -976,8 +988,12 @@ pub fn main(daemon_binary: bool) -> ExitCode {
     // The provider helper has its own private protocol; validate its canonical
     // executable before entering it, without parsing public CLI arguments.
     let helper_action = raw.get(1).map(OsString::as_os_str);
-    if matches!(helper_action, Some(value) if value == OsStr::new("_vault-helper") || value == OsStr::new("_vault-authorize") || value == OsStr::new("_vault-verify-authorization"))
-    {
+    if helper_action.and_then(OsStr::to_str).is_some_and(|value| {
+        matches!(
+            value,
+            "_vault-helper" | "_vault-authorize" | "_vault-verify-authorization" | "_vault-purge"
+        )
+    }) {
         if let Err(error) = crate::validate_executable_layout() {
             eprintln!("marmish: {error}");
             return ExitCode::from(255);
@@ -993,8 +1009,14 @@ pub fn main(daemon_binary: bool) -> ExitCode {
                     marmish_vault::helper::AuthorizationMode::Verify,
                 )
             }
+            Some(value) if value == OsStr::new("_vault-purge") => {
+                marmish_vault::helper::run_purge()
+            }
             _ => marmish_vault::helper::run(),
         };
+    }
+    if !daemon_binary && raw.len() == 1 {
+        raw.push(OsString::from("--help"));
     }
     let mut args = match parse_public(&raw) {
         Ok(args) => args,
@@ -1120,7 +1142,23 @@ fn run_async(
 
 fn print_error(error: &Error) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr().lock(), "marmish: {error}");
+    const FOREGROUND: &str = "embedded_foreground_required";
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "marmish: {error}");
+    if matches!(
+        error,
+        Error::Identity("embedded_interactive_setup_required")
+    ) {
+        let _ = writeln!(stderr, "Run marmish setup --interactive for this profile.");
+    }
+    if matches!(error, Error::Identity(FOREGROUND))
+        || matches!(error, Error::DaemonStartup(message) if message == "identity: embedded_foreground_required")
+    {
+        let _ = writeln!(
+            stderr,
+            "Run marmishd --foreground for this profile to unlock its embedded keyring."
+        );
+    }
 }
 
 #[cfg(test)]

@@ -18,7 +18,7 @@ export const SOURCE_PATHS = ['crates/marmish-native', 'crates/marmish-engine', '
   '.github/workflows/v02-version-lifecycle.yml', 'tools/marmish_v02_lifecycle_build.py',
   'tools/test_marmish_v02_lifecycle_build.py', 'tools/marmish_native_https_check.py',
   'tools/marmish_native_keychain_check.py', 'tools/marmish_native_quickstart_check.py',
-  'tools/test_marmish_native_inspection.py', 'tools/marmish_native_licenses.py',
+  'tools/marmish_embedded_runtime_check.py', 'tools/marmish_static_qualification.py', 'tools/test_marmish_native_inspection.py', 'tools/marmish_native_licenses.py',
   'tools/test_marmish_native_licenses.py', 'tools/release-version-vectors.json'];
 const hex = (s, n) => typeof s === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(s);
 export const PROVIDER_DIAGNOSTIC = Object.freeze({run:'41898839617', attempt:'1',

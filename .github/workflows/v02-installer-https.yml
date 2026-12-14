@@ -43,6 +43,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      matrix: ${{ steps.bind.outputs.matrix }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -73,7 +75,11 @@ jobs:
           run-id: ${{ inputs.candidate_run_id }}
           github-token: ${{ github.token }}
       - name: Bind exact candidate template and published bootstrap bytes
-        run: python3 tools/marmish_native_https_check.py bind --context https-context.json --artifact candidate-bootstrap
+        id: bind
+        run: |
+          matrix=$(python3 tools/marmish_native_https_check.py bind --context https-context.json \
+            --artifact candidate-bootstrap --print-matrix)
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v02-https-context-${{ github.run_id }}-${{ github.run_attempt }}
@@ -86,13 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform:
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-          - runner: macos-15
-            target: aarch64-apple-darwin
+        platform: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 25
     steps:
@@ -134,7 +134,7 @@ jobs:
         with:
           pattern: v02-https-*-*-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: cells
-      - name: Require three successful candidate-bound platform installations
+      - name: Require every candidate-bound platform installation
         run: |
           python3 tools/marmish_native_https_check.py rollup --context context/https-context.json \
             --reports cells --output https-rollup.json

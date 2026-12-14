@@ -1,6 +1,10 @@
 // Shared closed release records. No third-party imports: safe in the write job.
 import {createHash} from 'node:crypto';
 export const TARGETS = ['x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin'];
+export const STATIC_TARGETS = ['x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl'];
+export const STATIC_LAYOUT = 'split-static-v2';
+export const CANDIDATE_LAYOUTS = ['legacy-v1', 'split-v1', STATIC_LAYOUT];
+export const MAX_STATIC_PAYLOAD = 1024 * 1024 * 1024;
 export const REPOSITORY = 'Epiphytic/marmish';
 export const HEX40 = /^[0-9a-f]{40}$/;
 export const HEX64 = /^[0-9a-f]{64}$/;
@@ -24,14 +28,23 @@ export function compareVersions(a, b) {
   if (y.rc === null) return -1;
   return x.rc < y.rc ? -1 : 1;
 }
-export function releaseReportNames(version, candidate) {
+export function releaseReportNames(version, candidate, layout) {
   const parsed = parseVersion(version);
   requireRelease(parsed && validId(candidate.run_id) && validId(candidate.run_attempt), 'invalid_inventory_reports');
   const suffix = `${candidate.run_id}-${candidate.run_attempt}`;
   return [`v02-eligibility-${suffix}`, ...TARGETS.flatMap(target => {
     const quickstart = `v02-quickstart-${target}-${suffix}`;
     return [quickstart, ...(parsed.minor === 3 ? [`${quickstart}-default-relays`] : []), `v02-provider-${target}-${suffix}`];
-  })].sort();
+  }), ...(layout === STATIC_LAYOUT ? STATIC_TARGETS.map(target => `v02-static-qualification-${target}-${suffix}`) : [])].sort();
+}
+export function expectedArtifacts(run, attempt, layout) {
+  const suffix = `${run}-${attempt}`;
+  return [`v02-eligibility-${suffix}`, ...TARGETS.flatMap(target => [
+    `v02-candidate-${target}-${suffix}`, `v02-installed-tools-${target}-${suffix}`,
+    `v02-quickstart-${target}-${suffix}`, `v02-provider-${target}-${suffix}`]),
+    `v02-render-tool-${suffix}`, `v02-pinned-bootstrap-${suffix}`,
+    ...(layout === STATIC_LAYOUT ? STATIC_TARGETS.flatMap(target => [
+      `v02-candidate-${target}-${suffix}`, `v02-static-qualification-${target}-${suffix}`]) : [])];
 }
 export const MAX_ASSET = 256 * 1024 * 1024;
 export function requireRelease(ok, code) { if (!ok) throw new Error(code); }
@@ -41,9 +54,10 @@ export function exactKeys(value, names, code = 'invalid_release_record') {
 }
 export function validId(value) { return typeof value === 'string' && /^[1-9][0-9]{0,15}$/.test(value); }
 export function inventoryDigest(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
-export function releaseNames(version) {
+export function releaseNames(version, layout) {
   requireRelease(validVersion(version), 'invalid_release_version');
-  return TARGETS.flatMap(target => ['marmish', 'marmishd', 'marmish-worker', 'THIRD-PARTY-LICENSES']
+  const targets = layout === STATIC_LAYOUT ? [...TARGETS, ...STATIC_TARGETS] : TARGETS;
+  return targets.flatMap(target => ['marmish', 'marmishd', 'marmish-worker', 'THIRD-PARTY-LICENSES']
     .map(prefix => `${prefix}-${version}-${target}`).concat(`marmish-${version}-${target}.manifest`)).sort();
 }
 function namedDigests(values, fields, limit, code) {
@@ -57,25 +71,32 @@ function namedDigests(values, fields, limit, code) {
   }
 }
 export function canonicalInventory(value) {
-  exactKeys(value, ['schema', 'repository', 'publisher_sha', 'source', 'version', 'candidate', 'artifacts', 'assets', 'bootstrap_sha256', 'reports']);
-  requireRelease(value.schema === 1 && value.repository === REPOSITORY && HEX40.test(value.publisher_sha)
+  const hasStatic = value?.schema === 2;
+  exactKeys(value, ['schema', ...(hasStatic ? ['layout'] : []), 'repository', 'publisher_sha', 'source', 'version', 'candidate', 'artifacts', 'assets', 'bootstrap_sha256', 'reports']);
+  requireRelease((value.schema === 1 || (hasStatic && value.layout === STATIC_LAYOUT)) && value.repository === REPOSITORY && HEX40.test(value.publisher_sha)
     && HEX40.test(value.source) && validVersion(value.version) && HEX64.test(value.bootstrap_sha256), 'invalid_inventory_binding');
   exactKeys(value.candidate, ['run_id', 'run_attempt']);
   requireRelease(validId(value.candidate.run_id) && validId(value.candidate.run_attempt), 'invalid_inventory_candidate');
-  namedDigests(value.assets, ['name', 'size', 'sha256'], 15, 'invalid_inventory_assets');
-  requireRelease(value.assets.length === 15 && value.assets.map(a => a.name).sort().join('\0') === releaseNames(value.version).join('\0'), 'invalid_inventory_assets');
+  const assets = releaseNames(value.version, value.layout);
+  namedDigests(value.assets, ['name', 'size', 'sha256'], assets.length, 'invalid_inventory_assets');
+  requireRelease(value.assets.map(a => a.name).sort().join('\0') === assets.join('\0'), 'invalid_inventory_assets');
   for (const a of value.assets) requireRelease(Number.isSafeInteger(a.size) && a.size > 0 && a.size <= MAX_ASSET && HEX64.test(a.sha256), 'invalid_inventory_asset');
+  if (hasStatic) requireRelease(value.assets.reduce((total, a) => total + a.size, 0) <= MAX_STATIC_PAYLOAD, 'inventory_payload_bound');
   namedDigests(value.artifacts, ['id', 'name', 'digest'], 20, 'invalid_inventory_artifacts');
   const ids = new Set();
   for (const a of value.artifacts) {
     requireRelease(Number.isSafeInteger(a.id) && a.id > 0 && !ids.has(a.id) && /^sha256:[0-9a-f]{64}$/.test(a.digest), 'invalid_inventory_artifact');
     ids.add(a.id);
   }
+  if (hasStatic) {
+    const artifacts = expectedArtifacts(value.candidate.run_id, value.candidate.run_attempt, value.layout).sort();
+    requireRelease(value.artifacts.map(a => a.name).sort().join('\0') === artifacts.join('\0'), 'invalid_inventory_artifacts');
+  }
   namedDigests(value.reports, ['name', 'sha256'], 20, 'invalid_inventory_reports');
-  requireRelease(value.reports.map(r => r.name).sort().join('\0') === releaseReportNames(value.version, value.candidate).join('\0'), 'invalid_inventory_reports');
+  requireRelease(value.reports.map(r => r.name).sort().join('\0') === releaseReportNames(value.version, value.candidate, value.layout).join('\0'), 'invalid_inventory_reports');
   for (const r of value.reports) requireRelease(HEX64.test(r.sha256), 'invalid_inventory_report');
   const byName = (a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-  return Buffer.from(JSON.stringify({schema: 1, repository: value.repository, publisher_sha: value.publisher_sha,
+  return Buffer.from(JSON.stringify({schema: value.schema, ...(hasStatic ? {layout: value.layout} : {}), repository: value.repository, publisher_sha: value.publisher_sha,
     source: value.source, version: value.version, candidate: {run_id: value.candidate.run_id, run_attempt: value.candidate.run_attempt},
     artifacts: [...value.artifacts].sort(byName).map(a => ({id: a.id, name: a.name, digest: a.digest})),
     assets: [...value.assets].sort(byName).map(a => ({name: a.name, size: a.size, sha256: a.sha256})),

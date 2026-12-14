@@ -173,6 +173,8 @@ jobs:
             .github/workflows/streaming-installed.yml .github/workflows/v02-installed.yml .github/workflows/v02-version-lifecycle.yml \
             tools/marmish_v02_lifecycle_build.py tools/test_marmish_v02_lifecycle_build.py tools/marmish_native_https_check.py \
             tools/marmish_native_keychain_check.py tools/marmish_native_quickstart_check.py \
+            tools/marmish_embedded_runtime_check.py \
+            tools/marmish_static_qualification.py \
             tools/test_marmish_native_inspection.py \
             tools/marmish_native_licenses.py tools/test_marmish_native_licenses.py tools/release-version-vectors.json \
             | shasum -a 256 | cut -d ' ' -f 1)

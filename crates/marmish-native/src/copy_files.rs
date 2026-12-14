@@ -772,14 +772,13 @@ impl CopyReceiver {
         syscall(unsafe { libc::fchmod(data.as_raw_fd(), mode as libc::mode_t) })?;
         if let Some(mtime) = self.checkpoint.manifest.mtime {
             // All supported Linux/macOS distribution targets have 64-bit time_t.
-            let seconds: libc::time_t = mtime.seconds;
             let times = [
                 libc::timespec {
                     tv_sec: 0,
                     tv_nsec: libc::UTIME_OMIT,
                 },
                 libc::timespec {
-                    tv_sec: seconds,
+                    tv_sec: mtime.seconds,
                     tv_nsec: mtime.nanos as _,
                 },
             ];

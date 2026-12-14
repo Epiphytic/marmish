@@ -157,7 +157,7 @@ async function verifyOriginalArtifacts(inventory, downloadArtifact) {
       bootstrapFound = true;
     }
   }
-  need(found.size === 15 && bootstrapFound, 'original_payload_incomplete');
+  need(found.size === inventory.assets.length && bootstrapFound, 'original_payload_incomplete');
 }
 async function verifyPayload(inventory, payloadRoot, bootstrapPath, readFile) {
   for (const pin of inventory.assets) {
@@ -169,7 +169,7 @@ async function verifyPayload(inventory, payloadRoot, bootstrapPath, readFile) {
   return bootstrap;
 }
 function assetsMatch(list, inventory, partial) {
-  need(list.length <= 15, 'unexpected_release_assets');
+  need(list.length <= inventory.assets.length, 'unexpected_release_assets');
   const names = new Set();
   for (const asset of list) {
     const pin = inventory.assets.find(pin => pin.name === asset.name);
@@ -178,7 +178,7 @@ function assetsMatch(list, inventory, partial) {
     need(Number.isSafeInteger(asset.id) && asset.id > 0, 'invalid_release_asset');
     names.add(asset.name);
   }
-  if (!partial) need(names.size === 15, 'release_assets_incomplete');
+  if (!partial) need(names.size === inventory.assets.length, 'release_assets_incomplete');
   return names;
 }
 async function finalAssets(api, route, inventory, wait) {
@@ -333,8 +333,11 @@ export async function publishRelease(input, adapters) {
     const notes = [
       'Rust streaming release with streaming stdin/stdout/stderr, native file put/get with transfer-ID resume, rsync remote-shell support, streaming zlib compression and explicit cancellation.',
       'Commands continue after disconnect. Copy requires exactly matching peer versions. Upgrade both peers together. Executable policies restrict which programs can run. Directory access follows operating system permissions.',
-      'Linux AMD64/ARM64 requires glibc 2.39. macOS ARM64 requires macOS 15. The macOS binaries are ad-hoc signed and lack notarization. Interactive Keychain consent recovery remains unverified. Tor is optional and outside release qualification.',
+      inventory.schema === 2
+        ? 'Linux AMD64/ARM64 offers GNU binaries requiring glibc 2.39 and static musl binaries. On Linux, use the installer’s `--static` option to select musl explicitly. macOS ARM64 requires macOS 15. The macOS binaries are ad-hoc signed and lack notarization. Interactive Keychain consent recovery remains unverified. Tor is optional and outside release qualification.'
+        : 'Linux AMD64/ARM64 requires glibc 2.39. macOS ARM64 requires macOS 15. The macOS binaries are ad-hoc signed and lack notarization. Interactive Keychain consent recovery remains unverified. Tor is optional and outside release qualification.',
       'Candidate package, installed-feature, quickstart and provider checks gate publication on all three platforms. Eight installed streaming and transfer test cohorts and a finite command benchmark run against these exact binaries using the pinned installer with local candidate assets. Public HTTPS installation is a separate post-publication check.',
+      ...(inventory.schema === 2 ? ['Static packages must also pass installed qualification on both Linux architectures with glibc 2.34. The installer selects static when the host glibc is below the authenticated GNU package minimum.'] : []),
       'The historical macOS first-TERM cleanup failure remains unexplained. This release adds diagnostics for investigation. Historical performance figures describe source 3e93fa4 carrying 0.2.3 metadata.',
       'To roll back using this binary, run `marmish install --select 0.2.3`. Old binaries reject 0.3 version directories. Do not downgrade profiles after using newer state formats.',
     ];

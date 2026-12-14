@@ -13,10 +13,12 @@ pub(crate) const NAMES: [&str; 4] = [
     "marmish-worker",
     "THIRD-PARTY-LICENSES",
 ];
-pub(crate) const TARGETS: [&str; 3] = [
+pub(crate) const TARGETS: [&str; 5] = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
     "aarch64-apple-darwin",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
 ];
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Asset {
@@ -150,16 +152,26 @@ impl Manifest {
         };
         let minimum = take(5, "minimum ")?;
         let (family, nums) = minimum.split_once('=').ok_or_else(bad)?;
-        let (major, minor) = nums.split_once('.').ok_or_else(bad)?;
-        if decimal(major, false).is_none() || decimal(minor, false).is_none() {
-            return Err(bad());
-        }
-        if target.ends_with("linux-gnu") {
-            if family != "glibc" || signing[0] != "none" || notarized {
+        let linux_gnu = target.ends_with("linux-gnu");
+        let linux_musl = target.ends_with("linux-musl");
+        if linux_musl {
+            if minimum != "libc=static" {
                 return Err(bad());
             }
-        } else if family != "macos"
-            || !["adhoc", "developer-id"].contains(&signing[0])
+        } else {
+            let (major, minor) = nums.split_once('.').ok_or_else(bad)?;
+            if decimal(major, false).is_none() || decimal(minor, false).is_none() {
+                return Err(bad());
+            }
+        }
+        if (linux_gnu && family != "glibc") || (!linux_gnu && !linux_musl && family != "macos") {
+            return Err(bad());
+        }
+        if linux_gnu || linux_musl {
+            if signing[0] != "none" || notarized {
+                return Err(bad());
+            }
+        } else if !["adhoc", "developer-id"].contains(&signing[0])
             || (signing[0] == "adhoc" && notarized)
         {
             return Err(bad());
@@ -352,6 +364,29 @@ mod tests {
         assert!(Manifest::parse(s.trim_end().as_bytes()).is_err());
         assert!(version("0.2.0-rc.1"));
         assert!(!version("0.2.0-rc.01"));
+    }
+    #[test]
+    fn static_minimum_and_unsigned_status_are_exclusive_to_musl() {
+        let gnu = sample();
+        assert!(Manifest::parse(gnu.replace("glibc=2.39", "libc=static").as_bytes()).is_err());
+        for target in &TARGETS[3..] {
+            let musl = gnu.replace(TARGETS[0], target);
+            assert!(Manifest::parse(musl.as_bytes()).is_err());
+            let musl = musl.replace("glibc=2.39", "libc=static");
+            assert_eq!(Manifest::parse(musl.as_bytes()).unwrap().target, *target);
+            for (a, b) in [
+                ("libc=static", "libc=0.0"),
+                ("libc=static", "libc=Static"),
+                ("libc=static", "libc=static=static"),
+                ("signing none", "signing adhoc"),
+                ("notarized=no", "notarized=yes"),
+            ] {
+                assert!(
+                    Manifest::parse(musl.replace(a, b).as_bytes()).is_err(),
+                    "{b}"
+                );
+            }
+        }
     }
 
     #[test]

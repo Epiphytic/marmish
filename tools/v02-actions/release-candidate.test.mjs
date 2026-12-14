@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {checkJobs,candidateLayout,checkReport,checkManifest,unpack,inspectCandidate,expectedArtifacts,releaseFormats} from './release-candidate.mjs';
-import {TARGETS,releaseNames,canonicalInventory,parseVersion} from './release-schema.mjs';
+import {TARGETS,STATIC_TARGETS,STATIC_LAYOUT,MAX_STATIC_PAYLOAD,releaseNames,canonicalInventory,parseInventory,parseVersion} from './release-schema.mjs';
 import {digest,ROLES} from './transport.mjs';
 const source='a'.repeat(40),publisher='b'.repeat(40),harness='c'.repeat(64),version='0.2.3';
 const selection={run_id:'12',run_attempt:'2',publisher_sha:publisher};
@@ -16,7 +16,7 @@ function jobs(skip=false,layout='split-v1') {
   const runners=['ubuntu-24.04','ubuntu-24.04-arm','macos-15'];
   return ['release-eligibility','render',...TARGETS.flatMap((target,i)=>[
     `package (${runners[i]}, ${target}, ${i===2?'adhoc, macos=15.0':'none, glibc=2.39'})`,
-    ...(layout==='split-v1'?[`installed-tools (${runners[i]}, ${target})`]:[]),
+    ...(layout!=='legacy-v1'?[`installed-tools (${runners[i]}, ${target})`]:[]),
     `install-quickstart (${runners[i]}, ${target})`,`provider-qualification (${runners[i]}, ${target})`])]
     .map(name=>({name,status:'completed',conclusion:skip&&name!=='release-eligibility'?'skipped':'success'}));
 }
@@ -35,15 +35,23 @@ function product(target,version='0.2.3') {
     `${prefix}-${version}-${target}`,Buffer.from(`${prefix}:${target}`)]));
   const text=['marmish-manifest 1',`version ${version}`,`target ${target}`,`commit ${source}`,
     `signing ${target.endsWith('darwin')?'adhoc':'none'} notarized=no`,
-    `minimum ${target.endsWith('darwin')?'macos=15.0':'glibc=2.39'}`,`state profile=2 journal=${releaseFormats(version)[1]} engine=1 config=1 commands=1`,
+    `minimum ${target.endsWith('-musl')?'libc=static':target.endsWith('darwin')?'macos=15.0':'glibc=2.39'}`,`state profile=2 journal=${releaseFormats(version)[1]} engine=1 config=1 commands=1`,
     ...[...files].map(([name,bytes],i)=>`file ${digest(bytes)} ${bytes.length} ${i===3?'0444':'0555'} ${name.slice(0,-1-version.length-1-target.length)}`),'end',''].join('\n');
   files.set(`marmish-${version}-${target}.manifest`,Buffer.from(text));return files;
 }
 const bases=new Map();
-function fixture(version='0.2.3') {
-  let base=bases.get(version);
+function encodeStaticReport(record) {
+  const sorted = value => Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+  return JSON.stringify(sorted({...record, checks: sorted(record.checks), timings: sorted(record.timings)}))+'\n';
+}
+function fixture(version='0.2.3',layout='split-v1') {
+  const key = `${version}/${layout}`;
+  const staticLayout = layout === STATIC_LAYOUT;
+  let base=bases.get(key);
   if(!base) {
     const artifacts=[],blobs=new Map();
+    const staticReports=new Map();
+    let template, bootstrap=Buffer.from('#!/bin/sh\nexit 0\n');
     function add(name,files) {
       const id=artifacts.length+1,bytes=zip([...files].map(([name,bytes])=>({name,bytes})));
       artifacts.push({id,name,expired:false,size_in_bytes:bytes.length,digest:`sha256:${digest(bytes)}`,
@@ -64,9 +72,31 @@ function fixture(version='0.2.3') {
         add(`v02-${kind}-${target}-12-2`,files);
       }
     }
+    if (staticLayout) {
+      const manifest = target => digest(product(target,version).get(`marmish-${version}-${target}.manifest`));
+      const bindings = [['version','VERSION',version], ...['amd64','arm64','macos','amd64_musl','arm64_musl']
+        .map((arch,index)=>[`sha_${arch}`,`SHA_${arch.toUpperCase()}`,manifest([...TARGETS,...STATIC_TARGETS][index])])];
+      const render = value => `#!/bin/sh\n${bindings.map(([name,key,data])=>`    ${name}='${value(key,data)}'`).join('\n')}\n`;
+      template=render(key=>`@MARMISH_${key}@`);
+      bootstrap=Buffer.from(render((_,data)=>data));
+      for (const [index,target] of STATIC_TARGETS.entries()) {
+        add(`v02-candidate-${target}-12-2`,product(target,version));
+        const image=['e43cb585942232ae19e9f351f01fa543038f289a4479ab4e3166eff7fc3ad0d8',
+          '9718100ff7217efa5ca60124454e008f03c5c49bf6b7bdde259f79e020b77c4d'][index];
+        const value={schema:1,source_commit:source,version,target,run_id:'12',run_attempt:'2',
+          bootstrap_sha256:digest(bootstrap),static_manifest_sha256:manifest(target),gnu_manifest_sha256:manifest(TARGETS[index]),
+          image_digest:`sha256:${image}`,glibc:'2.34',kernel:'6.8.0-fixture',
+          checks:{elf_static:true,unprivileged:true,auto_static:true,explicit_static:true,embedded_unlock:true,
+            file_unattended:true,static_server:true,static_client:true,cleanup:true},
+          timings:{static_startup_ms:10,gnu_startup_ms:12,static_command_ms:15,gnu_command_ms:20,
+            static_stream_bytes_per_second:3000,gnu_stream_bytes_per_second:4000}};
+        staticReports.set(target,value);
+        add(`v02-static-qualification-${target}-12-2`,new Map([['static-qualification.json',encodeStaticReport(value)]]));
+      }
+    }
     add('v02-render-tool-12-2',new Map([['marmish-release-tool',Buffer.from('not executed renderer')]]));
-    add('v02-pinned-bootstrap-12-2',new Map([['install.sh',Buffer.from('#!/bin/sh\nexit 0\n')]]));
-    base={artifacts,blobs};bases.set(version,base);
+    add('v02-pinned-bootstrap-12-2',new Map([['install.sh',bootstrap]]));
+    base={artifacts,blobs,template,bootstrap,staticReports};bases.set(key,base);
   }
   const artifacts=structuredClone(base.artifacts),blobs=new Map(base.blobs),calls=[];
   const run={id:12,run_attempt:2,status:'completed',conclusion:'success',event:'workflow_dispatch',head_branch:'master',head_sha:source,
@@ -87,12 +117,13 @@ function fixture(version='0.2.3') {
   }};
   const git=async argv=>{
     if(argv[0]==='ls-tree')return `100644 blob ${'e'.repeat(40)}\t.github/workflows/v02-release.yml\n`;
-    const workflow='env:\n  MARMISH_CANDIDATE_LAYOUT: split-v1\njobs:\n';
+    const workflow=`env:\n  MARMISH_CANDIDATE_LAYOUT: ${layout}\njobs:\n`;
     if(argv[0]==='cat-file')return `${Buffer.byteLength(workflow)}\n`;
     assert.equal(argv[0],'show');
     if(argv[1].endsWith('v02-release.yml'))return workflow;
+    if(argv[1]===`${source}:scripts/install-native.sh`)return base.template;
     return `${argv[1].endsWith('Cargo.lock')?'[[package]]':'[package]'}\nname = "marmish-native"\nversion = "${version}"\n`;};
-  return {...state,state,adapters:{api,git,transport,harnessDigest:()=>harness}};
+  return {...state,state,bootstrap:base.bootstrap,staticReports:structuredClone(base.staticReports),adapters:{api,git,transport,harnessDigest:()=>harness}};
 }
 
 test('job gate requires exact completed successful matrix or exact designed skip',()=>{
@@ -130,7 +161,7 @@ function layoutGit(text, {entry, size, fail}={}) {
   return {git,calls};
 }
 test('job layout is explicit and closed, with disjoint legacy and split inventories',()=>{
-  for(const layout of ['legacy-v1','split-v1']) {
+  for(const layout of ['legacy-v1','split-v1',STATIC_LAYOUT]) {
     checkJobs(jobs(false,layout),{layout,skip:false});
     checkJobs(jobs(true,layout),{layout,skip:true});
     const other=layout==='legacy-v1'?'split-v1':'legacy-v1';
@@ -153,6 +184,7 @@ test('source workflow layout requires a bounded regular tracked file and exact t
   for(const [text,expected] of [
     ['name: historical\nenv:\n  OTHER: yes\njobs:\n','legacy-v1'],
     ['name: split\nenv:\n  MARMISH_CANDIDATE_LAYOUT: split-v1\njobs:\n','split-v1'],
+    ['name: static\nenv:\n  MARMISH_CANDIDATE_LAYOUT: split-static-v2\njobs:\n',STATIC_LAYOUT],
   ]) {
     const {git,calls}=layoutGit(text);
     assert.equal(await candidateLayout(source,git),expected);
@@ -250,6 +282,55 @@ test('inspect full source-bound fixture produces exact immutable public inventor
   assert.equal(result.inventory.reports.length,7);assert.ok(canonicalInventory(result.inventory).length>0);
   assert.equal(result.renderer.toString(),'not executed renderer');
   assert.deepEqual(f.artifacts.map(a=>a.name).sort(),expectedArtifacts('12','2').sort());
+});
+test('static layout binds 25 assets, 19 artifacts, 12 reports and all five bootstrap manifest pins',async()=>{
+  const current='0.3.3',f=fixture(current,STATIC_LAYOUT),result=await inspectCandidate(selection,f.adapters);
+  const {inventory}=result;
+  assert.equal(inventory.schema,2);
+  assert.equal(inventory.layout,STATIC_LAYOUT);
+  assert.equal(inventory.assets.length,25);
+  assert.deepEqual([...result.payload.keys()].sort(),releaseNames(current,STATIC_LAYOUT));
+  assert.deepEqual(inventory.artifacts.map(a=>a.name).sort(),expectedArtifacts('12','2',STATIC_LAYOUT).sort());
+  assert.equal(inventory.reports.length,12);
+  for (const target of STATIC_TARGETS) {
+    assert.equal(inventory.reports.find(r=>r.name===`v02-static-qualification-${target}-12-2`).sha256,
+      digest(Buffer.from(encodeStaticReport(f.staticReports.get(target)))));
+  }
+  const canonical = canonicalInventory(inventory);
+  assert.ok(canonical.equals(canonicalInventory(parseInventory(canonical))));
+  for(const change of [v=>v.layout='split-v1', v=>v.assets.pop(), v=>v.artifacts.pop(), v=>v.reports.pop(),
+    v=>v.assets.slice(0,4).forEach(asset=>asset.size=MAX_STATIC_PAYLOAD/4)]) {
+    const changed=structuredClone(inventory);change(changed);
+    assert.throws(()=>canonicalInventory(changed),/invalid_inventory|inventory_payload_bound/);
+  }
+});
+test('static qualification refuses missing, foreign, malformed, inconsistent, and unbounded evidence',async()=>{
+  const current='0.3.3',target=STATIC_TARGETS[0],name=`v02-static-qualification-${target}-12-2`;
+  for(const [change,reason] of [
+    [value=>value.source_commit=publisher,'static_report_binding'], [value=>value.target=STATIC_TARGETS[1],'static_report_binding'],
+    [value=>value.run_attempt='1','static_report_binding'], [value=>value.bootstrap_sha256=harness,'static_report_binding'],
+    [value=>value.static_manifest_sha256=value.gnu_manifest_sha256,'static_report_binding'],
+    [value=>value.image_digest='sha256:'+harness,'static_report_binding'], [value=>value.kernel+='\n','static_report_binding'],
+    [value=>value.checks.cleanup=false,'static_report_checks'], [value=>value.timings.static_startup_ms=300001,'static_report_timings'],
+    [value=>value.timings.gnu_command_ms=3.3,'static_report_timings'], [value=>value.extra=true,'invalid_static_report']]) {
+    const f=fixture(current,STATIC_LAYOUT),value=f.staticReports.get(target);change(value);
+    replaceArtifact(f,name,[{name:'static-qualification.json',bytes:encodeStaticReport(value)}]);
+    await assert.rejects(inspectCandidate(selection,f.adapters),new RegExp(reason));
+  }
+  const duplicate=fixture(current,STATIC_LAYOUT);
+  replaceArtifact(duplicate,name,[{name:'static-qualification.json',
+    bytes:encodeStaticReport(duplicate.staticReports.get(target)).replace('{','{"schema":1,')}]);
+  await assert.rejects(inspectCandidate(selection,duplicate.adapters),/noncanonical_static_report/);
+  const invalid=fixture(current,STATIC_LAYOUT);
+  replaceArtifact(invalid,name,[{name:'static-qualification.json',bytes:'private unexpected bytes'}]);
+  await assert.rejects(inspectCandidate(selection,invalid.adapters),{message:'invalid_static_report_json'});
+  const missing=fixture(current,STATIC_LAYOUT);
+  missing.artifacts.splice(missing.artifacts.findIndex(artifact=>artifact.name===name),1);
+  await assert.rejects(inspectCandidate(selection,missing.adapters),/candidate_artifact_inventory/);
+  const bootstrap=fixture(current,STATIC_LAYOUT);
+  replaceArtifact(bootstrap,'v02-pinned-bootstrap-12-2',[{name:'install.sh',
+    bytes:bootstrap.bootstrap.toString().replace(/(sha_arm64_musl=')[0-9a-f]{64}/,`$1${harness}`)}]);
+  await assert.rejects(inspectCandidate(selection,bootstrap.adapters),/bootstrap_manifest_binding/);
 });
 test('inspect refuses run/fork/event/attempt/artifact provenance before trusting bytes',async()=>{
   for(const [change,reason] of [

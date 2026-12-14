@@ -192,6 +192,7 @@ jobs:
           RENDER_ARTIFACT_ID: ${{ needs.reproduce-bootstrap.outputs.render_artifact_id }}
         run: |
           node tools/v02-actions/release-handoff.mjs
+          # Replay binds all layout-specific asset and qualification digests before publication.
           node tools/v02-actions/release-candidate.mjs verify
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: upload

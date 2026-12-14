@@ -22,18 +22,20 @@ pub use cleanup::CleanupGuard;
 pub use copy_launch::RegisteredCopyHelper;
 use launcher::{FrontendGuard, LaunchSpec, StateRoot, WorkerPresence};
 pub use live::{
-    probe_recorded_process, LiveChild, LiveCleanupProgress, LivePipes, LiveProcessRecord,
-    LiveSpawnError, PreparedLiveExec, RecordedProcessDisposition,
+    LiveChild, LiveCleanupProgress, LivePipes, LiveProcessRecord, LiveSpawnError, PreparedLiveExec,
+    RecordedProcessDisposition, probe_recorded_process,
 };
 pub use model::*;
 pub use policy::{
-    inspect_canonical_exec, CanonicalExecOutcome, CommandPolicy, KeyRestrictions, Restrictions,
+    CanonicalExecOutcome, CommandPolicy, KeyRestrictions, Restrictions, inspect_canonical_exec,
 };
 use std::collections::HashMap;
 use std::time::Duration;
 pub use storage::{NativeBinding, ProvidedMaster};
 use store::{AccountSpec, BootTime, InputOwner, StartDecision, Store, WorkerCredential};
 pub const ENGINE_FORMAT: i64 = store::ENGINE_FORMAT;
+
+pub use launcher::ResumedCleanupGuard;
 
 /// Normalize inherited process limits before starting threads or engine work.
 ///
@@ -159,6 +161,36 @@ impl Engine {
         master: ProvidedMaster,
     ) -> Result<Self> {
         Self::open_storage(policy, Some((binding, master)))
+    }
+
+    /// Prove the existing native engine quiescent without creating or admitting work.
+    pub fn prepare_native_purge(
+        path: &std::path::Path,
+        directory: (u64, u64),
+        binding: NativeBinding,
+        master: ProvidedMaster,
+    ) -> Result<CleanupGuard> {
+        initialize_storage()?;
+        let root = StateRoot::open_existing(path)?;
+        if root.identity()? != directory {
+            return Err(EngineError::UnsafePath);
+        }
+        let frontend = root.lock_existing_frontend()?;
+        root.validate_native(&binding, false)?;
+        let keys = cipher::StorageKeys(master.0);
+        let mut store = Store::open_worker(&root, &keys)?;
+        let locks = cleanup::acquire(&root, &mut store)?;
+        drop(store);
+        drop(keys);
+        Ok(CleanupGuard::new(root, frontend, locks))
+    }
+
+    /// For a previously proved purge, lock the remaining state without reopening its database.
+    pub fn resume_native_purge(
+        path: &std::path::Path,
+        directory: (u64, u64),
+    ) -> Result<ResumedCleanupGuard> {
+        StateRoot::lock_purge_remainder(path, directory)
     }
 
     pub fn prepare_native_migration(

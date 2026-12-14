@@ -134,7 +134,9 @@ class HttpsInstallerContracts(unittest.TestCase):
                 check.validate_artifacts(value, 'wanted')
 
     def test_bootstrap_pin_render_is_exact_not_merely_regex_presence(self):
-        template = (Path(__file__).parents[1] / 'scripts/install-native.sh').read_bytes()
+        template = (b"#!/bin/sh\nmain() {\n    version='@MARMISH_VERSION@'\n"
+            b"    sha_amd64='@MARMISH_SHA_AMD64@'\n    sha_arm64='@MARMISH_SHA_ARM64@'\n"
+            b"    sha_macos='@MARMISH_SHA_MACOS@'\n}\nmain \"$@\"\n")
         script = template
         for key, value in (('VERSION', '0.2.0'), ('SHA_AMD64', '1' * 64),
                 ('SHA_ARM64', '2' * 64), ('SHA_MACOS', '3' * 64)):
@@ -154,16 +156,32 @@ class HttpsInstallerContracts(unittest.TestCase):
             self.assertEqual(check.validate_context(value), value)
             script = template
             for key, replacement in (('VERSION', version), ('SHA_AMD64', '1' * 64),
-                    ('SHA_ARM64', '2' * 64), ('SHA_MACOS', '3' * 64)):
+                    ('SHA_ARM64', '2' * 64), ('SHA_MACOS', '3' * 64),
+                    ('SHA_AMD64_MUSL', '4' * 64), ('SHA_ARM64_MUSL', '5' * 64)):
                 script = script.replace(('@MARMISH_' + key + '@').encode(), replacement.encode())
             self.assertEqual(check.pins_from_script(script, template, version),
-                dict(zip(check.TARGETS, ('1' * 64, '2' * 64, '3' * 64))))
+                {target: digit * 64 for target, digit in zip(check.ALL_TARGETS, '12345')})
+            for invalid in (script.replace(b'4' * 64, b''), script.replace(b'5' * 64, b'A' * 64)):
+                with self.assertRaisesRegex(check.Refused, 'script_pins'):
+                    check.pins_from_script(invalid, template, version)
+            for invalid in (template.replace(b'@MARMISH_SHA_AMD64_MUSL@', b''),
+                    template + b'# @MARMISH_SHA_ARM64_MUSL@\n'):
+                with self.assertRaisesRegex(check.Refused, 'script_pins'):
+                    check.pins_from_script(script, invalid, version)
             with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 raw = self.create_manifest(root, value)
                 raw = raw.replace(b'profile=1 journal=5', b'profile=2 journal=7')
                 value['manifest_pins'][check.TARGETS[0]] = check.sha(raw)
                 self.assertEqual(check.check_manifest(raw, value, check.TARGETS[0], root), [2, 7, 1, 1, 1])
+                target = check.STATIC_TARGETS[0]
+                raw = raw.replace(check.TARGETS[0].encode(), target.encode()).replace(b'glibc=2.39', b'libc=static')
+                value['manifest_pins'][target] = check.sha(raw)
+                self.assertEqual(check.check_manifest(raw, value, target, root), [2, 7, 1, 1, 1])
+                raw = raw.replace(b'libc=static', b'glibc=2.39')
+                value['manifest_pins'][target] = check.sha(raw)
+                with self.assertRaisesRegex(check.Refused, 'manifest_metadata'):
+                    check.check_manifest(raw, value, target, root)
 
     def test_artifact_rejects_extra_and_symlink_entries(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -470,6 +488,25 @@ class HttpsInstallerContracts(unittest.TestCase):
                     check.encoded(report(context(), target)))
             with self.assertRaisesRegex(check.Refused, 'cell_report_duplicate'):
                 check.rollup(path, reports, root / 'out')
+
+    def test_static_rollup_requires_both_additional_cells(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, out, reports = root / 'context', root / 'out', root / 'reports'
+            reports.mkdir()
+            value = context()
+            value['manifest_pins'][check.STATIC_TARGETS[0]] = '4' * 64
+            with self.assertRaisesRegex(check.Refused, 'manifest_pins'):
+                check.validate_context(value)
+            value['manifest_pins'][check.STATIC_TARGETS[1]] = '5' * 64
+            path.write_bytes(check.encoded(value))
+            for index, target in enumerate(check.ALL_TARGETS):
+                (reports / f'{index}.json').write_bytes(check.encoded(report(value, target)))
+            check.rollup(path, reports, out)
+            self.assertEqual(json.loads(out.read_bytes())['cells'], 5)
+            (reports / '4.json').unlink()
+            with self.assertRaisesRegex(check.Refused, 'cell_report_count'):
+                check.rollup(path, reports, out)
 
     def test_rollup_cli_failure_uses_schema_two_and_bind_keeps_schema_one(self):
         with tempfile.TemporaryDirectory() as directory:

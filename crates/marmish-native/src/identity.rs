@@ -1,5 +1,5 @@
 //! Fresh v2 profiles and bounded, immutable native-key custody.
-use crate::{Error, Result};
+use crate::{Error, Result, embedded_prompt, embedded_vault};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use fs2::FileExt;
 use nostr::key::{Keys, PublicKey, SecretKey};
@@ -8,7 +8,7 @@ use std::{
     fs::{self, DirBuilder, File, OpenOptions},
     io::{Read, Write},
     os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
+        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
         io::AsRawFd,
     },
     path::{Path, PathBuf},
@@ -21,6 +21,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod purge;
+pub(crate) use purge::remove_profile;
+
 pub(crate) const PROFILE_FORMAT: u8 = 2;
 const MANIFEST_LIMIT: u64 = 8192;
 const HELPER_LIMIT: usize = 8192;
@@ -29,12 +32,28 @@ pub enum BackendChoice {
     Auto,
     Keychain,
     File,
+    Embedded,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Backend {
     Keychain,
     Files,
+    Embedded,
+}
+impl Backend {
+    fn choice(self) -> BackendChoice {
+        match self {
+            Self::Keychain => BackendChoice::Keychain,
+            Self::Files => BackendChoice::File,
+            Self::Embedded => BackendChoice::Embedded,
+        }
+    }
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EmbeddedTerminal {
+    Setup,
+    Foreground,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,7 +61,7 @@ enum Phase {
     Initializing,
     Ready,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     format: u8,
@@ -223,10 +242,7 @@ impl ProfileLease {
                 .as_ref()
                 .is_some_and(|m| m.phase == Phase::Ready),
             public_key: self.public_key(),
-            backend: self.manifest.as_ref().map(|m| match m.backend {
-                Backend::Keychain => BackendChoice::Keychain,
-                Backend::Files => BackendChoice::File,
-            }),
+            backend: self.manifest.as_ref().map(|m| m.backend.choice()),
         }
     }
     pub fn root(&self) -> &Path {
@@ -273,7 +289,43 @@ impl ProfileLease {
         helper: &Path,
         deadline: Instant,
     ) -> Result<IdentityMaterial> {
+        self.prepare_with_terminal(choice, helper, deadline, None)
+    }
+    pub(crate) fn prepare_with_terminal(
+        &mut self,
+        choice: BackendChoice,
+        helper: &Path,
+        deadline: Instant,
+        terminal: Option<EmbeddedTerminal>,
+    ) -> Result<IdentityMaterial> {
+        let backend = self.manifest.as_ref().map(|m| m.backend);
+        if backend
+            .is_some_and(|backend| choice != BackendChoice::Auto && choice != backend.choice())
+        {
+            return Err(Error::Identity("backend_mismatch"));
+        }
+        if backend == Some(Backend::Embedded) || choice == BackendChoice::Embedded {
+            let terminal = terminal.ok_or(Error::Identity("embedded_foreground_required"))?;
+            return self.prepare_embedded(terminal, embedded_prompt::read_passphrase);
+        }
         self.prepare_with(choice, &mut NativeProvider { helper, deadline })
+    }
+    fn initialize_manifest(&mut self, backend: Backend) -> Result<()> {
+        let manifest = Manifest {
+            format: PROFILE_FORMAT,
+            profile_id: self.profile_id.clone(),
+            name: self.name.clone(),
+            transaction: random_hex(16)?,
+            phase: Phase::Initializing,
+            backend,
+            nostr_ref: random_hex(32)?,
+            sqlcipher_ref: random_hex(32)?,
+            device_slot: random_hex(16)?,
+            public_key: None,
+        };
+        atomic_json(&self.root.join("profile.json"), &manifest)?;
+        self.manifest = Some(manifest);
+        Ok(())
     }
     fn prepare_with(
         &mut self,
@@ -281,8 +333,14 @@ impl ProfileLease {
         provider: &mut impl Provider,
     ) -> Result<IdentityMaterial> {
         if self.manifest.is_none() {
+            if embedded_vault::exists(&self.root)? {
+                return Err(Error::Identity("embedded_manifest_required"));
+            }
             let backend = match choice {
                 BackendChoice::File => Backend::Files,
+                BackendChoice::Embedded => {
+                    return Err(Error::Identity("embedded_foreground_required"));
+                }
                 BackendChoice::Auto | BackendChoice::Keychain => match provider.probe() {
                     Ok(()) => Backend::Keychain,
                     Err(Error::Identity("unavailable")) if choice == BackendChoice::Auto => {
@@ -291,39 +349,26 @@ impl ProfileLease {
                     Err(e) => return Err(e),
                 },
             };
-            let m = Manifest {
-                format: PROFILE_FORMAT,
-                profile_id: self.profile_id.clone(),
-                name: self.name.clone(),
-                transaction: random_hex(16)?,
-                phase: Phase::Initializing,
-                backend,
-                nostr_ref: random_hex(32)?,
-                sqlcipher_ref: random_hex(32)?,
-                device_slot: random_hex(16)?,
-                public_key: None,
-            };
-            atomic_json(&self.root.join("profile.json"), &m)?;
-            self.manifest = Some(m);
+            self.initialize_manifest(backend)?;
         }
         let m = self
             .manifest
             .as_ref()
             .ok_or(Error::Identity("missing_manifest"))?;
-        if (choice == BackendChoice::File && m.backend != Backend::Files)
-            || (choice == BackendChoice::Keychain && m.backend != Backend::Keychain)
-        {
+        if choice != BackendChoice::Auto && choice != m.backend.choice() {
             return Err(Error::Identity("backend_mismatch"));
         }
         let initializing = m.phase == Phase::Initializing;
         let mut files = FileProvider {
             root: self.root.join("keys"),
         };
-        let selected: &mut dyn Provider = if m.backend == Backend::Files {
-            private_dir(&files.root)?;
-            &mut files
-        } else {
-            provider
+        let selected: &mut dyn Provider = match m.backend {
+            Backend::Files => {
+                private_dir(&files.root)?;
+                &mut files
+            }
+            Backend::Keychain => provider,
+            Backend::Embedded => return Err(Error::Identity("embedded_foreground_required")),
         };
         let secret = load_or_create(
             selected,
@@ -331,34 +376,133 @@ impl ProfileLease {
             &m.nostr_ref,
             initializing && m.public_key.is_none(),
         )?;
-        let key =
-            SecretKey::from_slice(&secret[..]).map_err(|_| Error::Identity("invalid_nostr_key"))?;
-        let signer = Arc::new(Keys::new(key));
-        let public = signer.public_key().to_hex();
-        if let Some(expected) = &m.public_key {
-            if *expected != public {
-                return Err(Error::Identity("identity_mismatch"));
-            }
-        } else {
-            let m = self
-                .manifest
-                .as_mut()
-                .ok_or(Error::Identity("missing_manifest"))?;
-            m.public_key = Some(public);
-            atomic_json(&self.root.join("profile.json"), m)?;
-        }
+        let signer = self.bind_signer(secret)?;
         let m = self
             .manifest
             .as_ref()
             .ok_or(Error::Identity("missing_manifest"))?;
         let root = load_or_create(selected, "sqlcipher", &m.sqlcipher_ref, initializing)?;
+        self.finish_material(signer, root)
+    }
+    fn prepare_embedded(
+        &mut self,
+        terminal: EmbeddedTerminal,
+        prompt: impl FnOnce(bool) -> Result<Zeroizing<Vec<u8>>>,
+    ) -> Result<IdentityMaterial> {
+        let exists = embedded_vault::exists(&self.root)?;
+        let create = !exists;
+        if exists && self.manifest.is_none() {
+            return Err(Error::Identity("embedded_manifest_required"));
+        }
+        if create {
+            if terminal != EmbeddedTerminal::Setup
+                || self
+                    .manifest
+                    .as_ref()
+                    .is_some_and(|m| m.phase != Phase::Initializing || m.public_key.is_some())
+            {
+                return Err(Error::Identity("embedded_vault_missing"));
+            }
+            self.check_embedded_creation_boundary()?;
+        }
+        let passphrase = prompt(create)?;
+        if self.manifest.is_none() {
+            self.initialize_manifest(Backend::Embedded)?;
+        }
+        let m = self
+            .manifest
+            .as_ref()
+            .ok_or(Error::Identity("missing_manifest"))?;
+        let to_create = if create {
+            Some(embedded_vault::Credentials {
+                nostr: random_credential("nostr")?,
+                sqlcipher: random_credential("sqlcipher")?,
+            })
+        } else {
+            None
+        };
+        let credentials = embedded_vault::unlock(
+            &self.root,
+            embedded_vault::Binding {
+                profile_id: &m.profile_id,
+                transaction: &m.transaction,
+                nostr_ref: &m.nostr_ref,
+                sqlcipher_ref: &m.sqlcipher_ref,
+            },
+            passphrase,
+            to_create,
+        )?;
+        let signer = self.bind_signer(credentials.nostr)?;
+        self.finish_material(signer, credentials.sqlcipher)
+    }
+    fn check_embedded_creation_boundary(&self) -> Result<()> {
+        match fs::symlink_metadata(&self.runtime) {
+            Ok(_) => return Err(Error::Identity("embedded_profile_not_pristine")),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let filename = entry.file_name();
+            let name = filename
+                .to_str()
+                .ok_or(Error::Identity("embedded_profile_not_pristine"))?;
+            if name == "owner.lock" || (name == "profile.json" && self.manifest.is_some()) {
+                continue;
+            }
+            // A crash before an atomic rename can leave a private temporary
+            // manifest or encrypted batch. Neither path is an identity binding.
+            if name
+                .strip_prefix(".init-")
+                .is_some_and(|s| valid_hex(s, 16))
+                || name
+                    .strip_prefix(".tmpkeyring")
+                    .is_some_and(|s| valid_hex(s, 8))
+            {
+                open_private(&entry.path(), false)?;
+                continue;
+            }
+            return Err(Error::Identity("embedded_profile_not_pristine"));
+        }
+        Ok(())
+    }
+    fn bind_signer(&mut self, secret: Zeroizing<[u8; 32]>) -> Result<Arc<Keys>> {
+        let key =
+            SecretKey::from_slice(&secret[..]).map_err(|_| Error::Identity("invalid_nostr_key"))?;
+        let signer = Arc::new(Keys::new(key));
+        let public = signer.public_key().to_hex();
+        let manifest = self
+            .manifest
+            .as_ref()
+            .ok_or(Error::Identity("missing_manifest"))?;
+        if let Some(expected) = &manifest.public_key {
+            if *expected != public {
+                return Err(Error::Identity("identity_mismatch"));
+            }
+        } else {
+            let mut updated = manifest.clone();
+            updated.public_key = Some(public);
+            atomic_json(&self.root.join("profile.json"), &updated)?;
+            self.manifest = Some(updated);
+        }
+        Ok(signer)
+    }
+    fn finish_material(
+        &self,
+        signer: Arc<Keys>,
+        root: Zeroizing<[u8; 32]>,
+    ) -> Result<IdentityMaterial> {
+        let manifest = self
+            .manifest
+            .as_ref()
+            .ok_or(Error::Identity("missing_manifest"))?;
         private_dir(&self.arti_state)?;
         private_dir(&self.arti_cache)?;
         self.bind_runtime()?;
         Ok(IdentityMaterial {
             signer,
             root,
-            slot: decode_hex(&m.device_slot)?,
+            slot: decode_hex(&manifest.device_slot)?,
         })
     }
     fn bind_runtime(&self) -> Result<()> {
@@ -401,44 +545,7 @@ impl ProfileLease {
     /// Explicit fixture cleanup after the daemon and its transport have stopped.
     /// Never recursively removes runtime contents; the profile lease remains held.
     pub fn cleanup_runtime(&self) -> Result<()> {
-        match fs::symlink_metadata(&self.runtime) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(e.into()),
-            Ok(_) => (),
-        }
-        if socket_path_for(
-            self.root
-                .parent()
-                .ok_or(Error::Identity("unsafe_profile_path"))?,
-            &self.name,
-        )? != self.socket_path()
-        {
-            return Err(Error::Identity("runtime_collision"));
-        }
-        for entry in fs::read_dir(&self.runtime)? {
-            let entry = entry?;
-            if entry.file_name() != "binding.json" && entry.file_name() != "s" {
-                return Err(Error::Identity("unexpected_runtime_file"));
-            }
-        }
-        let socket = self.socket_path();
-        match fs::symlink_metadata(&socket) {
-            Ok(m) => {
-                if !m.file_type().is_socket()
-                    || m.uid() != unsafe { libc::geteuid() }
-                    || m.nlink() != 1
-                    || m.mode() & 0o777 != 0o600
-                {
-                    return Err(Error::Identity("unsafe_runtime_socket"));
-                }
-                fs::remove_file(&socket)?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(e.into()),
-        }
-        fs::remove_file(self.runtime.join("binding.json"))?;
-        fs::remove_dir(&self.runtime)?;
-        Ok(())
+        cleanup_bound_runtime(&self.runtime, &self.root, &self.profile_id, false)
     }
     pub fn mark_ready(&mut self, opened: &crate::mdk_adapter::OpenedAccountBinding) -> Result<()> {
         if opened.profile_id() != self.profile_id || Some(opened.public_key()) != self.public_key()
@@ -478,7 +585,11 @@ pub fn socket_path_for(base: &Path, name: &str) -> Result<PathBuf> {
         unsafe { libc::geteuid() },
         m.profile_id
     ));
-    check_dir(&runtime)?;
+    checked_runtime_socket(&runtime, &root, &m.profile_id)
+}
+
+fn checked_runtime_socket(runtime: &Path, root: &Path, profile_id: &str) -> Result<PathBuf> {
+    check_dir(runtime)?;
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Binding {
@@ -492,7 +603,7 @@ pub fn socket_path_for(base: &Path, name: &str) -> Result<PathBuf> {
         .read_to_end(&mut bytes)?;
     let binding: Binding =
         serde_json::from_slice(&bytes).map_err(|_| Error::Identity("runtime_collision"))?;
-    if binding.format != 2 || binding.profile_id != m.profile_id || binding.root != root {
+    if binding.format != 2 || binding.profile_id != profile_id || binding.root != root {
         return Err(Error::Identity("runtime_collision"));
     }
     let socket = runtime.join("s");
@@ -501,6 +612,60 @@ pub fn socket_path_for(base: &Path, name: &str) -> Result<PathBuf> {
     }
     Ok(socket)
 }
+
+fn cleanup_bound_runtime(
+    runtime: &Path,
+    root: &Path,
+    profile_id: &str,
+    allow_empty: bool,
+) -> Result<()> {
+    use crate::native_install::anchored::Anchors;
+    let anchors = Anchors::default();
+    let runtime_parent = runtime
+        .parent()
+        .ok_or(Error::Identity("runtime_collision"))?;
+    let runtime = runtime_parent.canonicalize()?.join(
+        runtime
+            .file_name()
+            .ok_or(Error::Identity("runtime_collision"))?,
+    );
+    let directory = match anchors.directory(&runtime) {
+        Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        result => result?,
+    };
+    use crate::owned_tree::{entry_names, entry_stat, fd_stat, safe_entry};
+    safe_entry(&fd_stat(&directory)?, true)?;
+    let entries = entry_names(&directory)?;
+    if entries.is_empty() && allow_empty {
+        // The previous attempt can be interrupted between these two unlinks.
+        // The empty, private directory contains no data to preserve.
+        return anchors.unlink(&runtime, true);
+    }
+    let socket = checked_runtime_socket(&runtime, root, profile_id)?;
+    for entry in entries {
+        match entry.as_c_str() {
+            name if name == c"binding.json" => (),
+            name if name == c"s" => {
+                let metadata = entry_stat(&directory, name)?;
+                if metadata.st_mode & libc::S_IFMT != libc::S_IFSOCK
+                    || metadata.st_uid != unsafe { libc::geteuid() }
+                    || metadata.st_nlink != 1
+                    || metadata.st_mode & 0o777 != 0o600
+                {
+                    return Err(Error::Identity("unsafe_runtime_socket"));
+                }
+            }
+            _ => return Err(Error::Identity("unexpected_runtime_file")),
+        }
+    }
+    match anchors.unlink(&socket, false) {
+        Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => (),
+        result => result?,
+    }
+    anchors.unlink(&runtime.join("binding.json"), false)?;
+    anchors.unlink(&runtime, true)
+}
+
 fn validate_manifest(m: &Manifest, name: &str) -> Result<()> {
     if m.format != PROFILE_FORMAT {
         return Err(Error::Storage("incompatible_state"));
@@ -621,6 +786,15 @@ trait Provider {
     fn load(&mut self, purpose: &str, id: &str) -> Result<Zeroizing<[u8; 32]>>;
     fn create(&mut self, purpose: &str, id: &str, secret: &[u8; 32]) -> Result<()>;
 }
+fn random_credential(purpose: &str) -> Result<Zeroizing<[u8; 32]>> {
+    let mut bytes = Zeroizing::new([0; 32]);
+    loop {
+        getrandom::fill(&mut *bytes).map_err(|_| Error::Identity("random_failed"))?;
+        if purpose != "nostr" || SecretKey::from_slice(&bytes[..]).is_ok() {
+            return Ok(bytes);
+        }
+    }
+}
 fn load_or_create(
     provider: &mut dyn Provider,
     purpose: &str,
@@ -630,13 +804,7 @@ fn load_or_create(
     match provider.load(purpose, id) {
         Ok(value) => Ok(value),
         Err(Error::Identity("missing")) if initializing => {
-            let mut bytes = Zeroizing::new([0; 32]);
-            loop {
-                getrandom::fill(&mut *bytes).map_err(|_| Error::Identity("random_failed"))?;
-                if purpose != "nostr" || SecretKey::from_slice(&bytes[..]).is_ok() {
-                    break;
-                }
-            }
+            let bytes = random_credential(purpose)?;
             match provider.create(purpose, id, &bytes) {
                 Ok(()) => (),
                 Err(Error::Identity("exists")) => (),
@@ -809,6 +977,7 @@ enum HelperKind {
     Ordinary,
     Authorize,
     Verify,
+    Purge,
 }
 impl HelperKind {
     fn argument(self) -> &'static str {
@@ -816,6 +985,7 @@ impl HelperKind {
             Self::Ordinary => "_vault-helper",
             Self::Authorize => "_vault-authorize",
             Self::Verify => "_vault-verify-authorization",
+            Self::Purge => "_vault-purge",
         }
     }
 }
@@ -925,7 +1095,11 @@ fn controlled_helper_exchange(
             if status.code() == Some(124) {
                 result = Err(Error::Timeout);
             } else if status.code().is_none() {
-                result = Err(Error::Identity("keychain_authorize_interrupted"));
+                result = Err(Error::Identity(if matches!(kind, HelperKind::Purge) {
+                    "keychain_purge_interrupted"
+                } else {
+                    "keychain_authorize_interrupted"
+                }));
             }
         }
         let _ = child.kill();
@@ -1161,6 +1335,204 @@ mod tests {
         assert_eq!(loaded.public_key(), key);
         assert_eq!(lease.manifest.as_ref().unwrap().nostr_ref, original);
         assert_eq!(fake.creates, 3);
+    }
+    #[test]
+    fn embedded_creation_gates_precede_the_prompt() {
+        let f = Fixture::new();
+        let mut lease = f.lease("embedded");
+        let before = tree(&lease.root);
+        assert!(matches!(
+            lease.prepare(
+                BackendChoice::Embedded,
+                Path::new("/unused"),
+                Instant::now()
+            ),
+            Err(Error::Identity("embedded_foreground_required"))
+        ));
+        assert!(matches!(
+            lease.prepare_embedded(EmbeddedTerminal::Foreground, |_| panic!(
+                "unexpected prompt"
+            )),
+            Err(Error::Identity("embedded_vault_missing"))
+        ));
+        assert_eq!(tree(&lease.root), before);
+
+        let sidecar = lease.root.join("mdk.db-wal");
+        write_new(&sidecar, b"existing state").unwrap();
+        let before = tree(&lease.root);
+        assert!(matches!(
+            lease.prepare_embedded(EmbeddedTerminal::Setup, |_| panic!("unexpected prompt")),
+            Err(Error::Identity("embedded_profile_not_pristine"))
+        ));
+        assert_eq!(tree(&lease.root), before);
+        fs::remove_file(sidecar).unwrap();
+
+        let vault = lease.root.join(embedded_vault::FILE_NAME);
+        write_new(&vault, b"orphaned vault").unwrap();
+        let before = tree(&lease.root);
+        assert!(matches!(
+            lease.prepare(BackendChoice::Auto, Path::new("/unused"), Instant::now()),
+            Err(Error::Identity("embedded_manifest_required"))
+        ));
+        assert!(matches!(
+            lease.prepare_embedded(EmbeddedTerminal::Setup, |_| panic!("unexpected prompt")),
+            Err(Error::Identity("embedded_manifest_required"))
+        ));
+        assert_eq!(tree(&lease.root), before);
+    }
+    #[tokio::test]
+    async fn embedded_retry_reuses_credentials_on_both_sides_of_identity_publication() {
+        tokio::task::spawn_blocking(|| {
+            let passphrase = || Zeroizing::new(b"fixture passphrase".to_vec());
+            let mut f = Fixture::new();
+            let mut lease = f.lease("embedded");
+            lease.initialize_manifest(Backend::Embedded).unwrap();
+            let m = lease.manifest.as_ref().unwrap();
+            let transaction = m.transaction.clone();
+            let created = embedded_vault::unlock(
+                &lease.root,
+                embedded_vault::Binding {
+                    profile_id: &m.profile_id,
+                    transaction: &m.transaction,
+                    nostr_ref: &m.nostr_ref,
+                    sqlcipher_ref: &m.sqlcipher_ref,
+                },
+                passphrase(),
+                Some(embedded_vault::Credentials {
+                    nostr: random_credential("nostr").unwrap(),
+                    sqlcipher: random_credential("sqlcipher").unwrap(),
+                }),
+            )
+            .unwrap();
+            drop(lease);
+
+            let mut lease = f.lease("embedded");
+            let before = tree(&lease.root);
+            assert!(lease.public_key().is_none());
+            assert!(matches!(
+                lease.prepare_embedded(EmbeddedTerminal::Setup, |confirm| {
+                    assert!(!confirm);
+                    Ok(Zeroizing::new(b"wrong passphrase".to_vec()))
+                }),
+                Err(Error::Identity("embedded_unlock_failed"))
+            ));
+            assert_eq!(tree(&lease.root), before);
+            assert!(matches!(
+                lease.prepare_with_terminal(
+                    BackendChoice::File,
+                    Path::new("/unused"),
+                    Instant::now(),
+                    Some(EmbeddedTerminal::Setup),
+                ),
+                Err(Error::Identity("backend_mismatch"))
+            ));
+            let material = lease
+                .prepare_embedded(EmbeddedTerminal::Setup, |confirm| {
+                    assert!(!confirm);
+                    Ok(passphrase())
+                })
+                .unwrap();
+            f.remember(&lease);
+            assert_eq!(
+                material.signer().secret_key().to_secret_bytes(),
+                *created.nostr
+            );
+            assert_eq!(material.sqlcipher_root(), &*created.sqlcipher);
+            assert_eq!(lease.manifest.as_ref().unwrap().transaction, transaction);
+            assert_eq!(lease.public_key(), Some(material.public_key()));
+            let public = material.public_key();
+            drop(material);
+            drop(lease);
+
+            // Reopen without mark_ready to model interruption after the
+            // authoritative npub was committed and before database binding.
+            let mut lease = f.lease("embedded");
+            assert!(!lease.setup_snapshot().ready);
+            assert_eq!(lease.public_key(), Some(public));
+            let before = tree(&lease.root);
+            let material = lease
+                .prepare_embedded(EmbeddedTerminal::Foreground, |confirm| {
+                    assert!(!confirm);
+                    Ok(passphrase())
+                })
+                .unwrap();
+            assert_eq!(material.public_key(), public);
+            assert_eq!(material.sqlcipher_root(), &*created.sqlcipher);
+            assert_eq!(tree(&lease.root), before);
+            drop(material);
+
+            let vault = lease.root.join(embedded_vault::FILE_NAME);
+            fs::write(&vault, b"invalid keyring").unwrap();
+            let before = tree(&lease.root);
+            assert!(matches!(
+                lease.prepare_embedded(EmbeddedTerminal::Setup, |confirm| {
+                    assert!(!confirm);
+                    Ok(passphrase())
+                }),
+                Err(Error::Identity("embedded_invalid_keyring"))
+            ));
+            assert_eq!(tree(&lease.root), before);
+
+            fs::remove_file(vault).unwrap();
+            let before = tree(&lease.root);
+            assert!(matches!(
+                lease.prepare_embedded(EmbeddedTerminal::Setup, |_| panic!("unexpected prompt")),
+                Err(Error::Identity("embedded_vault_missing"))
+            ));
+            assert_eq!(tree(&lease.root), before);
+        })
+        .await
+        .unwrap();
+    }
+    #[tokio::test]
+    async fn embedded_publish_rename_failure_leaves_no_npub_or_runtime_binding() {
+        tokio::task::spawn_blocking(|| {
+            let f = Fixture::new();
+            let mut lease = f.lease("embedded");
+            lease.initialize_manifest(Backend::Embedded).unwrap();
+            let manifest = lease.root.join("profile.json");
+            let unbound = fs::read(&manifest).unwrap();
+            let result = lease.prepare_embedded(EmbeddedTerminal::Setup, |confirm| {
+                assert!(confirm);
+                assert!(matches!(
+                    ProfileLease::acquire(f.base.path(), "embedded"),
+                    Err(Error::Identity("profile_in_use"))
+                ));
+                // A real filesystem blocker on the manifest rename. The
+                // independent vault write can still finish normally.
+                fs::remove_file(&manifest).unwrap();
+                fs::create_dir(&manifest).unwrap();
+                Ok(Zeroizing::new(b"fixture passphrase".to_vec()))
+            });
+            assert!(matches!(
+                result,
+                Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::IsADirectory
+            ));
+            assert!(embedded_vault::exists(&lease.root).unwrap());
+            assert!(manifest.is_dir());
+            assert!(lease.public_key().is_none());
+            assert!(!lease.setup_snapshot().ready);
+            assert!(!lease.runtime.exists());
+            assert!(!lease.mdk_database().exists());
+            assert!(!lease.journal_database().exists());
+            assert!(fs::read_dir(&lease.root).unwrap().all(|entry| {
+                !entry
+                    .unwrap()
+                    .file_name()
+                    .as_encoded_bytes()
+                    .starts_with(b".init-")
+            }));
+            fs::remove_dir(&manifest).unwrap();
+            write_new(&manifest, &unbound).unwrap();
+            drop(lease);
+
+            let lease = f.lease("embedded");
+            assert_eq!(fs::read(manifest).unwrap(), unbound);
+            assert!(lease.public_key().is_none());
+            assert!(!lease.setup_snapshot().ready);
+        })
+        .await
+        .unwrap();
     }
     #[test]
     fn ready_missing_key_never_regenerates_or_switches_backend() {
